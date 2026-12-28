@@ -21,7 +21,7 @@ public static partial class GeoHelpers
         List<string>? links = null;
         foreach (var line in text.TrimStart('\uFEFF').ReplaceLineEndings("\n").Split('\n'))
         {
-            var heading = Regex.Match(line, @"^\s*#{1,6}\s+(.+?)\s*$");
+            var heading = SafeRegex.Match(line, @"^\s*#{1,6}\s+(.+?)\s*$");
             if (heading.Success)
             {
                 links = [];
@@ -32,7 +32,7 @@ public static partial class GeoHelpers
             if (links is null)
                 continue;
 
-            foreach (Match match in Regex.Matches(line, @"(?<!!)\[[^\]]*\]\(\s*<?([^\s)>]*)>?(?:\s+[^)]*)?\)"))
+            foreach (Match match in SafeRegex.Matches(line, @"(?<!!)\[[^\]]*\]\(\s*<?([^\s)>]*)>?(?:\s+[^)]*)?\)"))
                 links.Add(match.Groups[1].Value);
         }
         return sections;

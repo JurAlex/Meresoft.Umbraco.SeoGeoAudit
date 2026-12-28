@@ -32,7 +32,7 @@ public sealed class CharsetCheck : AuditCheckBase
                 return CheckResult.Pass();
 
             if (string.Equals(meta.GetAttribute("http-equiv"), "content-type", StringComparison.OrdinalIgnoreCase) &&
-                Regex.IsMatch(meta.GetAttribute("content") ?? "", @"(?:^|;)\s*charset\s*=\s*\S+", RegexOptions.IgnoreCase))
+                SafeRegex.IsMatch(meta.GetAttribute("content") ?? "", @"(?:^|;)\s*charset\s*=\s*\S+", RegexOptions.IgnoreCase))
                 return CheckResult.Pass();
         }
         return CheckResult.Fail("Charset not declared in first 1024 bytes on {0}", ctx.Url);

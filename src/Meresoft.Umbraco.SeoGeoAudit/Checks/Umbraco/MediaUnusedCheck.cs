@@ -46,7 +46,7 @@ public sealed class MediaUnusedCheck : AuditCheckBase
                 return;
 
             var text = value.ToString()!;
-            foreach (Match match in Regex.Matches(text, @"(?i)\b[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}\b"))
+            foreach (Match match in SafeRegex.Matches(text, @"(?i)\b[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}\b"))
                 if (Guid.TryParse(match.Value, out var key))
                     keys.Add(key);
 
@@ -58,6 +58,6 @@ public sealed class MediaUnusedCheck : AuditCheckBase
         }
 
         static IEnumerable<string> FilePaths(string text) =>
-            Regex.Matches(text, @"/media/[^""'?#\s<>]+", RegexOptions.IgnoreCase).Select(m => m.Value);
+            SafeRegex.Matches(text, @"/media/[^""'?#\s<>]+", RegexOptions.IgnoreCase).Select(m => m.Value);
     }
 }

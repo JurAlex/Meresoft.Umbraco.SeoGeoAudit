@@ -15,7 +15,7 @@ public static partial class ContentHelpers
         document.QuerySelector("main") ?? document.QuerySelector("article") ?? document.Body!;
 
     internal static string[] Words(string text) =>
-        Regex.Matches(text, @"[\p{L}\p{N}]+").Select(match => match.Value).ToArray();
+        SafeRegex.Matches(text, @"[\p{L}\p{N}]+").Select(match => match.Value).ToArray();
 
     /// <summary>Counts words of at least two characters outside navigation and auxiliary elements.</summary>
     public static int CountWords(string html) => Words(ExtractMainText(html)).Count(word => word.Length >= 2);
@@ -65,7 +65,7 @@ public static partial class ContentHelpers
     }
 
     internal static bool IsQuestion(string text) =>
-        text.TrimEnd().EndsWith('?') || Regex.IsMatch(text,
+        text.TrimEnd().EndsWith('?') || SafeRegex.IsMatch(text,
             @"^\s*(how|what|why|when|where|who)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -114,7 +114,7 @@ public static partial class ContentHelpers
             if (Parse(time.GetAttribute("datetime")) is not { } date)
                 continue;
             var label = $"{time.GetAttribute("itemprop")} {time.ClassName}";
-            if (Regex.IsMatch(label, "modified|updated", RegexOptions.IgnoreCase))
+            if (SafeRegex.IsMatch(label, "modified|updated", RegexOptions.IgnoreCase))
                 upd ??= date;
             else if (label.Contains("published", StringComparison.OrdinalIgnoreCase) || time.HasAttribute("pubdate"))
                 pub ??= date;
@@ -131,15 +131,15 @@ public static partial class ContentHelpers
         DetectNapMentions(string text)
     {
         var phones = new HashSet<string>();
-        foreach (Match match in Regex.Matches(text, @"(?<!\d)\+?\(?\d(?:[ ().-]*\d){9,14}(?!\d)"))
+        foreach (Match match in SafeRegex.Matches(text, @"(?<!\d)\+?\(?\d(?:[ ().-]*\d){9,14}(?!\d)"))
         {
-            var digits = Regex.Replace(match.Value, @"\D", "");
+            var digits = SafeRegex.Replace(match.Value, @"\D", "");
             phones.Add(digits.Length == 11 && digits[0] == '8' ? "7" + digits[1..] : digits);
         }
 
         HashSet<string> Mentions(string pattern) =>
-            Regex.Matches(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-                .Select(m => Regex.Replace(m.Value.Trim(), @"\s+", " "))
+            SafeRegex.Matches(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                .Select(m => SafeRegex.Replace(m.Value.Trim(), @"\s+", " "))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var addresses = Mentions(
