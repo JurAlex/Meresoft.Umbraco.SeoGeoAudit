@@ -39,7 +39,7 @@ Length checks count UTF-16 code units, so a displayed character can span multipl
 | Storage.RetentionMonths | 12 | Keep history for 1–60 months. Expired reports, results, snapshots and eligible legacy logs are cleaned in batches. Export records you need before shortening retention. |
 | Storage.FixRollbackDays | 30 | Legacy log protection period, 0–365 days. Hidden from Settings and preserved on save. Zero removes the additional time protection. No rollback operation is available. |
 
-For a Monday 02:15 UTC run use `15 2 * * 1`. Scheduled runs crawl all eligible sites with Technical, OnPage, Content, Schema and Umbraco selected. The scheduler does not remember Dashboard selections. To include Performance or Geo, select them manually or pass the corresponding [API flags](api.md#start-a-run-and-read-results). A shared database lease coordinates the scheduler across nodes. Keep the application running at the scheduled time.
+For a Monday 02:15 UTC run use `15 2 * * 1`. Scheduled runs crawl all eligible sites with Technical, OnPage, Content, Schema and Umbraco selected. The scheduler does not remember Dashboard selections. To include Performance or Geo, select them manually or pass the corresponding [API flags](api.md#start-a-run-and-read-results). A shared database lease coordinates the scheduler across nodes. Keep the application running at the scheduled time. A changed or disabled schedule takes effect within an hour, without a restart. Rare schedules such as quarterly `0 3 1 */3 *` are supported.
 
 ## Crawl scope and site identity
 

@@ -21,6 +21,7 @@
 
 - The server log records the stack trace of failed runs, scheduled audits, maintenance and checks together with the run ID. A failing check is logged once per run. Reports and API responses still show only the exception type.
 - Saved settings that cannot be decrypted after a Data Protection key loss no longer break startup. Scheduled audits stay off and diagnostics report `Unreadable` until the keys are restored or the settings are saved again.
+- Schedules with more than 49 days between runs, such as quarterly ones, now start. A changed schedule takes effect within an hour.
 
 ### Quality checks
 

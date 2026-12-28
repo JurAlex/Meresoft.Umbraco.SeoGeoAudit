@@ -68,6 +68,22 @@ public sealed class AuditScheduler(
         }
     }
 
+    // Task.Delay cannot exceed about 49 days, and a single long wait would miss changed settings.
+    private static readonly TimeSpan MaxWait = TimeSpan.FromHours(1);
+
+    /// <summary>Waits for the occurrence, or returns false as soon as the schedule it belongs to is no longer current.</summary>
+    private async Task<bool> WaitAsync(DateTime occurrence, string cron, CancellationToken ct)
+    {
+        while (true)
+        {
+            var current = options.CurrentValue;
+            if (!current.Enabled || !current.Schedule.Enabled || current.Schedule.Cron != cron) return false;
+            var delay = occurrence - Clock.GetUtcNow().UtcDateTime;
+            if (delay <= TimeSpan.Zero) return true;
+            await Task.Delay(delay < MaxWait ? delay : MaxWait, Clock, ct);
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -82,14 +98,7 @@ public sealed class AuditScheduler(
                 }
 
                 var next = CrontabSchedule.Parse(seo.Schedule.Cron).GetNextOccurrence(Clock.GetUtcNow().UtcDateTime);
-                var delay = next - Clock.GetUtcNow().UtcDateTime;
-                if (delay > TimeSpan.Zero)
-                    await Task.Delay(delay, Clock, stoppingToken);
-
-                var current = options.CurrentValue;
-                if (!current.Enabled || !current.Schedule.Enabled || current.Schedule.Cron != seo.Schedule.Cron)
-                    continue;
-
+                if (!await WaitAsync(next, seo.Schedule.Cron, stoppingToken)) continue;
                 await TickAsync(next, stoppingToken);
                 LastTickFailed = false;
             }
