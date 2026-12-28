@@ -1,5 +1,6 @@
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
+using Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 using Meresoft.Umbraco.SeoGeoAudit.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
@@ -25,6 +26,13 @@ public sealed class AuditHealthCheck(IServiceProvider services, TimeProvider clo
             if (new SeoGeoAuditOptionsValidator().Validate(null, settings).Failed)
                 throw new InvalidOperationException();
             data["settings"] = "Valid";
+            if (services.GetService<SettingsOverrides>()?.Unreadable == true)
+            {
+                data["settings"] = "Unreadable";
+                data["settingsReason"] = "Saved settings could not be decrypted with the current Data Protection keys. " +
+                    "Restore the keys and restart, or save the settings again.";
+                status = HealthStatus.Degraded;
+            }
             var scheduler = services.GetService<AuditScheduler>();
             var state = !settings.Enabled || !settings.Schedule.Enabled ? "Disabled"
                 : scheduler?.ExecuteTask is not { IsCompleted: false } ? "Stopped"

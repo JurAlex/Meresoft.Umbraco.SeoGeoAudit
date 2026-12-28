@@ -133,6 +133,7 @@ Use **Settings → Refresh diagnostics** or authenticated `GET /health` under th
 | Symptom | What to check |
 |---|---|
 | Degraded | Look for a failed or stopped scheduler and overdue runs. A disabled schedule is intentional when configured. |
+| Settings unreadable | The Data Protection keys that encrypted the saved settings are missing. The plugin runs on the application configuration with scheduled audits off, and the stored settings are left untouched. Restore the key ring and restart. Alternatively, save Settings again to replace them, then re-enter provider secrets and enable the schedule. |
 | Unhealthy | Validate settings, SQL connectivity, seven table mappings and the 97-check registry. Inspect application logs for startup errors. |
 | No data or missing chart bars | Verify selected sites and categories, completed site audits and assessed rows. Check skips, errors and publication state. |
 | Audit already running | Wait for the competing site or global run. Only the owner on the active process can cancel it. Stale runs are eligible for recovery after five minutes without activity. |
