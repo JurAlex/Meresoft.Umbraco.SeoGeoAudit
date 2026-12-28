@@ -27,6 +27,17 @@ public sealed class RegexTimeoutTests
     }
 
     [Fact]
+    public async Task CheckDeadlineStopsManySlowLines()
+    {
+        // Each line stays below the limit of a single search, together they would take far longer than the deadline.
+        var line = new string('[', 100_000) + "\n";
+        var ctx = AuditContextBuilder.WithHtml("# Guide\n" + string.Concat(Enumerable.Repeat(line, 80)));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Task.Run(() => new LlmsTxtValidCheck().ExecuteAsync(ctx, deadline.Token)).WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
     public void ChecksUseOnlyRegularExpressionsWithTimeout()
     {
         var folder = Path.Combine(Path.GetDirectoryName(Source())!, "../../src/Meresoft.Umbraco.SeoGeoAudit/Checks");
