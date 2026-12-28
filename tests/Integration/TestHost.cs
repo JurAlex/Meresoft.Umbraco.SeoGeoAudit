@@ -39,6 +39,7 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
     public bool ServiceTree { get; init; }
     public bool MultiSite { get; init; }
     public Action<SeoGeoAuditOptions>? OptionsSetup { get; init; }
+    public Action<IServiceCollection>? ServicesSetup { get; init; }
     public readonly System.Collections.Concurrent.ConcurrentBag<string> PsiCalls = [];
     public Action<DbContextOptionsBuilder>? ConfigureDatabase { get; init; }
     public Func<HttpContext, RequestDelegate, Task>? ObserveRequest { get; init; }
@@ -115,6 +116,7 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
             });
         services.AddSingleton(psi);
         RegisterContent(services);
+        ServicesSetup?.Invoke(services);
     }
 
     private void RegisterContent(IServiceCollection services)

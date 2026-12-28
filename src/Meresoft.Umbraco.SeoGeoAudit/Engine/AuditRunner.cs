@@ -249,14 +249,15 @@ public sealed class AuditRunner(
             run.ErrorMessage = run.Status == AuditRunStatus.Cancelled ? "Audit cancelled. Partial results retained."
                 : deadline.IsCancellationRequested && !ct.IsCancellationRequested
                 ? "Audit timeout" : ex.GetType().Name;
-            logger.LogError("Audit failed");
+            // Only the server log receives the exception. The report keeps its type name.
+            if (run.Status == AuditRunStatus.Failed) logger.LogError(ex, "Audit {RunId} failed", run.Id);
             try
             {
                 await runs.UpdateAsync(run, CancellationToken.None);
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                logger.LogError( "Could not persist failed audit");
+                logger.LogError(error, "Could not persist failed audit {RunId}", run.Id);
             }
             throw;
         }

@@ -63,7 +63,7 @@ public sealed class AuditScheduler(
                 }
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
-            catch (Exception ex) { logger.LogError("Lease renewal failed ({Type})", ex.GetType().Name); }
+            catch (Exception ex) { logger.LogError(ex, "Lease renewal failed"); }
             await run.CancelAsync();
         }
     }
@@ -97,10 +97,10 @@ public sealed class AuditScheduler(
             {
                 break;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 LastTickFailed = true;
-                logger.LogError("Scheduled audit failed");
+                logger.LogError(ex, "Scheduled audit failed");
                 await Task.Delay(TimeSpan.FromMinutes(1), Clock, stoppingToken);
             }
         }

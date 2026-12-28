@@ -2,7 +2,7 @@ using FluentAssertions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
-using Microsoft.Extensions.Logging.Abstractions;
+using Meresoft.Umbraco.SeoGeoAudit.Tests.Helpers;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using Xunit;
@@ -15,12 +15,14 @@ public sealed class EngineTests
     private readonly IAuditRunRepository _runs = Substitute.For<IAuditRunRepository>();
     private readonly ICheckResultRepository _results = Substitute.For<ICheckResultRepository>();
 
+    private readonly CapturingLogger<AuditRunner> _log = new();
+
     private AuditRunner Runner(params IAuditCheck[] checks)
     {
         var http = Substitute.For<IHttpClientFactory>();
         http.CreateClient("SeoGeoAudit").Returns(_ => new HttpClient { BaseAddress = new Uri("https://example.org") });
         return new AuditRunner(new AuditCheckRegistry(checks), _runs, _results, http,
-            Options.Create(new SeoGeoAuditOptions()), NullLogger<AuditRunner>.Instance);
+            Options.Create(new SeoGeoAuditOptions()), _log);
     }
 
     [Fact]
@@ -77,6 +79,23 @@ public sealed class EngineTests
         }));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.RunAsync(new AuditOptions(), source.Token));
         await _runs.Received().UpdateAsync(Arg.Is<AuditRun>(r => r.Status == AuditRunStatus.Failed), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task FailedRunLogsTheExceptionAndKeepsOnlyItsTypeInTheReport()
+    {
+        _results.BulkInsertAsync(default!, default).ReturnsForAnyArgs(_ => throw new InvalidOperationException("private-detail"));
+        _runs.UpdateAsync(default!, default).ReturnsForAnyArgs(_ => throw new TimeoutException("database-detail"));
+        AuditRun? run = null;
+        await _runs.CreateAsync(Arg.Do<AuditRun>(r => run = r), Arg.Any<CancellationToken>());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Runner(new Check("a", _ => CheckResult.Pass())).RunAsync(new AuditOptions(), default));
+
+        run!.ErrorMessage.Should().Be(nameof(InvalidOperationException));
+        foreach (var detail in new[] { "private-detail", "database-detail" })
+            _log.Entries.Should().ContainSingle(e => e.Contains(detail))
+                .Which.Should().Contain(run.Id.ToString()).And.Contain("   at ");
     }
 
     private sealed class Check(string id, Func<AuditContext, CheckResult> execute) : AuditCheckBase

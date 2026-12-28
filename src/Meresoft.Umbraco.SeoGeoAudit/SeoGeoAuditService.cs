@@ -4,6 +4,7 @@ using Meresoft.Umbraco.SeoGeoAudit.Engine;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Reporting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.Routing;
@@ -152,6 +153,8 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             run.Status = ct.IsCancellationRequested ? AuditRunStatus.Cancelled : AuditRunStatus.Failed;
             run.FinishedAtUtc = DateTime.UtcNow;
             run.ErrorMessage = ex.GetType().Name;
+            if (run.Status == AuditRunStatus.Failed)
+                services.GetService<ILogger<SeoGeoAuditService>>()?.LogError(ex, "Page audit {RunId} failed", run.Id);
             await runs.UpdateAsync(run, CancellationToken.None);
             throw;
         }
