@@ -5,6 +5,7 @@ using Meresoft.Umbraco.SeoGeoAudit.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -14,6 +15,14 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Diagnostics;
 /// <summary>Read-only checks of plugin dependencies and recent activity.</summary>
 public sealed class AuditHealthCheck(IServiceProvider services, TimeProvider clock) : IHealthCheck
 {
+    /// <summary>Registers the plugin diagnostics and, unless disabled, the check in the host's shared health report.</summary>
+    internal static void Register(IServiceCollection services, IConfiguration config)
+    {
+        services.AddScoped<AuditHealthCheck>();
+        if (config.GetValue("Meresoft:SeoGeoAudit:HealthCheck:Enabled", true))
+            services.AddHealthChecks().AddCheck<AuditHealthCheck>("Meresoft.SeoGeoAudit", tags: ["seogeoaudit"]);
+    }
+
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         var ct = cancellationToken;
@@ -51,7 +60,7 @@ public sealed class AuditHealthCheck(IServiceProvider services, TimeProvider clo
         {
             var registry = services.GetRequiredService<IAuditCheckRegistry>();
             var checks = registry.GetAll();
-            var valid = checks.Count == 97 && !services.GetServices<IAutoFix>().Any()
+            var valid = checks.Count > 0 && !services.GetServices<IAutoFix>().Any()
                 && checks.All(c => !c.AutoFixable && registry.GetById(c.Id) == c);
             data["registries"] = valid ? "Consistent" : "Inconsistent";
             if (!valid) status = HealthStatus.Unhealthy;

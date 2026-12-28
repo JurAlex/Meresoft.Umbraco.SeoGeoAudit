@@ -87,6 +87,57 @@ public sealed class DiagnosticsTests
         Assert.Equal("Stopped", stopped.GetProperty("checks").GetProperty("scheduler").GetString());
         Assert.Equal("Degraded", stopped.GetProperty("status").GetString());
     }
+
+    [Fact]
+    public async Task ThirdPartyCheckKeepsRegistryConsistent()
+    {
+        var custom = Substitute.For<IAuditCheck>();
+        custom.Id.Returns("acme.custom");
+        await using var host = new TestHost
+        {
+            OptionsSetup = o => o.Schedule.Enabled = false, ServicesSetup = s => s.AddSingleton(custom)
+        };
+        using var client = host.CreateClient();
+        Assert.Same(custom, host.Services.GetRequiredService<IAuditCheckRegistry>().GetById("acme.custom"));
+        var report = await client.GetFromJsonAsync<JsonElement>(Health);
+        Assert.Equal("Consistent", report.GetProperty("checks").GetProperty("registries").GetString());
+        Assert.Equal("Healthy", report.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task EmptyRegistryIsReported()
+    {
+        await using var host = new TestHost { ServicesSetup = s =>
+        {
+            foreach (var check in s.Where(d => d.ServiceType == typeof(IAuditCheck)).ToArray()) s.Remove(check);
+        }};
+        using var client = host.CreateClient();
+        var report = await client.GetFromJsonAsync<JsonElement>(Health);
+        Assert.Equal("Inconsistent", report.GetProperty("checks").GetProperty("registries").GetString());
+        Assert.Equal("Unhealthy", report.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void HostHealthRegistrationIsTaggedAndOptional(string? enabled, bool registered)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["Meresoft:SeoGeoAudit:HealthCheck:Enabled"] = enabled }).Build();
+        var services = new ServiceCollection().AddOptions();
+        AuditHealthCheck.Register(services, config);
+        using var provider = services.BuildServiceProvider();
+        var entries = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        Assert.Contains(services, d => d.ServiceType == typeof(AuditHealthCheck));
+        if (!registered) Assert.Empty(entries);
+        else
+        {
+            var entry = Assert.Single(entries);
+            Assert.Equal("Meresoft.SeoGeoAudit", entry.Name);
+            Assert.Equal(["seogeoaudit"], entry.Tags);
+        }
+    }
 }
 
 /// <summary>Startup with settings that another Data Protection key ring encrypted.</summary>

@@ -130,11 +130,13 @@ For a non-admin reviewer, issue Read and `SeoGeoAudit.Site` claims for permitted
 
 Use **Settings → Refresh diagnostics** or authenticated `GET /health` under the plugin API. Read the returned status even on HTTP 200. This is an application health check, independent of the SEO score. It reports configuration validation, scheduler state, registry consistency, database readiness, overdue runs and the last successful completion in UTC.
 
+The same check is registered in the host's ASP.NET Core health report as `Meresoft.SeoGeoAudit` with the tag `seogeoaudit`. Use the tag to select or exclude it with `HealthCheckOptions.Predicate`. Set `Meresoft:SeoGeoAudit:HealthCheck:Enabled` to `false` in the host configuration and restart to leave it out, for example when the shared endpoint drives a load balancer. Backoffice diagnostics stay available.
+
 | Symptom | What to check |
 |---|---|
 | Degraded | Look for a failed or stopped scheduler and overdue runs. A disabled schedule is intentional when configured. |
 | Settings unreadable | The Data Protection keys that encrypted the saved settings are missing. The plugin runs on the application configuration with scheduled audits off, and the stored settings are left untouched. Restore the key ring and restart. Alternatively, save Settings again to replace them, then re-enter provider secrets and enable the schedule. |
-| Unhealthy | Validate settings, SQL connectivity, seven table mappings and the 97-check registry. Inspect application logs for startup errors. |
+| Unhealthy | Validate settings, SQL connectivity, seven table mappings and the check registry. Inspect application logs for startup errors. |
 | No data or missing chart bars | Verify selected sites and categories, completed site audits and assessed rows. Check skips, errors and publication state. |
 | Audit already running | Wait for the competing site or global run. Only the owner on the active process can cancel it. Stale runs are eligible for recovery after five minutes without activity. |
 | Truncated or timed out | Narrow the scope or review page and time limits. Check source-server capacity before increasing concurrency. |
