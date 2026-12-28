@@ -266,10 +266,11 @@ internal sealed class TestAuth(Microsoft.Extensions.Options.IOptionsMonitor<Micr
     protected override Task<Microsoft.AspNetCore.Authentication.AuthenticateResult> HandleAuthenticateAsync()
     {
         var token = Request.Headers.Authorization.ToString();
-        if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside"))
+        if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside" or "Bearer settings"))
             return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.NoResult());
         var claims = new List<Claim> { new("permission", SeoGeoAuditPermissions.Read) };
         if (token != "Bearer outside") claims.Add(new("backoffice", "true"));
+        if (token == "Bearer settings") claims.Add(new("permission", SeoGeoAuditPermissions.Settings));
         if (token == "Bearer integration") claims.Add(new(ClaimTypes.Role, "admin"));
         claims.Add(new("SeoGeoAudit.Site", token == "Bearer other" ? "3" : "1"));
         if (token is "Bearer editor" or "Bearer other")

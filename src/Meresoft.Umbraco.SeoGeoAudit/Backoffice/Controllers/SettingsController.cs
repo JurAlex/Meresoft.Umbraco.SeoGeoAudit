@@ -62,7 +62,8 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
         var current = options.CurrentValue.Integrations;
         var next = input.Integrations;
         next.AiVisibility = new();
-        if (JsonSerializer.Serialize(Sanitized().Integrations) != JsonSerializer.Serialize(next)
+        // Unreadable settings cannot be compared, and saving replaces any provider credentials they hold.
+        if ((overrides.Unreadable || JsonSerializer.Serialize(Sanitized().Integrations) != JsonSerializer.Serialize(next))
             && !(await authorization.AuthorizeAsync(User, HttpContext, SeoGeoAuditPermissions.Integrations)).Succeeded)
             return Forbid();
         if (string.IsNullOrEmpty(next.GoogleSearchConsole.ClientSecret))

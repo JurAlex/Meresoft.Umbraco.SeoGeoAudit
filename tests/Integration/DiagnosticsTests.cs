@@ -194,10 +194,18 @@ public sealed class UnreadableSettingsTests
 
         var saved = new SeoGeoAuditOptions();
         saved.Schedule.Enabled = true;
+        // The unreadable row can hold provider credentials, so replacing it takes the Integrations permission too.
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "settings");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(TestHost.Api + "/settings", saved)).StatusCode);
+        await db.Entry(row).ReloadAsync();
+        Assert.Equal(JsonSerializer.Serialize(foreign), row.ValueJson);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "integration");
         Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(TestHost.Api + "/settings", saved)).StatusCode);
         checks = (await client.GetFromJsonAsync<JsonElement>(Health)).GetProperty("checks");
         Assert.Equal("Valid", checks.GetProperty("settings").GetString());
         Assert.False(checks.TryGetProperty("settingsReason", out _));
         Assert.True(host.Services.GetRequiredService<IOptionsMonitor<SeoGeoAuditOptions>>().CurrentValue.Schedule.Enabled);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "settings");
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(TestHost.Api + "/settings", saved)).StatusCode);
     }
 }
