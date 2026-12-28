@@ -98,6 +98,7 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
         try
         {
             var rows = new List<AuditRunCheckResult>();
+            var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
             foreach (var check in registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation))
             {
                 deadline.Token.ThrowIfCancellationRequested();
@@ -114,8 +115,9 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    outcome = CheckResult.Error(ex.GetType().Name);
+                    outcome = CheckResult.Error(ex);
                 }
+                errors.Report(check.Id, ctx.Url, outcome.Exception);
                 rows.Add(new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run.Id, DocumentId = documentId, PageUrl = ctx.Url,
