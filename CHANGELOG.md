@@ -1,0 +1,32 @@
+# Changelog
+
+## [1.0.0] — In development
+
+### Features
+
+- 97 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
+- Manual and scheduled runs, published page audits, history, comparisons and CSV, JSON and Markdown exports.
+- Priority trends, sortable findings and full-run export on Dashboard.
+- Separate editorial and developer findings in reports. Copy task uses catalog guidance without sending data to an external model.
+- Umbraco 17 dashboard, history, settings, diagnostics, integration analytics and document widget.
+- Search Console, PageSpeed Insights and Google Business Profile clients and an `llms.txt` generator.
+- Multi-root site discovery, language-aware result scopes and configurable domain mappings.
+- Weighted health v2, assessment coverage, category scores and separate SEO and GEO views.
+- Audit progress, cancellation, scheduled-run coordination, stale run recovery and retention.
+- Read-only diagnostics and protected provider credentials.
+
+### Fixes
+
+- Concurrent requests share a load when the response cache reaches capacity. The repeated [load tests](docs/performance.md) recorded one request per page and one sitemap request in each pass.
+
+### Quality checks
+
+- Three scenarios per audit check. Integration tests cover published documents, comparisons, read-only audit behavior and simulated provider responses.
+- Playwright exercises the Lit components in a test shell and the backoffice on a running Umbraco site.
+
+### Operational considerations
+
+- Use a [full crawl](docs/architecture.md#tree-traversal) for a multisite report.
+- AutoFix and rollback are retired. Complete any required rollback before upgrading.
+- Google Business Profile requires a site mapping and access token. Diagnostics require Settings access.
+- Source builds require Node.js and npm. See the [installation guide](README.md).

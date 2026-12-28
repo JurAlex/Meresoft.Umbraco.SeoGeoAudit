@@ -1,0 +1,142 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const runs = '/umbraco/management/api/v1/seogeoaudit/runs';
+
+async function login(page: Page, variable: string) {
+    const email = process.env[variable];
+    const password = process.env.SEOGEO_TEST_PASSWORD;
+    if (!email || !password) throw new Error('Missing temporary backoffice credentials');
+    await page.goto('/umbraco/');
+    await page.locator('input[name=username]').fill(email);
+    await page.locator('input[name=password]').fill(password);
+    const current = page.waitForResponse(r => r.url().endsWith('/management/api/v1/user/current') && r.ok());
+    await page.getByRole('button', { name: 'Login', exact: true }).click();
+    const authorization = await (await current).request().headerValue('authorization');
+    if (!authorization) throw new Error('Backoffice did not authorize the current user');
+    return { authorization };
+}
+
+test('Administrator opens the section and audits two sites in both languages', async ({ page }) => {
+    expect((await page.request.get(runs)).status()).toBe(401);
+    const headers = await login(page, 'SEOGEO_TEST_ADMIN');
+    await page.locator('a[href$="section/seogeoaudit"]').first().click();
+    await expect(page.getByRole('button', { name: 'Run audit' })).toBeVisible({ timeout: 15000 });
+    const response = await page.request.post(runs, { headers, data: { full: true, onlyChecks: ['onpage.title.exists'] } });
+    expect(response.status()).toBe(202);
+    const { runId } = await response.json();
+    const path = runs + '/' + runId;
+    await expect.poll(async () => (await (await page.request.get(path, { headers })).json()).status,
+        { timeout: 30000 }).toBe('Completed');
+    const report = await (await page.request.get(path, { headers })).json();
+    expect(report).toMatchObject({ scoreVersion: 2, healthScore: 100, hasScore: true, coverage: 100, skippedChecks: 0, errorChecks: 0 });
+    const legacy = '12345678-0000-0000-0000-000000000001';
+    const history = await (await page.request.get(runs, { headers })).json();
+    const previous = history.items.find((row: { id: string }) => row.id === legacy);
+    if (previous) {
+        expect(previous).toMatchObject({ scoreVersion: 1, healthScore: 100, metrics: null });
+        const diff = await page.request.get(path + '/diff/' + legacy, { headers });
+        expect(await diff.json()).toMatchObject({ fromScoreVersion: 1, toScoreVersion: 2, differentScoreVersions: true });
+    }
+    const { items }: { items: {documentId: number, siteId: number, culture: string, pageUrl: string, status: string}[] } =
+        await (await page.request.get(path + '/results', { headers })).json();
+    expect(items).toHaveLength(6);
+    expect(new Set(items.map(i => i.siteId)).size).toBe(2);
+    expect(new Set(items.map(i => i.documentId)).size).toBe(3);
+    expect(new Set(items.map(i => i.culture))).toEqual(new Set(['en-US', 'fr-FR']));
+    expect(new Set(items.map(i => i.pageUrl)).size).toBe(6);
+    expect(items.every(i => i.status === 'Passed')).toBeTruthy();
+    expect((await page.request.get(path + '/export?format=csv', { headers })).status()).toBe(200);
+    await page.reload();
+    const dashboard = page.locator('seogeoaudit-dashboard');
+    await expect(dashboard.getByText('6 / 6', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(dashboard.getByRole('heading', { name: /^Health trend/ })).toHaveCount(3);
+    await expect(dashboard.locator('fieldset').getByRole('combobox')).toHaveCount(1);
+    const id = items[0].siteId;
+    const count = items.filter(i => i.siteId === id).length;
+    await dashboard.locator('fieldset').getByRole('combobox').selectOption(String(id));
+    await expect(dashboard.getByText(count + ' / ' + count, { exact: true })).toBeVisible();
+    await expect(dashboard.getByRole('heading', { name: /^Health trend/ })).toHaveCount(1);
+    await expect(dashboard.getByRole('heading', { name: /^Health trend/ })).toContainText(String(id));
+    await dashboard.getByRole('checkbox', {name:'OnPage'}).uncheck();
+    await expect(dashboard.getByText(count + ' / ' + count, { exact: true })).toHaveCount(0);
+    await dashboard.getByRole('checkbox', {name:'OnPage'}).check();
+    await expect(dashboard.getByText(count + ' / ' + count, { exact: true })).toBeVisible();
+    const refreshed = page.waitForResponse(r => r.url().includes('/seogeoaudit/dashboard?') && r.ok());
+    await dashboard.getByRole('button', { name:'Refresh' }).click();
+    await refreshed;
+    const health = await page.request.get(runs.replace('/runs', '/health'), {headers});
+    expect(await health.json()).toMatchObject({ checks: { database:'Ready', settings:'Valid', registries:'Consistent' } });
+});
+
+test('Authenticated editor cannot read or start a site report', async ({ page }) => {
+    const headers = await login(page, 'SEOGEO_TEST_EDITOR');
+    expect((await page.request.get(runs.replace('/runs', '/health'), { headers })).status()).toBe(403);
+    expect((await page.request.get(runs.replace('/runs', '/analytics/1'), { headers })).status()).toBe(403);
+    expect((await page.request.get(runs, { headers })).status()).toBe(403);
+    expect((await page.request.post(runs, { headers, data: { full: true } })).status()).toBe(403);
+});
+
+test('Umbraco loads each audit view once from its published ES module', async ({ page }) => {
+    const prefix = '/App_Plugins/SeoGeoAudit/';
+    const modules = ['dashboard', 'analytics', 'history', 'settings', 'document-widget'].map(name => prefix + name + '.element.js');
+    const loaded: string[] = [];
+    const errors: string[] = [];
+    page.on('response', response => {
+        const path = new URL(response.url()).pathname;
+        if (!path.startsWith(prefix)) return;
+        if (response.ok() && response.headers()['content-type']?.includes('javascript')) loaded.push(path);
+        else errors.push(path + ' HTTP ' + response.status());
+    });
+    page.on('requestfailed', request => {
+        if (request.url().includes(prefix)) errors.push(new URL(request.url()).pathname);
+    });
+    page.on('pageerror', error => errors.push(error.message));
+    await login(page, 'SEOGEO_TEST_ADMIN');
+    const documents = page.locator('a[href*="workspace/document/edit/"]');
+    await expect(documents).toHaveCount(2);
+    const section = page.locator('a[href$="section/seogeoaudit"]');
+    await expect(section).toHaveCount(1);
+    await section.click();
+
+    for (const [tab, heading] of [['Dashboard', 'SEO & GEO audit'], ['Integrations Analytics', 'Integrations Analytics'], ['History', 'Audit history'], ['Settings', 'Audit settings']]) {
+        const link = page.getByRole('tab', { name: tab, exact: true }).and(page.locator('a[href*="/seogeoaudit/view/"]'));
+        await expect(link).toHaveCount(1);
+        await link.click();
+        await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+        if (tab === 'Integrations Analytics') await expect(page.getByRole('heading', { name: 'AI Budget' })).toBeVisible();
+    }
+    await expect(page.locator('seogeoaudit-settings').getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+    await page.locator('a[href$="section/content"]').first().click();
+    await documents.first().click();
+    const widget = page.getByRole('tab', { name: 'SEO GEO Audit', exact: true }).and(page.locator('a[href$="/view/seo-geo-widget"]'));
+    await expect(widget).toHaveCount(1);
+    await widget.click();
+    await expect(page.getByRole('heading', { name: 'Page health' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Audit this page' })).toBeEnabled();
+    expect(errors).toEqual([]);
+    expect(loaded.sort()).toEqual(modules.sort());
+});
+
+test('History supports keyboard inspection and returns focus on Escape', async ({ page }) => {
+    await login(page, 'SEOGEO_TEST_ADMIN');
+    await page.locator('a[href$="section/seogeoaudit"]').first().click();
+    await expect(page.getByRole('checkbox', { name: 'Performance' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('checkbox', { name: 'GEO', exact: true })).not.toBeChecked();
+    await page.locator('a[href$="/seogeoaudit/view/history"]').click();
+    const open = page.getByRole('button', { name: /View details for/ }).first();
+    await open.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Audit details' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'CSV' })).toBeFocused();
+    await dialog.getByLabel('Check category').selectOption('OnPage');
+    await expect(dialog.getByText('Loading results…')).toHaveCount(0);
+    await expect(dialog.getByText('Open document').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+    await page.locator('a[href$="/seogeoaudit/view/settings"]').click();
+    await expect(page.getByText('SEO field mappings', { exact: true })).toBeVisible();
+});

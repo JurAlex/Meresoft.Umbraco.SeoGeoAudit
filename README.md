@@ -1,0 +1,144 @@
+# Meresoft.Umbraco.SeoGeoAudit
+
+This Umbraco 17 plugin checks technical SEO, structured data and content visibility in generative search (GEO). It includes 97 read-only checks and recommendations.
+
+[User guide](docs/user-guide.md) · [Scoring](docs/user-guide.md#scoring-and-coverage) · [Configuration](docs/configuration.md) · [Checks](docs/checks.md) · [API](docs/api.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Load measurements](docs/performance.md) · [Changelog](CHANGELOG.md)
+
+> **Run audit** [crawls the content tree](docs/architecture.md#tree-traversal) and produces one report for published documents. Use **Audit this page** for a single document. By default the crawler visits every published language variant.
+
+## Choose a starting point
+
+| Goal | Start here |
+|---|---|
+| Find and fix a problem on a published page | [Document audits](docs/user-guide.md#checking-one-document) and [finding details](docs/user-guide.md#working-through-findings) |
+| Track site-wide changes | [Dashboard](docs/user-guide.md#reading-charts-and-rankings) and [History](docs/user-guide.md#history-and-comparisons) |
+| Understand a score | [Worked calculation](docs/user-guide.md#scoring-and-coverage), [adjustable thresholds](docs/configuration.md#evaluation-thresholds) and [all 97 rules](docs/checks.md) |
+| Configure access and scheduling | [Administrator guide](docs/configuration.md) and [diagnostics](docs/configuration.md#diagnostics-and-troubleshooting) |
+| Connect a Google service | [Provider guide](docs/integrations.md) |
+| Integrate with your application | [REST and .NET API](docs/api.md) and [architecture](docs/architecture.md) |
+
+## Compatibility and installation
+
+Target Umbraco 17 on .NET 10 with SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. The plugin uses SQL Server migrations. The SQLite load harness does not establish support for SQLite sites. Ensure the web application can reach public page URLs, resolve all public hosts, persist Data Protection keys and apply database migrations. Localhost and private addresses are blocked by the standard audit HTTP client.
+
+### Install from a local NuGet feed
+
+Package 1.0.0 is in development. These instructions assume you already have the local package. Package installation has not yet been verified. Use the source steps below until the package is available.
+
+Add the directory containing the package as a NuGet source while retaining the site's existing dependency sources. Replace both paths. Run from the site solution directory.
+
+```bash
+SITE_PROJECT=./MySite/MySite.csproj
+dotnet nuget add source /absolute/path/to/local/feed --name MeresoftLocal
+dotnet add "$SITE_PROJECT" package Meresoft.Umbraco.SeoGeoAudit --version 1.0.0
+dotnet build "$SITE_PROJECT"
+```
+
+Register the feed only once. Use a single plugin reference. Remove an existing project reference to the same assembly when switching to the package. Start the site, inspect migration logs and follow the [acceptance checklist](#acceptance-checklist).
+
+## Install from source
+
+Use the .NET 10 SDK, Umbraco 17, SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. Building against Umbraco 17.9.0 backoffice types requires Node.js 24.13+ and npm 11+. Run the Bash commands from the repository root.
+
+Set the site path and reference the plugin. This example assumes a sibling web project.
+
+```bash
+SITE=../MySite
+PLUGIN=src/Meresoft.Umbraco.SeoGeoAudit
+dotnet add "$SITE/MySite.csproj" reference "$PLUGIN/Meresoft.Umbraco.SeoGeoAudit.csproj"
+dotnet build "$SITE/MySite.csproj"
+```
+
+Building the library type-checks TypeScript and creates five ES modules when the sources change. To verify the frontend and publish the site, run the following commands.
+
+```bash
+npm ci
+npm run build:backoffice
+dotnet publish "$SITE/MySite.csproj" -c Release
+```
+
+ASP.NET Core serves the modules as static web assets. Check for `wwwroot/App_Plugins/SeoGeoAudit/*.element.js` in the published site. Umbraco resolves `@umbraco-cms/backoffice/*` imports. The published server runs without Node.js. The plugin embeds its manifest and leaves the site's own manifest intact. Remove duplicate registrations from earlier manual installations.
+
+At `RuntimeLevel.Run`, migrations create seven `SeoGeoAudit*` tables. Back up the database and verify schema permissions before the first start.
+
+## Upgrade an existing installation
+
+1. Finish any required historical AutoFix rollback in the previous version. The current version has no automatic editing or rollback UI. Export reports you need to retain.
+2. Pause scheduled starts, finish active audits and back up the SQL database, application, configuration and Data Protection keys. Record a known report ID and its totals.
+3. Update the existing package reference or source reference. Remove obsolete manually deployed plugin files and duplicate manifests. Deploy matching backend and browser assets together.
+4. Start one application instance with schema permissions. Allow Umbraco to apply the remaining migrations from its recorded state. Keep the existing audit tables and migration state intact. See [migration order](docs/architecture.md#storage-and-recovery).
+5. Verify the previous report in History, the seven tables, saved configuration, site grouping, permissions and diagnostics. Restart and confirm that the previous report still opens. Run a fresh audit before comparing scores.
+6. Resume scheduling when all instances use the same build. If the upgrade fails, stop new starts, inspect migration logs and restore the matching pre-upgrade application and database backup together.
+
+Legacy reports may lack scores by category, explicit site scope or field bindings. Historical IDs remain available in History. Direct AI provider checks are retired. Remove obsolete provider credentials from deployment configuration.
+
+## Configuration
+
+See the [complete settings reference](docs/configuration.md) for all defaults, ranges and mapping examples. Add this section to the site's `appsettings.json`. This example disables scheduling for manual testing. The default schedule runs daily at 03:00 UTC.
+
+```json
+{
+  "Meresoft": {
+    "SeoGeoAudit": {
+      "Enabled": true,
+      "Schedule": { "Enabled": false, "Cron": "0 3 * * *" },
+      "Engine": {
+        "MaxDegreeOfParallelism": 4,
+        "AuditTimeoutMinutes": 60,
+        "CheckTimeoutMinutes": 5,
+        "MaxPagesPerRun": 10000
+      },
+      "Storage": { "RetentionMonths": 12 },
+      "Thresholds": { "MinContentWords": 300, "MaxImageSizeKb": 200, "MaxDomSize": 1500 }
+    }
+  }
+}
+```
+
+- `Scope` excludes `/umbraco`, `/api` and `/health` by default. Supply document type aliases in `ExcludeDocumentTypes`.
+- `Engine` allows 1–16 concurrent tasks, 5–720 minutes per run and 1–60 minutes per check. `MaxPagesPerRun` limits page variants. Truncated REST reports include `truncated: true` and an explanation in `errorMessage`.
+- In `Thresholds`, the minimum title and description lengths must be lower than their maxima. `MinContentWords` must be at least 50. OnPage uses these length settings and the internal link threshold.
+- `Storage` accepts 1–60 months of retention.
+- Global database settings saved through **Settings** override application configuration. Persist ASP.NET Core Data Protection keys across restarts. External [integrations](docs/integrations.md) are disabled by default.
+
+## Quick start
+
+Start the site, sign in as an administrator and verify that the application can reach its public URL. Open **SEO GEO Audit → Dashboard**, select a site and categories, then choose **Run audit**. **Refresh** reads stored data. Open a row in **History** to inspect results. To check a published document, open its **SEO GEO Audit** tab and choose **Audit this page**.
+
+Review [health and coverage](docs/architecture.md#health-and-coverage) together. Investigate errors and skipped checks before interpreting failures. External service availability can affect coverage.
+
+Use **Latest site audit** to filter findings and sort by priority, check ID, page URL or duration. **Export full audit** downloads the entire run in CSV, JSON or Markdown. Edit content in Umbraco and repeat the audit to verify your changes.
+
+**Upgrade warning** — AutoFix and rollback have been removed. Complete any necessary rollback before upgrading. Existing operation logs remain subject to the original retention rules.
+
+## Verification
+
+```bash
+dotnet test tests/Unit
+dotnet test tests/Integration
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+Playwright uses the integration host in `tests/Integration/bin/Debug/net10.0` and Google Chrome on macOS when available. This host substitutes CMS services, authentication and storage. Complete the following checklist on the target test site.
+
+## Acceptance checklist
+
+1. [ ] Seven audit tables exist and the logs show no migration errors.
+2. [ ] The registry contains 97 unique IDs in seven categories matching the [catalog](docs/checks.md).
+3. [ ] Dashboard, History, Integrations Analytics, Settings and the document widget load without JavaScript errors.
+4. [ ] A manual run finishes and its summary agrees with History.
+5. [ ] A page audit returns the correct document ID, URL and culture. A comparison identifies a resolved issue after editing.
+6. [ ] Verify that recommendations are visible and an audit leaves content, media and site files unchanged.
+7. [ ] Verify all five policies, denial of unauthorized actions and OAuth access when configured.
+8. [ ] Compare check IDs, priorities and resolution groups across CSV, JSON and Markdown exports of the same run.
+9. [ ] Settings survive a restart. Invalid cron expressions and thresholds are rejected.
+10. [ ] Scheduled runs record the expected UTC time and `Scheduled` trigger.
+11. [ ] Verify authenticated reads of `GET /umbraco/management/api/v1/seogeoaudit/health` and `GET /umbraco/management/api/v1/seogeoaudit/runs?pageSize=1`.
+12. [ ] Verify two roots, their domains, language variants and page URLs on a multisite installation.
+13. [ ] Confirm that a page audit leaves the last completed site audit on the Dashboard.
+14. [ ] Check P1, P2 and P3 totals against filtered failures and check errors separately. Verify a no-data state.
+15. [ ] Confirm a mapped title finding routes to Fix in Umbraco and an unconfirmed field routes to Developer. Check that Copy task excludes private data.
+16. [ ] Check the page limit, cancellation and recovery on the test site. Confirm diagnostics and a saved report survive a restart.
+17. [ ] Verify disabled integrations require no credentials. For enabled providers confirm connection status and the latest timestamps in Analytics.

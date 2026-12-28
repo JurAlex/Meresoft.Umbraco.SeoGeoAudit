@@ -1,0 +1,46 @@
+using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
+using Meresoft.Umbraco.SeoGeoAudit.Backoffice.Models;
+using Meresoft.Umbraco.SeoGeoAudit.Data;
+using Meresoft.Umbraco.SeoGeoAudit.Engine;
+using Meresoft.Umbraco.SeoGeoAudit.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Umbraco.Cms.Core.Web;
+
+namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
+
+/// <summary>Retrieves a document variant's recent audits without loading other pages.</summary>
+[ApiController, Authorize(Policy = "BackOfficeAccess"), Authorize(Policy = SeoGeoAuditPermissions.Read)]
+[Route("umbraco/management/api/v1/seogeoaudit/page")]
+public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFactory contexts, IAuditCheckRegistry checks) : ControllerBase
+{
+    [HttpGet("{documentId}")]
+    public async Task<IActionResult> Latest(string documentId, string? culture, Guid? runId, CancellationToken ct)
+    {
+        using var reference = contexts.EnsureUmbracoContext();
+        if (reference.UmbracoContext.Content is not { } cache) return NotFound();
+        var page = int.TryParse(documentId, out var id) ? await cache.GetByIdAsync(id)
+            : Guid.TryParse(documentId, out var key) ? await cache.GetByIdAsync(key) : null;
+        if (page == null) return NotFound();
+        if (!User.CanAudit(page)) return Forbid();
+        culture = string.IsNullOrWhiteSpace(culture) ? page.Cultures.Keys.FirstOrDefault() ?? "en-US" : culture;
+        var root = AuditAccess.Root(page);
+        var query = from row in db.AuditRunCheckResults.AsNoTracking()
+                    join scope in db.Set<ResultScope>() on row.Id equals scope.ResultId
+                    join run in db.VisibleRuns(User) on row.AuditRunId equals run.Id
+                    where row.DocumentId == page.Id && scope.Culture == culture && (scope.SourceRootId ?? scope.SiteId) == root &&
+                        run.Status == AuditRunStatus.Completed
+                    select new { row, scope.SiteId, scope.EditorField, run.Id, run.StartedAtUtc };
+        var history = await query.Select(x => new { x.Id, x.StartedAtUtc }).Distinct()
+            .OrderByDescending(x => x.StartedAtUtc).ThenBy(x => x.Id).Take(20).ToListAsync(ct);
+        var selected = runId ?? history.FirstOrDefault()?.Id;
+        var rows = await query.Where(x => x.Id == selected).ToListAsync(ct);
+        if (runId != null && rows.Count == 0) return NotFound();
+        var score = new AuditScoring(checks);
+        score.Add(rows.Select(x => x.row));
+        var overall = score.Finish().Overall;
+        return Ok(new { page.Id, culture, history, overall.HealthScore, overall.HasScore, overall.Coverage,
+            results = rows.Select(row => RunResultDto.From(row.row, row.EditorField, true) with { DocumentKey = page.Key, Culture = culture, SiteId = row.SiteId }) });
+    }
+}

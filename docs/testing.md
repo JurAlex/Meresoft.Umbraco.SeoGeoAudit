@@ -1,0 +1,135 @@
+# Testing with Umbraco 17 and SQL Server
+
+## Fast tests
+
+Use Bash from the repository root with .NET 10 SDK, Node.js 24.13+ and npm 11+ for the Umbraco 17.9.0 types.
+
+```bash
+npm ci
+npm run build:backoffice
+dotnet test tests/Unit
+dotnet test tests/Integration
+npx playwright test
+```
+
+The default suite excludes `tests/E2E/real`. It uses EF InMemory and CMS substitutes. Install Playwright Chromium or use Google Chrome on macOS.
+
+## Verify the documentation
+
+Run from the repository root. The generator resolves the production registry and checks the assembly for unexpected handlers, missing evaluation rules, duplicate IDs, priorities and routing coverage. It prints Markdown to standard output. Review the diff before replacing the catalog when a rule changes.
+
+```bash
+set -euo pipefail
+dotnet build tools/GenerateChecksDoc
+out="$(mktemp -d)"
+dotnet run --project tools/GenerateChecksDoc --no-build > "$out/checks.md"
+test "$(grep -cE '^### [a-z]' "$out/checks.md")" -eq 97
+diff -u docs/checks.md "$out/checks.md"
+test "$(grep -cE '^[0-9]+\. \[ \]' README.md)" -ge 12
+```
+
+The check metadata comes from the assembly. Decision text is maintained in the generator and needs review whenever a check implementation changes. Use the [acceptance checklist](../README.md#acceptance-checklist) for user-facing behavior.
+
+## Choose a test environment
+
+For the existing PO_site installation go directly to [the running preview](#t34-on-the-existing-po_site-preview). Keep its site, catalog and credentials intact. The following generic fixture instructions describe a different environment and are unnecessary for that installation.
+
+## Isolated SQL Server
+
+Use a dedicated SQL Server with permission to manage test databases. The following example is for initial provisioning only. Docker Desktop on Apple Silicon needs amd64 support. Choose an unused name and port. Keep credentials outside the repository and disable shell tracing.
+
+```bash
+set +x
+export MSSQL_SA_PASSWORD="Db1!$(openssl rand -hex 18)"
+docker run -d --name seo-test-sql --platform linux/amd64 \
+  -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD \
+  -p 127.0.0.1:14339:1433 -v seo-test-db:/var/opt/mssql mcr.microsoft.com/mssql/server:latest
+export SEOGEO_TEST_SQLSERVER="Server=127.0.0.1,14339;User ID=sa;Password=$MSSQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
+unset MSSQL_SA_PASSWORD
+export SEOGEO_TEST_ADMIN=admin@example.test
+export SEOGEO_TEST_EDITOR=editor@example.test
+export SEOGEO_TEST_PASSWORD="Test1!$(openssl rand -hex 18)"
+```
+
+Wait for SQL Server. Both temporary accounts use the test password. Never use production credentials. HTTP is restricted to IPv4 loopback and the audit client exception applies only to the exact fixture origin. Use an isolated machine.
+
+## Live checks
+
+```bash
+dotnet test tests/RealHost -l "console;verbosity=detailed"
+```
+
+Use the existing running fixture. Set `SEOGEO_REAL_RUNNING=1`, `SEOGEO_TEST_KEEP=1`, the saved `SEOGEO_TEST_HOME`, `SEOGEO_TEST_URL`, `SEOGEO_TEST_CATALOG` and `SEOGEO_TEST_LAUNCH_AGENT` alongside SQL and login variables. RealHost verifies the previous schema's control report, migrations, 97 checks, three documents, two roots, English and French variants, templates and media. Playwright signs in, checks title results, CSV, role restrictions and all five modules. A restart must preserve the report and six rows.
+
+Missing SQL configuration, an empty crawl or an unavailable browser fails verification. For a separate browser run, use the same running fixture URL.
+
+```bash
+npx playwright test -c tests/E2E/real/playwright.config.ts
+```
+
+## Inspect and reuse the fixture
+
+```bash
+export SEOGEO_TEST_KEEP=1
+export SEOGEO_REAL_RUNNING=1
+: "${SEOGEO_TEST_HOME:?Set the existing fixture directory}"
+: "${SEOGEO_TEST_URL:?Set the running fixture URL}"
+```
+
+Keep the directory, environment variables and catalog name in a secure location. After `SEOGEO_READY`, sign in at `/umbraco/` and open SEO GEO Audit. Reuse the saved catalog, directory, port and SQL Server. Start the existing Docker container with `docker start <name>` if needed.
+
+## Cleanup
+
+Keep the running site and database for inspection. After interruption, check the test log for temporary resources. Before manual removal of any disposable fixture, stop it and verify the exact server, catalog and directory. Never delete by prefix. Stopping a container preserves its volume.
+
+## Verify a published build without Node.js
+
+For a dedicated publish test only, set SQL and user variables on the build machine. Keep publication files and test data outside the repository. Use a vacant local port.
+
+```bash
+export SEOGEO_TEST_HOME="$(mktemp -d)"
+export SEOGEO_TEST_URL=http://127.0.0.1:51875
+dotnet publish tests/UmbracoHost -c Release -o "$SEOGEO_TEST_HOME"
+dotnet "$SEOGEO_TEST_HOME/UmbracoHost.dll"
+```
+
+After `SEOGEO_READY`, use the same credentials and connection variables in a separate build shell.
+
+```bash
+SEOGEO_TEST_URL=http://127.0.0.1:51875 SEOGEO_REAL_RUNNING=1 \
+  npx playwright test -c tests/E2E/real/playwright.config.ts
+```
+
+## T34 on the existing PO_site preview
+
+The PO_site profile is selected by the exact loopback URL below. Use the existing dedicated Docker SQL Server on 127.0.0.1 with the current published port with catalog PontoonsOnlyPreview. Supply the connection string and admin login variables from the local preview environment. Do not copy secrets into test files. Run when no other site audit is active. The test briefly restarts the existing macOS launch agent and the browser scenario adds a site audit and a document audit to history.
+
+```bash
+set -euo pipefail
+binding=$(docker port seogeo-umbraco17-sql 1433/tcp)
+[[ "$binding" == 127.0.0.1:* ]]
+export SEOGEO_PREVIEW_SQL_PORT="${binding##*:}"
+export SEOGEO_TEST_URL=http://127.0.0.1:51874
+export SEOGEO_REAL_RUNNING=1 SEOGEO_TEST_KEEP=1
+export SEOGEO_TEST_LAUNCH_AGENT="gui/$(id -u)/local.meresoft.po-site"
+: "${SEOGEO_TEST_SQLSERVER:?Missing local SQL connection string}"
+: "${SEOGEO_TEST_ADMIN:?Missing backoffice login}"
+: "${SEOGEO_TEST_PASSWORD:?Missing backoffice password}"
+dotnet test tests/RealHost
+npx playwright test --config tests/E2E/real/playwright.config.ts
+```
+
+The SQL test replays the seven migration sources in order under unique table names inside a rolled-back transaction. It inserts a legacy report after InitialCreate and checks it after the upgrade. This tests SQL compatibility and data preservation. The existing Umbraco installation already has the latest schema, so its migration tracking key is left alone. A persisted site report and versioned snapshot must survive a restart. Separate tests exercise a two-process lease, stale run recovery and batched retention. The browser test uses the local administrator. Access restrictions and multiple sites are covered by the integration tests with simulated identities and trees.
+
+## Synthetic load
+
+Use a separate shell without site credentials. No installed Umbraco site, external API or SQL login is required for this step. Keep the computer awake for both passes. A 10,000-page pass takes at least several minutes with the HTTP limiter enabled.
+
+```bash
+set -euo pipefail
+for size in 100 1000 10000; do
+  dotnet run --project tests/Load -c Release -- --pages "$size"
+done
+```
+
+Each size produces two JSON lines and a final confirmation after a deliberate cancellation. A nonzero exit, missing confirmation or incomplete pair of measurements is a failure. See [measurements and limitations](performance.md).

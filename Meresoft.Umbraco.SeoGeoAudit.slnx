@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Meresoft.Umbraco.SeoGeoAudit/Meresoft.Umbraco.SeoGeoAudit.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RealHost/RealHost.csproj" />
+    <Project Path="tests/UmbracoHost/UmbracoHost.csproj" />
+  </Folder>
+  <Folder Name="/tests/Unit/">
+    <Project Path="tests/Unit/Meresoft.Umbraco.SeoGeoAudit.Tests.csproj" />
+  </Folder>
+</Solution>

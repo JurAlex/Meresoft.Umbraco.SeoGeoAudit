@@ -1,0 +1,54 @@
+# Load measurements and limits
+
+[Testing instructions](testing.md#synthetic-load) · [Engine settings](configuration.md#scheduling-execution-and-storage) · [Latest measurements](#measurements-after-the-cache-fix-on-december-28-2026)
+
+Use these measurements to understand request counts and the cost of the five-check test workload. For capacity planning, time a representative audit of your own site with the intended categories, languages and provider settings. The p95 column measures local page handling time in milliseconds. It excludes time waiting for the audit request limiter. Peak RSS covers the test process including its local server and database.
+
+Protocol fixed before measurement. macOS 26.6.2, .NET SDK 10.0.403, Release, workstation GC. One fresh process per size, one Kestrel loopback origin with deterministic en-US documents, no public network or credentials. EF Core SQLite 10.0.12 in memory uses TEXT for SQL Server nvarchar(max). The CMS tree and PageSpeed responses are simulated. Cold means the first audit after host and schema setup. Warm repeats in the same process with fresh per-audit caches. Four workers, four HTTP slots per host, 25 ms target start spacing, 500 result write limit, 10,000 page ceiling and five PSI pages. Cache ceilings in MiB: response 32, PSI 4, maps 8, duplicate indexes 128. Measure audit wall time, nearest-rank p95 of server page handling, process peak working set, physical HTTP requests, SQL commands during audit, errors and UTF-8 JSON export bytes. Export and verification are outside audit timing.
+
+RSS is sampled every 50 ms during the audit because the native peak counter returned zero on macOS. Runs select sitemap existence and validity, page title, H1 and LCP. The PSI substitute returns desktop and mobile metrics for five pages. A separate two-page cap probe, deliberate cancellation, stale heartbeat recovery and cleanup run after timing. The cancellation emits an expected audit failure log.
+
+## Concurrent requests at cache capacity
+
+Reproduce without a network connection after restoring dependencies:
+
+```bash
+dotnet run --project tests/Load -c Release -- --probe-cache
+```
+
+The probe calls the production AuditRunCache with a counting transport. The first request waits for the second caller to join before returning a successful two-byte body. With the same URL, method, culture and redirect mode both callers should share one in-flight request. Before the fix, the empty-cache control recorded one transport request. After a successful seed response filled the 32 MiB cache, two concurrent callers caused two transport requests. Exit code 1.
+
+The former semaphore in `Engine/AuditRunCache.cs` serialized loads. If the bounded cache rejected an entry before compaction, the waiting caller had to fetch it again. The revised implementation shares the active load by key independently of cache admission. It removes the pending entry on completion, failure or cancellation. A caller may cancel its own wait. If the initiating caller cancels, other callers can retry with their own tokens. Size limits are unchanged. A later request may still fetch an uncached or evicted resource.
+
+After the fix, both probe cases recorded one transport request each (exit code 0). Three unit tests cover rejected admission with a cancelled waiter, cancellation of the initiating caller and retry after a shared failure.
+
+## Regression scope
+
+The plugin build completed with zero warnings and errors. The December 27 pre-load checks passed 350 unit tests, 82 integration tests, six component browser scenarios, three SQL Server tests and one live Chrome scenario. The existing PO_site ran 589 results with 145 findings and no check execution errors. The synthetic timing workload exercises five checks. It does not estimate full 97-check runtime on production content. The warm process includes the previous SQLite report and mock call history. Its RSS cannot be attributed solely to the plugin or interpreted as evidence of a memory leak.
+
+## Measurements on December 27, 2026
+
+| Pages | Pass | Seconds | p95 ms | Peak RSS MiB | HTTP | Sitemap | Peak HTTP concurrency | SQL | JSON bytes | Results | Check errors |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | cold | 2.82 | 1.1434 | 199.2 | 101 | 1 | 2 | 608 | 160243 | 302 | 0 |
+| 100 | warm | 2.55 | 0.168 | 214.7 | 101 | 1 | 1 | 608 | 160242 | 302 | 0 |
+| 1000 | cold | 25.56 | 0.2197 | 232.8 | 1001 | 1 | 2 | 6015 | 1571446 | 3002 | 0 |
+| 1000 | warm | 25.15 | 0.1752 | 217.0 | 1001 | 1 | 1 | 6015 | 1571446 | 3002 | 0 |
+| 10000 | cold | 251.69 | 0.1766 | 486.2 | 10007 | 1 | 2 | 60082 | 15737333 | 30002 | 0 |
+
+Both smaller sizes passed all checks, including cancellation, cleanup and recovery. The cold 10,000-page pass produced all expected unique rows but fetched pages 7867, 8266, 8665, 9064, 9463 and 9862 twice each. All other pages were fetched once. The warm 10,000-page pass was stopped at the owner's request before completion. No warm result or final lifecycle checks for that size are claimed. These results blocked release on December 27.
+
+## Measurements after the cache fix on December 28, 2026
+
+The same load protocol was used. The plugin and backoffice built successfully. All 353 unit tests, 82 integration tests, six component browser scenarios, three SQL Server tests and one live browser scenario passed. PO_site returned 589 results, 145 findings and zero execution errors. The test profile verifies the loopback port published by the existing Docker SQL Server container and the preview catalog. npm ci reported an engine warning for the backoffice package (Node 22.23.2 and npm 10.9.8 installed, Node 24.13+ and npm 11+ requested).
+
+| Pages | Pass | Seconds | p95 ms | Peak RSS MiB | HTTP | Sitemap | Peak HTTP concurrency | SQL | JSON bytes | Results | Check errors |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | cold | 2.82 | 0.491 | 199.6 | 101 | 1 | 2 | 608 | 160244 | 302 | 0 |
+| 100 | warm | 2.57 | 0.1666 | 214.3 | 101 | 1 | 1 | 608 | 160241 | 302 | 0 |
+| 1000 | cold | 25.44 | 0.156 | 235.7 | 1001 | 1 | 2 | 6015 | 1571448 | 3002 | 0 |
+| 1000 | warm | 25.09 | 0.159 | 249.7 | 1001 | 1 | 1 | 6015 | 1571446 | 3002 | 0 |
+| 10000 | cold | 251.12 | 0.155 | 486.7 | 10001 | 1 | 2 | 60082 | 15737332 | 30002 | 0 |
+| 10000 | warm | 255.19 | 0.1593 | 611.9 | 10001 | 1 | 1 | 60082 | 15737328 | 30002 | 0 |
+
+All six passes fetched each page once and the sitemap once. The cold 10,000-page pass used six fewer requests than on December 27, with the same result and SQL counts. The warm pass took 4.07 seconds longer than the new cold pass and had higher process RSS. Neither measurement establishes a speed improvement. No duplicate or missing result keys were detected. Page limits, cancellation, recovery and retention passed at all three sizes.

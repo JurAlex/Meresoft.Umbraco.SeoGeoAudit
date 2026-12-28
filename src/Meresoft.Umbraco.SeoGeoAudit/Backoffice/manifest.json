@@ -1,0 +1,142 @@
+{
+  "name": "Meresoft SEO GEO Audit",
+  "id": "Meresoft.SeoGeoAudit",
+  "version": "1.0.0",
+  "allowPublicAccess": false,
+  "extensions": [
+    {
+      "type": "section",
+      "alias": "SeoGeoAudit",
+      "name": "SEO GEO Audit",
+      "meta": {
+        "label": "#seoGeoAudit_SeoGeoAudit",
+        "pathname": "seogeoaudit"
+      }
+    },
+    {
+      "type": "sectionView",
+      "alias": "SeoGeoAudit.Dashboard",
+      "name": "SEO GEO Audit Dashboard",
+      "element": "/App_Plugins/SeoGeoAudit/dashboard.element.js",
+      "weight": 200,
+      "meta": {
+        "label": "#seoGeoAudit_Dashboard",
+        "pathname": "dashboard",
+        "icon": "icon-dashboard"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "SeoGeoAudit"
+        }
+      ]
+    },
+    {
+      "type": "sectionView",
+      "alias": "SeoGeoAudit.Analytics",
+      "name": "SEO GEO Audit Analytics",
+      "element": "/App_Plugins/SeoGeoAudit/analytics.element.js",
+      "weight": 150,
+      "meta": {
+        "label": "#seoGeoAudit_Analytics",
+        "pathname": "analytics",
+        "icon": "icon-chart"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "SeoGeoAudit"
+        }
+      ]
+    },
+    {
+      "type": "sectionView",
+      "alias": "SeoGeoAudit.History",
+      "name": "SEO GEO Audit History",
+      "element": "/App_Plugins/SeoGeoAudit/history.element.js",
+      "weight": 100,
+      "meta": {
+        "label": "#seoGeoAudit_History",
+        "pathname": "history",
+        "icon": "icon-time"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "SeoGeoAudit"
+        }
+      ]
+    },
+    {
+      "type": "workspaceView",
+      "alias": "SeoGeoAudit.DocumentWidget",
+      "name": "Document SEO GEO Audit",
+      "element": "/App_Plugins/SeoGeoAudit/document-widget.element.js",
+      "meta": {
+        "label": "#seoGeoAudit_DocumentWidget",
+        "pathname": "seo-geo-widget",
+        "icon": "icon-search"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.WorkspaceAlias",
+          "match": "Umb.Workspace.Document"
+        }
+      ]
+    },
+    {
+      "type": "sectionView",
+      "alias": "SeoGeoAudit.Settings",
+      "name": "SEO GEO Audit Settings",
+      "element": "/App_Plugins/SeoGeoAudit/settings.element.js",
+      "weight": 0,
+      "meta": {
+        "label": "#seoGeoAudit_Settings",
+        "pathname": "settings",
+        "icon": "icon-settings"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "SeoGeoAudit"
+        }
+      ]
+    },
+    {
+      "type": "localization",
+      "alias": "SeoGeoAudit.Localization.en",
+      "name": "Audit en",
+      "meta": {
+        "culture": "en",
+        "localizations": {
+          "seoGeoAudit": {
+            "SeoGeoAudit": "SEO GEO Audit",
+            "Dashboard": "Dashboard",
+            "Analytics": "Integrations Analytics",
+            "History": "History",
+            "DocumentWidget": "SEO GEO Audit",
+            "Settings": "Settings"
+          }
+        }
+      }
+    },
+    {
+      "type": "localization",
+      "alias": "SeoGeoAudit.Localization.en-US",
+      "name": "Audit en-US",
+      "meta": {
+        "culture": "en-US",
+        "localizations": {
+          "seoGeoAudit": {
+            "SeoGeoAudit": "SEO GEO Audit",
+            "Dashboard": "Dashboard",
+            "Analytics": "Integrations Analytics",
+            "History": "History",
+            "DocumentWidget": "SEO GEO Audit",
+            "Settings": "Settings"
+          }
+        }
+      }
+    }
+  ]
+}

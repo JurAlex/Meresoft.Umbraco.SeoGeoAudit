@@ -1,0 +1,47 @@
+import { html, nothing } from '@umbraco-cms/backoffice/external/lit';
+import type { ResultDto } from './audit-api.js';
+import { checkTitle, t } from './localization.js';
+import { label } from './priorities.js';
+
+export function breakdown(counts?: number[]) {
+    return counts ? html`<p>P1 High · ${counts[0]} / P2 Medium · ${counts[1]} / P3 Low · ${counts[2]}</p>` : nothing;
+}
+
+export function resolution(row: ResultDto) {
+    const id = row.checkId;
+    if (row.status === 'Error') return html`<p>Check execution failed. Review diagnostics and retry.</p>`;
+    if (row.status !== 'Failed') return nothing;
+    const known = checkTitle(id) !== id;
+    const title = known ? checkTitle(id) : 'Historical check';
+    const expected = known ? t(id + '.Recommendation') : 'Review the original check definition and verify the current implementation.';
+    if (row.resolutionTarget === 'Umbraco') return html`<div>
+        <b>Recommendation · ${title} · Document #${row.documentId}${row.culture ? " · " + row.culture : ""}</b>
+        ${row.editorField ? html`<ol><li>Open this document${row.culture ? ' and select ' + row.culture : ''}.</li>
+            <li>Edit <code>${row.editorField}</code>. ${expected}</li>
+            <li>Publish and repeat the audit. Confirm that this check passes.</li></ol>`
+            : html`<p>Ask an authorized editor to review the mapped field.</p>`}
+    </div>`;
+    const description = known ? t(id + '.Description') : 'The original rule is unavailable.';
+    const verify = known ? 'Repeat the audit in the same scope and confirm that this check passes.' :
+        'Confirm the equivalent active check or verify manually.';
+    // Only catalog strings and a fixed priority label can enter the clipboard.
+    const copy = async (event: Event) => {
+        const button = event.currentTarget as HTMLButtonElement;
+        const task = [label(row.priority), title, known ? id : '', description,
+            'Observed: check failed. Review the affected resource in the authorized report.',
+            'Expected: ' + expected, 'Verify: ' + verify].filter(Boolean).join('\n');
+        try {
+            await navigator.clipboard.writeText(task);
+            button.textContent = 'Copied';
+        } catch { button.textContent = 'Copy failed · Retry'; }
+    };
+    return html`<div>
+        <b>Developer diagnosis required · ${title}</b><p>${description}</p>
+        <p>Resource · ${row.pageUrl || 'Installation'}</p>
+        <p>Observed · ${row.message || 'Check failed'}</p>
+        <p>Expected / Recommendation · ${expected}</p>
+        <p>Verify · ${verify}</p>
+        <button @click=${copy}>Copy task</button>
+        <small>Excludes URLs, document data and original messages.</small>
+    </div>`;
+}

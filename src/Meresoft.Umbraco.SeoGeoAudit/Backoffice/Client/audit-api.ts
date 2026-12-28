@@ -1,0 +1,153 @@
+import { locale, t } from './localization.js';
+export type RunStatus = 'Running' | 'Completed' | 'Failed' | 'Cancelled';
+export type ResultStatus = 'Passed' | 'Failed' | 'Skipped' | 'Error';
+
+export interface ScoreDto {
+    healthScore: number;
+    hasScore: boolean;
+    coverage: number;
+}
+
+export interface RunDto extends ScoreDto {
+    id: string;
+    siteId: number | null;
+    culture: string | null;
+    startedAtUtc: string;
+    finishedAtUtc: string | null;
+    status: RunStatus;
+    trigger: string;
+    comparableRunId?: string;
+    truncated?: boolean;
+    priorityCounts?: number[];
+    totalChecks: number;
+    passedChecks: number;
+    failedChecks: number;
+    scoreVersion: number;
+    skippedChecks: number | null;
+    errorChecks: number | null;
+    metrics: { criticalCount: number; warningCount: number; infoCount: number; seo: ScoreDto; geo: ScoreDto; categories: Record<string, ScoreDto> } | null;
+    errorMessage: string | null;
+}
+
+export interface ResultDto {
+    id: string;
+    auditRunId: string;
+    checkId: string;
+    category: string;
+    severity: string;
+    status: ResultStatus;
+    message: string | null;
+    pageUrl: string | null;
+    culture?: string | null;
+    documentId: number | null;
+    documentKey?: string;
+    siteId?: number;
+    priority?: string;
+    editorField?: string;
+    resolutionTarget?: string;
+    scope?: string;
+    detailsJson: string | null;
+    durationMs: number;
+}
+
+export interface PageResponse<T> {
+    priorityCounts?: number[];
+    items: T[];
+    total: number;
+    page: number;
+    pageSize: number;
+}
+
+export interface RunAuditRequest {
+    siteId?: number;
+    culture?: string;
+    full?: boolean;
+    includePerformance?: boolean;
+    includeGeo?: boolean;
+    onlyChecks?: string[];
+}
+
+interface Pagination { page?: number; pageSize?: number }
+export interface ResultsFilter extends Pagination {
+    priority?: string; category?: string; severity?: string; status?: ResultStatus;
+    siteId?: number; categories?: string[]; checkId?: string; url?: string; exactUrl?: boolean;
+    sort?: string; descending?: boolean;
+    target?: string; issues?: boolean;
+}
+export interface RunsFilter extends Pagination { siteAuditsOnly?: boolean; siteId?: number; status?: RunStatus; from?: string; to?: string }
+
+const root = '/umbraco/management/api/v1/seogeoaudit';
+
+function query(filter: RunsFilter | ResultsFilter): string {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filter)) {
+        if (Array.isArray(value)) { for (const item of value) params.append(key, item); continue; }
+        if (value !== undefined && value !== '') params.set(key, String(value));
+    }
+    return params.size ? '?' + params : '';
+}
+
+// SQL datetime2 values may arrive without a timezone suffix.
+export function localDate(utc: string): string {
+    return new Date(/(Z|[+-]\d\d:\d\d)$/i.test(utc) ? utc : utc + 'Z').toLocaleString(locale);
+}
+
+export class AuditApi {
+    constructor(private readonly token: () => Promise<string>) {}
+
+    async request<T>(path: string, signal?: AbortSignal, body?: RunAuditRequest): Promise<T> {
+        const token = await this.token();
+        if (!token) throw new Error(t('Sign in to the backoffice to continue.'));
+        const headers = new Headers({ Authorization: 'Bearer ' + token, Accept: 'application/json' });
+        if (body) headers.set('Content-Type', 'application/json');
+        const response = await fetch(root + path, {
+            method: body ? 'POST' : 'GET', headers, signal, cache: 'no-store',
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        if (!response.ok) {
+            if (response.status === 401) throw new Error(t('Session expired. Sign in again.'));
+            if (response.status === 403) throw new Error(t('You do not have permission for this action.'));
+            throw new Error(t('Audit request failed (HTTP {0}).', response.status));
+        }
+        return response.json();
+    }
+
+    runs(filter: RunsFilter = {}, signal?: AbortSignal) {
+        return this.request<PageResponse<RunDto>>('/runs' + query(filter), signal);
+    }
+
+    run(id: string, signal?: AbortSignal) {
+        return this.request<RunDto>('/runs/' + encodeURIComponent(id), signal);
+    }
+
+    start(body: RunAuditRequest, signal?: AbortSignal) {
+        return this.request<{ runId: string }>('/runs', signal, body);
+    }
+
+    results(id: string, filter: ResultsFilter = {}, signal?: AbortSignal) {
+        return this.request<PageResponse<ResultDto>>('/runs/' + encodeURIComponent(id) + '/results' + query(filter), signal);
+    }
+
+    async download(id: string, format: string, signal: AbortSignal) {
+        const response = await fetch(root + '/runs/' + id + '/export?format=' + format, {
+            signal, headers: { Authorization: 'Bearer ' + await this.token() }
+        });
+        if (!response.ok) throw new Error(response.status === 403 ? t('Export permission required.') : 'Export failed · HTTP ' + response.status);
+        const file = await response.blob();
+        if (signal.aborted) return;
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(file);
+        link.download = 'audit-' + id + '.' + format;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+
+    async failures(id: string, signal?: AbortSignal): Promise<ResultDto[]> {
+        const rows: ResultDto[] = [];
+        for (let page = 1; ; page++) {
+            const data = await this.results(id, { page, pageSize: 200, status: 'Failed' }, signal);
+            rows.push(...data.items);
+            if (!data.items.length || rows.length >= data.total) return rows;
+        }
+    }
+}

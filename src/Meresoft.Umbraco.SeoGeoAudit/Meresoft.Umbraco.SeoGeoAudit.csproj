@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <StaticWebAssetBasePath>/</StaticWebAssetBasePath>
+    <AuditRoot>$(MSBuildProjectDirectory)/../../</AuditRoot>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meresoft.Umbraco.SeoGeoAudit.Tests" />
+    <InternalsVisibleTo Include="Meresoft.Umbraco.SeoGeoAudit.Integration" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Google.Apis.SearchConsole.v1" Version="1.79.0.4359" />
+    <PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
+    <PackageReference Include="Umbraco.Cms.Core" Version="17.*" />
+    <PackageReference Include="Umbraco.Cms.Infrastructure" Version="17.*" />
+    <PackageReference Include="NCrontab" Version="3.4.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+    <PackageReference Include="AngleSharp" Version="1.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Remove="Backoffice/**/*.json;wwwroot/App_Plugins/SeoGeoAudit/**" />
+    <EmbeddedResource Include="Backoffice/manifest.json" LogicalName="Meresoft.SeoGeoAudit.manifest.json" />
+    <AuditModule Include="Backoffice/Client/*.element.ts" />
+    <AuditOutput Include="@(AuditModule->'wwwroot/App_Plugins/SeoGeoAudit/%(Filename).js')" />
+    <Content Include="@(AuditOutput)" CopyToPublishDirectory="PreserveNewest" />
+    <AuditInput Include="Backoffice/Client/*.ts;Backoffice/Client/tsconfig.json;Backoffice/manifest.json;$(AuditRoot)tools/build-backoffice.mjs;$(AuditRoot)package*.json" />
+  </ItemGroup>
+  <Target Name="BuildAuditBackoffice" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(AuditInput)" Outputs="@(AuditOutput)">
+    <Exec WorkingDirectory="$(AuditRoot)" Command="npm ci"
+          Condition="!Exists('$(AuditRoot)node_modules/@umbraco-cms/backoffice/package.json') Or !Exists('$(AuditRoot)node_modules/typescript/package.json')" />
+    <Exec WorkingDirectory="$(AuditRoot)" Command="npm run build:backoffice" />
+  </Target>
+</Project>

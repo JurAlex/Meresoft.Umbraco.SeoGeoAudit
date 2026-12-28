@@ -1,0 +1,100 @@
+using Meresoft.Umbraco.SeoGeoAudit.Security;
+using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
+using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
+using Meresoft.Umbraco.SeoGeoAudit.Checks;
+using Meresoft.Umbraco.SeoGeoAudit.Configuration;
+using Meresoft.Umbraco.SeoGeoAudit.Data;
+using Meresoft.Umbraco.SeoGeoAudit.Data.Migrations;
+using Meresoft.Umbraco.SeoGeoAudit.Data.Repositories;
+using Meresoft.Umbraco.SeoGeoAudit.Engine;
+using Meresoft.Umbraco.SeoGeoAudit.Integrations.GoogleSearchConsole;
+using Meresoft.Umbraco.SeoGeoAudit.Integrations.PageSpeedInsights;
+using Meresoft.Umbraco.SeoGeoAudit.Reporting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Umbraco.Cms.Core;
+using Umbraco.Cms.Core.Composing;
+using Umbraco.Cms.Core.DependencyInjection;
+using Umbraco.Cms.Core.Events;
+using Umbraco.Cms.Core.Hosting;
+using Umbraco.Cms.Core.Migrations;
+using Umbraco.Cms.Core.Notifications;
+using Umbraco.Cms.Core.Scoping;
+using Umbraco.Cms.Core.Services;
+using Umbraco.Cms.Infrastructure.Migrations;
+using Umbraco.Cms.Infrastructure.Migrations.Upgrade;
+using Umbraco.Extensions;
+
+namespace Meresoft.Umbraco.SeoGeoAudit.Composer;
+
+/// <summary>Registers the audit plugin with the Umbraco application.</summary>
+public sealed class SeoGeoAuditComposer : IComposer
+{
+    public void Compose(IUmbracoBuilder builder)
+    {
+        var services = builder.Services;
+        services.Configure<SiteDiscoveryOptions>(builder.Config.GetSection("Meresoft:SeoGeoAudit:SiteDiscovery"));
+        services.Configure<SeoGeoAuditOptions>(builder.Config.GetSection("Meresoft:SeoGeoAudit"));
+        services.AddSingleton<IValidateOptions<SeoGeoAuditOptions>, SeoGeoAuditOptionsValidator>();
+        services.AddSeoGeoAuditChecks();
+
+        var connection = builder.Config.GetConnectionString("umbracoDbDSN");
+        services.AddDbContext<AuditDbContext>(o => o.UseSqlServer(connection));
+        services.AddScoped<IAuditRunRepository, AuditRunRepository>();
+        services.AddScoped<ICheckResultRepository, CheckResultRepository>();
+        services.AddScoped<ISnapshotRepository, SnapshotRepository>();
+        services.AddScoped<AuditCheckRegistry>();
+        services.AddScoped<IAuditCheckRegistry>(sp => sp.GetRequiredService<AuditCheckRegistry>());
+        services.AddScoped<AuditRunner>();
+        services.AddScoped<Crawler>();
+        services.AddScoped<ReportingService>();
+        services.AddScoped<IReportingService>(sp => sp.GetRequiredService<ReportingService>());
+        services.AddScoped<SeoGeoAuditService>();
+        services.AddScoped<ISeoGeoAuditService>(sp => sp.GetRequiredService<SeoGeoAuditService>());
+        services.Configure<PropertyMappingOptions>(builder.Config.GetSection("Meresoft:SeoGeoAudit:PropertyMapping"));
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<Diagnostics.AuditHealthCheck>();
+        services.AddHealthChecks().AddCheck<Diagnostics.AuditHealthCheck>("Meresoft.SeoGeoAudit");
+        services.AddSingleton<RunActivity>();
+        services.AddScoped<AuditRecoveryService>();
+        services.AddScoped<AuditRetentionService>();
+        services.AddHostedService<AuditMaintenance>();
+        services.AddSingleton<AuditScheduler>();
+        services.AddHostedService(sp => sp.GetRequiredService<AuditScheduler>());
+
+        services.Configure<ExternalServicesOptions>(builder.Config.GetSection("Meresoft:SeoGeoAudit:ExternalServices"));
+        services.AddGoogleSearchConsole();
+        services.AddPageSpeedInsights();
+        services.AddSingleton<SiteRunGate>();
+        services.AddHttpClient("SeoGeoAudit", (sp, client) =>
+        {
+            if (Uri.TryCreate(sp.GetRequiredService<IHostingEnvironment>().ApplicationMainUrl?.ToString(),
+                UriKind.Absolute, out var site))
+                client.BaseAddress = site;
+        }).SecureTransport();
+        services.AddMemoryCache();
+        builder.AddNotificationAsyncHandler<UmbracoApplicationStartingNotification, AuditMigrationHandler>();
+    }
+}
+
+/// <summary>Applies the initial migration once Umbraco has a running database.</summary>
+public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanExecutor executor,
+    ICoreScopeProvider scopes, IKeyValueService keys) : INotificationAsyncHandler<UmbracoApplicationStartingNotification>
+{
+    public async Task HandleAsync(UmbracoApplicationStartingNotification notification, CancellationToken cancellationToken)
+    {
+        if (runtime.Level != RuntimeLevel.Run) return;
+        cancellationToken.ThrowIfCancellationRequested();
+        var plan = new MigrationPlan("Meresoft.SeoGeoAudit");
+        plan.From(string.Empty).To<InitialCreate>("Meresoft.SeoGeoAudit.InitialCreate")
+            .To<ResultScopes>("Meresoft.SeoGeoAudit.ResultScopes")
+            .To<ScoreMetrics>("Meresoft.SeoGeoAudit.ScoreMetrics")
+            .To<AuditLifecycle>("Meresoft.SeoGeoAudit.AuditLifecycle")
+            .To<AuditProgressColumns>("Meresoft.SeoGeoAudit.AuditProgressColumns")
+            .To<SourceRoots>("Meresoft.SeoGeoAudit.SourceRoots")
+            .To<SiteAuditReports>("Meresoft.SeoGeoAudit.SiteAuditReports");
+        await new Upgrader(plan).ExecuteAsync(executor, scopes, keys);
+    }
+}
