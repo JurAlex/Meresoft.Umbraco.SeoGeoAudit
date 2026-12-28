@@ -24,6 +24,7 @@
 - Schedules with more than 49 days between runs, such as quarterly ones, now start. A changed schedule takes effect within an hour.
 - Diagnostics no longer require exactly 97 checks. The host health registration has the tag `seogeoaudit` and can be turned off with `HealthCheck:Enabled`.
 - Regular expressions over site content stop after two seconds. The affected check records an error instead of occupying a worker.
+- Sitemaps with a DTD are rejected and a sitemap index is limited to 500 files. Checks that need a larger sitemap record an error.
 
 ### Quality checks
 

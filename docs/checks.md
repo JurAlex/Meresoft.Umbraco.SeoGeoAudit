@@ -266,7 +266,7 @@ Fail when more than 5% of sitemap URLs have noindex in HTML metadata. An empty s
 
 **Sitemap XML syntax** · Domain · Technical · Warning · Both · P2 · Developer
 
-Require parseable XML with a sitemapindex root or a urlset root whose namespace contains sitemaps.org/schemas/sitemap. Sitemap consumers follow same-host HTTP(S) child maps once each.
+Require parseable XML with a sitemapindex root or a urlset root whose namespace contains sitemaps.org/schemas/sitemap. A DTD is rejected. Sitemap consumers follow same-host HTTP(S) child maps once each, up to 500 files, and record an error beyond that.
 
 **Recommendation** — Use a sitemapindex or a urlset with the standard sitemap namespace
 
