@@ -26,6 +26,10 @@ SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet test tests/Integration
 
 After changing a NuGet reference run `dotnet restore` and commit the changed `packages.lock.json` files. Dependabot proposes updates once a week. The lowest supported versions of Umbraco and AngleSharp are raised by hand only.
 
+## Publish a release
+
+`.github/workflows/release.yml` publishes the package to nuget.org when a tag such as `v1.0.0` arrives. The tag must be on `main`, match `Version` in the project file and point to a commit whose CI run succeeded. Publishing uses NuGet Trusted Publishing, so the repository stores no key.
+
 ## Verify the documentation
 
 Run from the repository root. The generator resolves the production registry and checks the assembly for unexpected handlers, missing evaluation rules, duplicate IDs, priorities and routing coverage. It prints Markdown to standard output. Review the diff before replacing the catalog when a rule changes.

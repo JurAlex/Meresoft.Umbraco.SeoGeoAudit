@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.0] — In development
+## [1.0.0]
 
 ### Features
 

@@ -1,6 +1,6 @@
 # Meresoft.Umbraco.SeoGeoAudit
 
-This Umbraco 17 plugin checks technical SEO, structured data and content visibility in generative search (GEO). It includes 99 read-only checks and recommendations.
+A free, MIT licensed plugin for Umbraco 17 by [Meresoft](https://meresoft.com/). It checks technical SEO, structured data and content visibility in generative search (GEO). It includes 99 read-only checks and recommendations.
 
 [User guide](docs/user-guide.md) · [Scoring](docs/user-guide.md#scoring-and-coverage) · [Configuration](docs/configuration.md) · [Checks](docs/checks.md) · [API](docs/api.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Load measurements](docs/performance.md) · [Changelog](CHANGELOG.md)
 
@@ -21,20 +21,13 @@ This Umbraco 17 plugin checks technical SEO, structured data and content visibil
 
 Target Umbraco 17.8.1 or a later 17 release on .NET 10 with SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. SQLite is not supported: the site keeps working, the plugin stays off and its section explains why. Ensure the web application can reach public page URLs, resolve all public hosts, persist Data Protection keys and apply database migrations. Localhost and private addresses are blocked by the standard audit HTTP client.
 
-### Install from a local NuGet feed
-
-Package 1.0.0 is in development and not published. Build it with `dotnet pack src/Meresoft.Umbraco.SeoGeoAudit -c Release -o /absolute/path/to/local/feed`. Installation was verified on new Umbraco 17.9.0 sites with SQL Server and with SQLite.
-
-Add the directory containing the package as a NuGet source while retaining the site's existing dependency sources. Replace both paths. Run from the site solution directory.
+### Install from NuGet
 
 ```bash
-SITE_PROJECT=./MySite/MySite.csproj
-dotnet nuget add source /absolute/path/to/local/feed --name MeresoftLocal
-dotnet add "$SITE_PROJECT" package Meresoft.Umbraco.SeoGeoAudit --version 1.0.0
-dotnet build "$SITE_PROJECT"
+dotnet add package Meresoft.Umbraco.SeoGeoAudit
 ```
 
-Register the feed only once. Use a single plugin reference. Remove an existing project reference to the same assembly when switching to the package. Start the site, inspect migration logs, [open the section to users](#open-the-section-to-users) and follow the [acceptance checklist](#acceptance-checklist). The package also adds its settings to the `appsettings.json` schema, so editors suggest names and values.
+Use a single plugin reference. Remove an existing project reference to the same assembly when switching to the package. Start the site, inspect migration logs, [open the section to users](#open-the-section-to-users) and follow the [acceptance checklist](#acceptance-checklist). The package also adds its settings to the `appsettings.json` schema, so editors suggest names and values. Installation was verified on new Umbraco 17.9.0 sites with SQL Server and with SQLite.
 
 ### Open the section to users
 
@@ -146,3 +139,11 @@ Playwright uses the integration host in `tests/Integration/bin/Debug/net10.0` an
 15. [ ] Confirm a mapped title finding routes to Fix in Umbraco and an unconfirmed field routes to Developer. Check that Copy task excludes private data.
 16. [ ] Check the page limit, cancellation and recovery on the test site. Confirm diagnostics and a saved report survive a restart.
 17. [ ] Verify disabled integrations require no credentials. For enabled providers confirm connection status and the latest timestamps in Analytics.
+
+## Reporting issues
+
+Use the [issue tracker](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/issues). Include the Umbraco and package versions and the plugin health from **Settings**. Leave out keys, tokens and private URLs.
+
+## License
+
+[MIT](LICENSE). Made by [Meresoft](https://meresoft.com/). See also [Meresoft Banners](https://github.com/Alex-Shturman/Meresoft.Umbraco.Banners), a free banner manager for Umbraco 17.

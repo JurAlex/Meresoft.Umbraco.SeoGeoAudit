@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
@@ -40,14 +39,16 @@ public sealed class RegexTimeoutTests
     [Fact]
     public void ChecksUseOnlyRegularExpressionsWithTimeout()
     {
-        var folder = Path.Combine(Path.GetDirectoryName(Source())!, "../../src/Meresoft.Umbraco.SeoGeoAudit/Checks");
+        // A CI build replaces source paths in the assembly, so the repository is found from the output directory.
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "global.json"))) root = root.Parent;
+        root.Should().NotBeNull();
+        var folder = Path.Combine(root!.FullName, "src/Meresoft.Umbraco.SeoGeoAudit/Checks");
         var files = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories);
         files.Should().NotBeEmpty();
         files.Where(f => Path.GetFileName(f) != "SafeRegex.cs")
             .SelectMany(f => File.ReadLines(f).Where(line => Regex.IsMatch(line, @"(?<!\w)(Regex\.\w+\(|new Regex\(|GeneratedRegex)"))
                 .Select(line => $"{Path.GetFileName(f)}: {line.Trim()}"))
             .Should().BeEmpty("SafeRegex applies the timeout");
-
-        static string Source([CallerFilePath] string path = "") => path;
     }
 }
