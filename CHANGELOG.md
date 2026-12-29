@@ -20,6 +20,7 @@
 
 ### Fixes
 
+- A page audit downloads each sitemap page once even when the site does not fit in the response cache. With 2,073 URLs it took 108 seconds instead of 163 in the [load test](docs/performance.md), with the same results.
 - Concurrent requests share a load when the response cache reaches capacity. The repeated [load tests](docs/performance.md) recorded one request per page and one sitemap request in each pass.
 
 - The server log records the stack trace of failed runs, scheduled audits, maintenance and checks together with the run ID. A failing check is logged once per run. Reports and API responses still show only the exception type.

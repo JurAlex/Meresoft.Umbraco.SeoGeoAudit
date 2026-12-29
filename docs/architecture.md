@@ -116,7 +116,7 @@ With `Full = false` the engine executes each selected check once using the appli
 
 A run allows up to four active HTTP requests per host bucket and spaces starts by at least 25 ms. The response cache keys include URL, language, method and redirect behavior. Concurrent readers share a pending load even when the response cannot enter the bounded cache. Later requests may reload an evicted resource. A cancelled waiter leaves other readers active. If the initiating caller cancels, waiting callers can retry. Failed loads do not poison a subsequent request.
 
-Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 MiB for duplicate indexes and 4 MiB for PageSpeed measurements. These are cache budgets rather than a process memory cap. The duplicate index can reject a site that exceeds its budget. The separate PageSpeed process cache uses the configured lifetime. See [load measurements](performance.md).
+Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 MiB for duplicate indexes, 4 MiB for the robots metadata of sitemap pages and 4 MiB for PageSpeed measurements. These are cache budgets rather than a process memory cap. The duplicate index can reject a site that exceeds its budget. The run remembers that outcome, so each dependent check reports the error without reading the site again. The separate PageSpeed process cache uses the configured lifetime. See [load measurements](performance.md).
 
 ## Storage and recovery
 

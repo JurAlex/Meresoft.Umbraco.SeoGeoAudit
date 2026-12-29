@@ -19,6 +19,13 @@ if (args is ["--probe-cache"])
     return;
 }
 
+if (args is ["--page-audit", var urls, var weight, var text])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(20));
+    await PageAuditProbe.RunAsync(int.Parse(urls), int.Parse(weight), int.Parse(text), timeout.Token);
+    return;
+}
+
 if (args is not ["--pages", var size] || !int.TryParse(size, out var pages) || pages is not (100 or 1000 or 10000))
     throw new ArgumentException("Expected --pages 100, 1000 or 10000");
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(30));

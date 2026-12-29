@@ -108,14 +108,18 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
         await runs.CreateAsync(run, ct);
         try
         {
-            var rows = new List<AuditRunCheckResult>();
             var profile = (services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions()))
                 .For(ctx.Page?.ContentType.Alias);
             ctx = ctx.With(ctx.Url, profile.Limits(ctx.Thresholds));
             var home = ctx.With(await HomeUrlAsync(ctx, reference.UmbracoContext) ?? ctx.Url, ctx.Thresholds);
             var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
-            foreach (var check in registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation))
+            var checks = registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).ToArray();
+            var rows = new AuditRunCheckResult[checks.Length];
+            // The duplicate index leaves behind what the indexability check needs, but not the other way round.
+            // Running that check last saves a second download of the sitemap. Rows keep the catalog order.
+            foreach (var i in Enumerable.Range(0, checks.Length).OrderBy(i => checks[i].Id == "tech.sitemap.index-bloat"))
             {
+                var check = checks[i];
                 deadline.Token.ThrowIfCancellationRequested();
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
                 timeout.CancelAfter(TimeSpan.FromMinutes(options.Engine.CheckTimeoutMinutes));
@@ -134,13 +138,13 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                     outcome = CheckResult.Error(ex);
                 }
                 errors.Report(check.Id, ctx.Url, outcome.Exception);
-                rows.Add(new AuditRunCheckResult
+                rows[i] = new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run.Id, DocumentId = documentId, PageUrl = ctx.Url,
                     CheckId = check.Id, Category = check.Category, Severity = check.Severity,
                     Status = outcome.Status, Message = outcome.Message, DetailsJson = outcome.DetailsJson,
                     DurationMs = outcome.DurationMs
-                });
+                };
             }
 
             deadline.Token.ThrowIfCancellationRequested();
