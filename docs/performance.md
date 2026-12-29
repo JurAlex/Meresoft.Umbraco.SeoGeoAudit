@@ -53,6 +53,19 @@ The same load protocol was used. The plugin and backoffice built successfully. A
 
 All six passes fetched each page once and the sitemap once. The cold 10,000-page pass used six fewer requests than on December 27, with the same result and SQL counts. The warm pass took 4.07 seconds longer than the new cold pass and had higher process RSS. Neither measurement establishes a speed improvement. No duplicate or missing result keys were detected. Page limits, cancellation, recovery and retention passed at all three sizes.
 
+## Measurements with streaming reports on December 29, 2026
+
+The same protocol after reports became streams and results started to keep the document type and template. The JSON export is larger for that reason. Other work, including builds and tests, ran on the machine during part of the 10,000-page run.
+
+| Pages | Pass | Seconds | p95 ms | Peak RSS MiB | HTTP | Sitemap | Peak HTTP concurrency | SQL | JSON bytes | Results | Check errors |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | cold | 2.86 | 0.5797 | 200.5 | 102 | 1 | 2 | 608 | 178582 | 302 | 0 |
+| 100 | warm | 2.60 | 0.1794 | 214.8 | 102 | 1 | 1 | 608 | 178582 | 302 | 0 |
+| 10000 | cold | 253.05 | 0.2071 | 445.8 | 10002 | 1 | 2 | 60082 | 17537680 | 30002 | 0 |
+| 10000 | warm | 250.01 | 0.1711 | 559.5 | 10002 | 1 | 1 | 60082 | 17537669 | 30002 | 0 |
+
+The additional request reads robots.txt, which the score uses to recognize a site closed to search. The audit time and the number of SQL commands did not change. All checks of limits, cancellation, recovery and retention passed.
+
 ## Large reports
 
 Measured on December 29, 2026 with SQL Server 2022 in a Docker container limited to 6 GB on Apple Silicon (x64 emulation), .NET 10, Release. Two generated runs of the same size are compared. Every tenth check fails and a finding holds from 1 to 50 affected elements. The client reads responses over loopback. Heap growth is the largest managed heap size seen during the request minus the size before it, sampled every 20 ms. Each step ran once, so treat differences of a few tens of percent as noise.

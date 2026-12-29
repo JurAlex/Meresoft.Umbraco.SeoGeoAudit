@@ -126,7 +126,7 @@ Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 Mi
 
 ## Storage and recovery
 
-The migration sequence is InitialCreate → ResultScopes → ScoreMetrics → AuditLifecycle → AuditProgressColumns → SourceRoots → SiteAuditReports → ResultProfiles. Umbraco applies outstanding steps on startup. See the [upgrade procedure](../README.md#upgrade-an-existing-installation).
+The migration sequence is InitialCreate → ResultScopes → ScoreMetrics → AuditLifecycle → AuditProgressColumns → SourceRoots → SiteAuditReports → ResultProfiles → ResultTemplates. Umbraco applies outstanding steps on startup. See the [upgrade procedure](../README.md#upgrade-an-existing-installation).
 
 Maintenance updates running audit heartbeats and checks for overdue runs on one-minute loops. After five minutes without activity a stale run can be marked Failed. A new audit is required to recheck the scope. Cleanup runs on startup and approximately every 24 hours, removing expired data in batches of 500 while protecting active runs and eligible legacy logs. See [retention settings](configuration.md#scheduling-execution-and-storage).
 
