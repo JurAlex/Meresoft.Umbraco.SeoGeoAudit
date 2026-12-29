@@ -24,5 +24,5 @@ public sealed record RunDetailDto(Guid Id, int? SiteId, string? Culture, DateTim
         };
 
     internal static int[] Counts(AuditMetrics metrics) =>
-        [metrics.CriticalCount, metrics.WarningCount, metrics.InfoCount, metrics.Overall.Errors];
+        [metrics.CriticalCount, metrics.WarningCount, metrics.InfoCount, metrics.Overall.Errors, metrics.RecommendationCount];
 }

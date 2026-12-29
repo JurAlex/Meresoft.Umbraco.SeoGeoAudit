@@ -28,14 +28,14 @@ test('Administrator opens the section and audits two sites in both languages', a
     await expect.poll(async () => (await (await page.request.get(path, { headers })).json()).status,
         { timeout: 30000 }).toBe('Completed');
     const report = await (await page.request.get(path, { headers })).json();
-    expect(report).toMatchObject({ scoreVersion: 2, healthScore: 100, hasScore: true, coverage: 100, skippedChecks: 0, errorChecks: 0 });
+    expect(report).toMatchObject({ scoreVersion: 3, healthScore: 100, hasScore: true, coverage: 100, skippedChecks: 0, errorChecks: 0 });
     const legacy = '12345678-0000-0000-0000-000000000001';
     const history = await (await page.request.get(runs, { headers })).json();
     const previous = history.items.find((row: { id: string }) => row.id === legacy);
     if (previous) {
         expect(previous).toMatchObject({ scoreVersion: 1, healthScore: 100, metrics: null });
         const diff = await page.request.get(path + '/diff/' + legacy, { headers });
-        expect(await diff.json()).toMatchObject({ fromScoreVersion: 1, toScoreVersion: 2, differentScoreVersions: true });
+        expect(await diff.json()).toMatchObject({ fromScoreVersion: 1, toScoreVersion: 3, differentScoreVersions: true });
     }
     const { items }: { items: {documentId: number, siteId: number, culture: string, pageUrl: string, status: string}[] } =
         await (await page.request.get(path + '/results', { headers })).json();

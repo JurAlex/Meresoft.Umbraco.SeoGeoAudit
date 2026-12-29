@@ -21,6 +21,9 @@ public sealed class CheckResult
     /// <summary>Records why a check was skipped.</summary>
     public static CheckResult Skip(string reason) => new() { Status = AuditStatus.Skipped, Message = reason };
 
+    /// <summary>Records why the check does not apply. Unlike a skip, this does not reduce coverage.</summary>
+    public static CheckResult NotApplicable(string reason) => new() { Status = AuditStatus.NotApplicable, Message = reason };
+
     /// <summary>Records a check execution error.</summary>
     public static CheckResult Error(string message) => new() { Status = AuditStatus.Error, Message = message };
 

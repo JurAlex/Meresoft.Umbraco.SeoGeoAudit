@@ -153,5 +153,6 @@ public sealed class SettingsStartup(IServiceScopeFactory factory, SettingsOverri
         var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
         await settings.LoadAsync(db, cancellationToken);
         await scope.ServiceProvider.GetRequiredService<FieldOverrides>().LoadAsync(db, cancellationToken);
+        await scope.ServiceProvider.GetRequiredService<Engine.DocumentProfiles>().LoadAsync(db, cancellationToken);
     }
 }

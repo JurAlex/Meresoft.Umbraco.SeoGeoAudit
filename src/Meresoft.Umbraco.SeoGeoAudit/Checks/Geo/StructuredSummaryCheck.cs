@@ -11,7 +11,7 @@ public sealed class StructuredSummaryCheck : AuditCheckBase
     public override string Id => "geo.structured-summary";
     public override string Title => "Structured summary";
     public override AuditCategory Category => AuditCategory.Geo;
-    public override AuditSeverity Severity => AuditSeverity.Info;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
     public override bool AutoFixable => false;
     public override string Description => "Checks pages longer than 1000 words for a summary block";

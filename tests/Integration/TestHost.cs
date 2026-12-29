@@ -81,6 +81,8 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
         SectionEntryPoint.AddPolicies(services);
         services.AddSingleton<Security.SiteRunGate>();
         services.AddSingleton<SettingsOverrides>();
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<Configuration.ProfileOptions>, Configuration.ProfileOptionsValidator>();
+        services.AddSingleton<DocumentProfiles>();
         services.AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(
             new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
         services.AddSingleton<Integrations.GoogleSearchConsole.GoogleSearchConsoleClient>();

@@ -126,7 +126,7 @@ public sealed class RealHostTests(ITestOutputHelper output)
         await connection.OpenAsync(ct);
         await using var snapshots = new SqlCommand("""
             SELECT COUNT(*) FROM SeoGeoAuditSnapshots
-            WHERE RunId=@report AND ScoreVersion=2 AND Culture IN ('en-US','fr-FR') AND HealthScore=100
+            WHERE RunId=@report AND ScoreVersion=3 AND Culture IN ('en-US','fr-FR') AND HealthScore=100
               AND ISJSON(CategoryScoresJson)=1 AND CriticalCount+WarningCount+InfoCount=0
             """, connection);
         snapshots.Parameters.AddWithValue("@report", report);

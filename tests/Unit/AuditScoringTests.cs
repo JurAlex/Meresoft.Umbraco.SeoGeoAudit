@@ -68,6 +68,65 @@ public sealed class AuditScoringTests
     }
 
     [Fact]
+    public void RecommendationsNeverChangeTheScore()
+    {
+        var scoring = Create();
+        scoring.Add([Row(AuditStatus.Passed, AuditSeverity.Critical), Row(AuditStatus.Failed, AuditSeverity.Recommendation)]);
+        var m = scoring.Finish();
+        Assert.Equal(3, m.Version);
+        Assert.Equal(new Score(100, true, 100, 1, 1, 0, 0), m.Overall);
+        Assert.Equal(1, m.RecommendationCount);
+        Assert.Equal(0, m.InfoCount);
+    }
+
+    [Fact]
+    public void NotApplicableChecksLeaveCoverageAndTotalsAlone()
+    {
+        var scoring = Create();
+        scoring.Add([Row(AuditStatus.Passed), Row(AuditStatus.NotApplicable), Row(AuditStatus.NotApplicable)]);
+        var m = scoring.Finish();
+        Assert.Equal(100, m.Overall.Coverage);
+        Assert.Equal(2, m.Overall.NotApplicable);
+        Assert.Equal(1, m.Snapshot(1, DateTime.UnixEpoch).TotalChecks);
+    }
+
+    [Fact]
+    public void ClosedSiteCannotExceedTheCap()
+    {
+        var scoring = Create();
+        scoring.Add(Row(AuditStatus.Passed, AuditSeverity.Critical), 1000);
+        ScoreBlocker[] blockers = [new(7, BlockerReason.RobotsDisallowAll)];
+        scoring.Limit(blockers, false);
+        Assert.Equal(100, scoring.Finish().Overall.HealthScore);
+        Assert.Equal(blockers, scoring.Finish().Blockers);
+        scoring.Limit(blockers, true);
+        var m = scoring.Finish();
+        Assert.Equal([30m, 30m, 30m], new[] { m.Overall.HealthScore, m.Seo!.HealthScore, m.Geo!.HealthScore });
+        Assert.Equal(100, m.Categories["Content"].HealthScore);
+
+        var low = Create();
+        low.Add([Row(AuditStatus.Failed)]);
+        low.Limit(blockers, true);
+        Assert.Equal(0, low.Finish().Overall.HealthScore);
+    }
+
+    [Fact]
+    public void StoredMetricsKeepTheirVersionAndTopics()
+    {
+        var scoring = new AuditScoring(new AuditCheckRegistry([]), 2);
+        scoring.Add([Row(AuditStatus.Failed, AuditSeverity.Info, "tech.robots.ai-crawlers", AuditCategory.Technical)]);
+        var m = scoring.Finish();
+        Assert.Equal(2, m.Version);
+        Assert.True(m.Geo!.HasScore);
+        Assert.False(m.Seo!.HasScore);
+        var old = System.Text.Json.JsonSerializer.Deserialize<AuditMetrics>(
+            """{"Version":2,"Overall":{"HealthScore":90,"HasScore":true,"Coverage":80,"Passed":9,"Failed":1,"Skipped":0,"Errors":0},"Categories":{},"CriticalCount":0,"WarningCount":1,"InfoCount":0}""")!;
+        Assert.Empty(old.Blockers);
+        Assert.False(old.Capped);
+        Assert.Equal(90, old.Overall.HealthScore);
+    }
+
+    [Fact]
     public void RoundsMidpointsToEvenAndRejectsInvalidStatuses()
     {
         Assert.Equal(3.12m, AuditScoring.Percent(1, 32));

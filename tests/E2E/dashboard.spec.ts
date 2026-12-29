@@ -17,7 +17,9 @@ test('Run audit displays a report matching the completed run', async ({ mount, p
     const results = await page.request.get(new URL(api + '/runs/' + runId + '/results', page.url()).href,
         { headers: { Authorization: 'Bearer integration' } });
     expect(results.ok()).toBeTruthy();
-    expect(run.totalChecks).toBe((await results.json()).total);
+    const skipped = await page.request.get(new URL(api + '/runs/' + runId + '/results?status=NotApplicable', page.url()).href,
+        { headers: { Authorization: 'Bearer integration' } });
+    expect(run.totalChecks).toBe((await results.json()).total - (await skipped.json()).total);
     expect(run.totalChecks).toBeGreaterThan(0);
     await expect(page.getByRole('img', { name: run.healthScore + '% health', exact: true })).toBeVisible();
     await expect(page.getByText(run.passedChecks + ' / ' + run.totalChecks, { exact: true })).toBeVisible();
@@ -36,6 +38,6 @@ test('An empty audit has no health score', async ({ mount, page }) => {
         .toBe('Completed');
     await mount('dashboard');
     await expect(page.getByText('No data', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('v2 · Coverage 0%', { exact: true })).toBeVisible();
+    await expect(page.getByText('v3 · Coverage 0%', { exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: '0% health' })).toHaveCount(0);
 });

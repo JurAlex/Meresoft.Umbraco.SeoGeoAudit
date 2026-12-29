@@ -95,9 +95,9 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
         if (dto.PriorityCounts != null) return dto;
         var counts = await db.AuditRunCheckResults.Where(r => r.AuditRunId == id &&
             (r.Status == AuditStatus.Error || r.Status == AuditStatus.Failed))
-            .GroupBy(r => r.Status == AuditStatus.Error ? 3 : (int)r.Severity)
+            .GroupBy(r => r.Status == AuditStatus.Error ? 3 : r.Severity == AuditSeverity.Recommendation ? 4 : (int)r.Severity)
             .Select(g => new { Index = g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Index, x => x.Count, ct);
-        return dto with { PriorityCounts = Enumerable.Range(0, 4).Select(i => counts.GetValueOrDefault(i)).ToArray() };
+        return dto with { PriorityCounts = Enumerable.Range(0, 5).Select(i => counts.GetValueOrDefault(i)).ToArray() };
     }
 
     [HttpGet("{id:guid}/diff/{fromRunId:guid}")]
@@ -164,7 +164,8 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
                 Metrics = metrics, ScoreVersion = metrics.Version, metrics.Overall.HasScore, metrics.Overall.Coverage,
                 ErrorChecks = metrics.Overall.Errors, SkippedChecks = metrics.Overall.Skipped,
                 result.DocumentId, result.Culture, result.Url, result.AuditedAtUtc, result.HealthScore,
-                Results = result.Results.Select(row => RunResultDto.From(row, fields.GetValueOrDefault(row.Id)?.EditorField, true) with { DocumentKey = page.Key, Culture = result.Culture }).ToArray()
+                Results = result.Results.Select(row => RunResultDto.From(row, fields.GetValueOrDefault(row.Id)?.EditorField, true) with
+                    { DocumentKey = page.Key, Culture = result.Culture, Profile = fields.GetValueOrDefault(row.Id)?.Profile }).ToArray()
             });
         }
         catch (SiteBusyException) { return Conflict("Site audit already running."); }

@@ -19,7 +19,7 @@ public sealed class AutoFixTests
         await using var scope = host.Services.CreateAsyncScope();
         var sp = scope.ServiceProvider;
         var checks = sp.GetRequiredService<IAuditCheckRegistry>().GetAll();
-        Assert.Equal(97, checks.Count);
+        Assert.Equal(96, checks.Count);
         Assert.Empty(sp.GetServices<IAutoFix>());
         Assert.Null(await sp.GetRequiredService<IAuthorizationPolicyProvider>().GetPolicyAsync("SeoGeoAudit.ApplyFix"));
         foreach (var check in checks)

@@ -18,6 +18,7 @@ public sealed class TitleUniqueCheck : AuditCheckBase
     protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
+        if (OnPageHelpers.GetTitle(document).Length == 0) return CheckResult.NotApplicable("No title on the page");
         var duplicate = await OnPageHelpers.FindDuplicateAsync(ctx, document, OnPageHelpers.GetTitle, ct);
         return duplicate is null
             ? CheckResult.Pass() : CheckResult.Fail("Title '{0}' duplicates page {1}", OnPageHelpers.GetTitle(document), duplicate);

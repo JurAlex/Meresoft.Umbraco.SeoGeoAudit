@@ -26,10 +26,10 @@ public sealed class LatestSiteAuditTests
         var path = $"{Runs}/{id}";
         var run = await client.GetFromJsonAsync<RunDetailDto>(path);
         Assert.Equal(42, run!.HealthScore);
-        Assert.Equal(new[] {1,1,1,3}, run.PriorityCounts);
+        Assert.Equal(new[] {1,1,1,4,1}, run.PriorityCounts);
         var rows = (await client.GetFromJsonAsync<PageResponse<RunResultDto>>(path + "/results"))!.Items;
-        Assert.Equal(new[] {"P1","P2","P3"}, rows.Take(3).Select(r => r.Priority));
-        Assert.All(rows.Skip(3), r => Assert.Null(r.Priority));
+        Assert.Equal(new[] {"P1","P2","P3","R"}, rows.Take(4).Select(r => r.Priority));
+        Assert.All(rows.Skip(4), r => Assert.Null(r.Priority));
         var api = scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();
         foreach (var format in Enum.GetValues<ExportFormat>())
         {
@@ -81,7 +81,7 @@ public sealed class LatestSiteAuditTests
             (await client.GetFromJsonAsync<PageResponse<RunResultDto>>(path+target))!;
         var ui = await Read("Umbraco");
         Assert.Equal("onpage.title.exists",Assert.Single(ui.Items).CheckId);
-        Assert.Equal(new[]{1,0,0},ui.PriorityCounts);
+        Assert.Equal(new[]{1,0,0,0,0},ui.PriorityCounts);
         Assert.NotNull(ui.Items[0].DocumentKey);
         Assert.Empty((await Read("Umbraco&priority=P3")).Items);
         var dev = await Read("Developer");
@@ -127,7 +127,7 @@ public sealed class LatestSiteAuditTests
         var item = Assert.Single(dashboard.GetProperty("items").EnumerateArray());
         Assert.Equal(site.Id, item.GetProperty("id").GetGuid());
         Assert.Equal(1, dashboard.GetProperty("pageCount").GetInt32());
-        Assert.Equal(new[] {0,0,0,0}, item.GetProperty("priorityCounts").Deserialize<int[]>());
+        Assert.Equal(new[] {0,0,0,0,0}, item.GetProperty("priorityCounts").Deserialize<int[]>());
         Assert.Equal(JsonValueKind.Null, item.GetProperty("comparableRunId").ValueKind);
         Assert.Empty(dashboard.GetProperty("problems").EnumerateArray());
         Assert.Equal(5, (await client.GetFromJsonAsync<PageResponse<RunDetailDto>>(Runs))!.Total);
@@ -155,8 +155,8 @@ public sealed class LatestSiteAuditTests
         var chart = await client.GetFromJsonAsync<JsonElement>(Dashboard);
         var series = chart.GetProperty("sites").EnumerateArray().ToDictionary(x => x.GetProperty("siteId").GetInt32(),
             x => x.GetProperty("items")[0].GetProperty("priorityCounts").Deserialize<int[]>());
-        Assert.Equal(new[] {0,25,0,1}, series[1]);
-        Assert.Equal(new[] {0,1,0,0}, series[3]);
+        Assert.Equal(new[] {0,25,0,1,0}, series[1]);
+        Assert.Equal(new[] {0,1,0,0,0}, series[3]);
         var filtered = await client.GetFromJsonAsync<JsonElement>(Dashboard + "&siteId=1");
         Assert.Equal(series[1], filtered.GetProperty("items")[0].GetProperty("priorityCounts").Deserialize<int[]>());
         var path = $"{Runs}/{run.Id}/results?categories=OnPage&siteId=1&severity=Warning&checkId=onpage.title.length&url=path&pageSize=20";

@@ -22,6 +22,8 @@ internal sealed class PageContentCache(HttpClient transport) : IDisposable
         }
     }
 
+    internal PageSignals Signals { get; } = new();
+
     private long requests;
     internal long Requests => Interlocked.Read(ref requests);
     internal long Hits => entries.Hits;
@@ -44,6 +46,25 @@ internal sealed class PageContentCache(HttpClient transport) : IDisposable
     internal sealed class Handler(PageContentCache cache, string culture, bool follow) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var page = request.RequestUri!;
+            if (!follow || request.Method != HttpMethod.Get || !cache.Signals.Pending(page)) return await LoadAsync(request, ct);
+            HttpResponseMessage response;
+            try
+            {
+                response = await LoadAsync(request, ct);
+            }
+            catch
+            {
+                cache.Signals.Failed(page);
+                throw;
+            }
+            // Reading buffered content leaves it available to the caller.
+            await cache.Signals.ReadAsync(page, response, ct);
+            return response;
+        }
+
+        private async Task<HttpResponseMessage> LoadAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var uri = request.RequestUri!;
             for (var hop = 0; hop <= 50; hop++)

@@ -1,12 +1,14 @@
 import { locale, t } from './localization.js';
 export type RunStatus = 'Running' | 'Completed' | 'Failed' | 'Cancelled';
-export type ResultStatus = 'Passed' | 'Failed' | 'Skipped' | 'Error';
+export type ResultStatus = 'Passed' | 'Failed' | 'Skipped' | 'Error' | 'NotApplicable';
 
 export interface ScoreDto {
     healthScore: number;
     hasScore: boolean;
     coverage: number;
 }
+
+export interface Blocker { siteId: number; reason: 'Unavailable' | 'RobotsDisallowAll' | 'NoindexEverywhere'; cap: number }
 
 export interface RunDto extends ScoreDto {
     id: string;
@@ -25,7 +27,7 @@ export interface RunDto extends ScoreDto {
     scoreVersion: number;
     skippedChecks: number | null;
     errorChecks: number | null;
-    metrics: { criticalCount: number; warningCount: number; infoCount: number; seo: ScoreDto; geo: ScoreDto; categories: Record<string, ScoreDto> } | null;
+    metrics: { criticalCount: number; warningCount: number; infoCount: number; blockers?: Blocker[]; capped?: boolean; seo: ScoreDto; geo: ScoreDto; categories: Record<string, ScoreDto> } | null;
     errorMessage: string | null;
 }
 
@@ -45,6 +47,8 @@ export interface ResultDto {
     priority?: string;
     editorField?: string;
     resolutionTarget?: string;
+    profile?: string | null;
+    diagnostic?: boolean;
     scope?: string;
     detailsJson: string | null;
     durationMs: number;

@@ -10,7 +10,7 @@ public sealed class MediaUnusedCheck : AuditCheckBase
     public override string Id => "umbraco.media.unused";
     public override string Title => "Unused media";
     public override AuditCategory Category => AuditCategory.Umbraco;
-    public override AuditSeverity Severity => AuditSeverity.Info;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
     public override bool AutoFixable => false;
     public override string Description => "Measures the proportion of media files absent from content properties";

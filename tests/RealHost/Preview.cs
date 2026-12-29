@@ -37,7 +37,7 @@ internal static class Preview
                 await cmd.ExecuteNonQueryAsync(ct);
             }
             foreach (var migration in new[] { "InitialCreate", "ResultScopes", "ScoreMetrics", "AuditLifecycle",
-                         "AuditProgressColumns", "SourceRoots", "SiteAuditReports" })
+                         "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles" })
             {
                 var source = await File.ReadAllTextAsync(Path.Combine(root, "src/Meresoft.Umbraco.SeoGeoAudit/Data/Migrations",
                     migration + ".cs"), ct);
@@ -72,9 +72,9 @@ internal static class Preview
                 SELECT TOP 1 CONCAT(r.Id,':',r.HealthScore,':',r.TotalChecks,':',r.FailedChecks)
                 FROM SeoGeoAuditRuns r
                 WHERE IsSiteAudit=1 AND Status=1 AND ISJSON(ScoreMetricsJson)=1
-                AND (SELECT COUNT(*) FROM SeoGeoAuditRunCheckResults c WHERE c.AuditRunId=r.Id)=r.TotalChecks
+                AND (SELECT COUNT(*) FROM SeoGeoAuditRunCheckResults c WHERE c.AuditRunId=r.Id AND c.Status<>4)=r.TotalChecks
                 AND EXISTS (SELECT 1 FROM SeoGeoAuditResultScopes s WHERE s.RunId=r.Id AND s.EditorField IS NOT NULL)
-                AND EXISTS (SELECT 1 FROM SeoGeoAuditSnapshots s WHERE s.RunId=r.Id AND s.ScoreVersion=2 AND ISJSON(s.CategoryScoresJson)=1)
+                AND EXISTS (SELECT 1 FROM SeoGeoAuditSnapshots s WHERE s.RunId=r.Id AND s.ScoreVersion IN (2,3) AND ISJSON(s.CategoryScoresJson)=1)
                 ORDER BY FinishedAtUtc DESC
                 """,db);
             return Assert.IsType<string>(await cmd.ExecuteScalarAsync(ct));

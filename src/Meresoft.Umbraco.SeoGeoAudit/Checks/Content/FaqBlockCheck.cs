@@ -10,7 +10,7 @@ public sealed class FaqBlockCheck : AuditCheckBase
     public override string Id => "content.faq.block";
     public override string Title => "Frequently asked questions";
     public override AuditCategory Category => AuditCategory.Content;
-    public override AuditSeverity Severity => AuditSeverity.Info;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
     public override bool AutoFixable => false;
     public override string Description => "Looks for FAQ markup or a visible question section";

@@ -47,10 +47,22 @@ public static class TechnicalHelpers
         });
     }
 
-    internal static bool HasNoindex(IHtmlDocument document) =>
+    internal static bool HasNoindex(IHtmlDocument document) => HasDirective(document, "noindex");
+
+    internal static bool HasDirective(IHtmlDocument document, string name) =>
         document.QuerySelectorAll("meta[name]").Any(meta =>
             string.Equals(meta.GetAttribute("name"), "robots", StringComparison.OrdinalIgnoreCase) &&
-            meta.GetAttribute("content")?.Contains("noindex", StringComparison.OrdinalIgnoreCase) == true);
+            HasDirective(meta.GetAttribute("content"), name));
+
+    internal static bool HasDirective(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues("X-Robots-Tag", out var tags) && tags.Any(value => HasDirective(value, name));
+
+    // "none" stands for noindex and nofollow. A header may name a crawler first, as in "googlebot: noindex".
+    private static bool HasDirective(string? value, string name) =>
+        (value ?? "").Split(',', StringSplitOptions.TrimEntries).Any(part =>
+            // "max-image-preview: none" is a limit with a value.
+            !part.StartsWith("max-", StringComparison.OrdinalIgnoreCase) && part.Split([' ', ':']).Any(word =>
+                word.Equals(name, StringComparison.OrdinalIgnoreCase) || word.Equals("none", StringComparison.OrdinalIgnoreCase)));
 
     internal static async Task<string[]> RobotsLinesAsync(AuditContext ctx, CancellationToken ct)
     {

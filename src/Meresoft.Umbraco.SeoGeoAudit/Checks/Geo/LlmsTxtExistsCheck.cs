@@ -9,7 +9,7 @@ public sealed class LlmsTxtExistsCheck : AuditCheckBase
     public override string Id => "geo.llms-txt.exists";
     public override string Title => "llms.txt availability";
     public override AuditCategory Category => AuditCategory.Geo;
-    public override AuditSeverity Severity => AuditSeverity.Info;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
     public override bool AutoFixable => false;
     public override string Description => "Checks for an HTTP 200 response at /llms.txt";

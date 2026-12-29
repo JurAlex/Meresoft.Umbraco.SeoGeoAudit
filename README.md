@@ -1,6 +1,6 @@
 # Meresoft.Umbraco.SeoGeoAudit
 
-This Umbraco 17 plugin checks technical SEO, structured data and content visibility in generative search (GEO). It includes 97 read-only checks and recommendations.
+This Umbraco 17 plugin checks technical SEO, structured data and content visibility in generative search (GEO). It includes 96 read-only checks and recommendations.
 
 [User guide](docs/user-guide.md) · [Scoring](docs/user-guide.md#scoring-and-coverage) · [Configuration](docs/configuration.md) · [Checks](docs/checks.md) · [API](docs/api.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Load measurements](docs/performance.md) · [Changelog](CHANGELOG.md)
 
@@ -126,7 +126,7 @@ Playwright uses the integration host in `tests/Integration/bin/Debug/net10.0` an
 ## Acceptance checklist
 
 1. [ ] Seven audit tables exist and the logs show no migration errors.
-2. [ ] The registry contains 97 unique IDs in seven categories matching the [catalog](docs/checks.md).
+2. [ ] The registry contains 96 unique IDs in seven categories matching the [catalog](docs/checks.md).
 3. [ ] Dashboard, History, Integrations Analytics, Settings and the document widget load without JavaScript errors.
 4. [ ] A manual run finishes and its summary agrees with History.
 5. [ ] A page audit returns the correct document ID, URL and culture. A comparison identifies a resolved issue after editing.
@@ -138,7 +138,7 @@ Playwright uses the integration host in `tests/Integration/bin/Debug/net10.0` an
 11. [ ] Verify authenticated reads of `GET /umbraco/management/api/v1/seogeoaudit/health` and `GET /umbraco/management/api/v1/seogeoaudit/runs?pageSize=1`.
 12. [ ] Verify two roots, their domains, language variants and page URLs on a multisite installation.
 13. [ ] Confirm that a page audit leaves the last completed site audit on the Dashboard.
-14. [ ] Check P1, P2 and P3 totals against filtered failures and check errors separately. Verify a no-data state.
+14. [ ] Check P1, P2, P3 and recommendation totals against filtered failures and check errors separately. Verify a no-data state.
 15. [ ] Confirm a mapped title finding routes to Fix in Umbraco and an unconfirmed field routes to Developer. Check that Copy task excludes private data.
 16. [ ] Check the page limit, cancellation and recovery on the test site. Confirm diagnostics and a saved report survive a restart.
 17. [ ] Verify disabled integrations require no credentials. For enabled providers confirm connection status and the latest timestamps in Analytics.

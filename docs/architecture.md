@@ -62,11 +62,13 @@ sequenceDiagram
 
 ## Health and coverage
 
-Version 2 weights Critical at 10, Warning at 3 and Info at 1. Health equals 100 times passed weight divided by combined passed and failed weight. Coverage equals 100 × (Passed + Failed) / TotalChecks. Skips and errors reduce coverage. Both percentages round to two decimals with midpoint ties going to even. For 75 passes, 5 failures and 20 skips of equal weight, health is 93.75% and coverage is 80%.
+Version 3 weights Critical at 10, Warning at 3, Info at 1 and Recommendation at 0. Health equals 100 times passed weight divided by combined passed and failed weight. Coverage equals 100 × (Passed + Failed) / (Passed + Failed + Skipped + Errors). `NotApplicable` rows are stored but left out of the score, coverage and totals. Skips and errors reduce coverage. Both percentages round to two decimals with midpoint ties going to even. For 75 passes, 5 failures and 20 skips of equal weight, health is 93.75% and coverage is 80%.
 
 With no passes or failures the database stores zero and `hasScore=false`. The UI displays **No data**. All failures with nonzero coverage give a genuine 0%. Both counts once in each topic and once overall.
 
-`SeoGeoAuditRuns.ScoreMetricsJson` stores the formula version, overall score, SEO, GEO and category breakdowns. Earlier records with no metrics retain the v1 percentage of passed checks across all results. Trend lines break at gaps and version changes.
+`SiteBlockers` limits the overall, SEO and GEO scores to 30% when a site is closed to search. It observes page responses in the run cache and reads robots.txt through the same cache, at most one additional request per site domain. See [the conditions](user-guide.md#scoring-and-coverage).
+
+`SeoGeoAuditRuns.ScoreMetricsJson` stores the formula version, overall score, SEO, GEO and category breakdowns, the recommendation count and the limit reasons. Reports are read with the version they were stored with. Earlier records with no metrics retain the v1 percentage of passed checks across all results. Trend lines break at gaps and version changes.
 
 ## Network and concurrency
 
@@ -99,12 +101,12 @@ var run = await service.RunAsync(new AuditOptions
 
 | Scope | Checks | Row identity |
 |---|---:|---|
-| Page | 74 | DocumentId and absolute PageUrl |
-| Domain | 14 | URL with scheme, host and port |
-| Root and domain | 2 | Domain URL with a root ID fragment |
+| Page | 72 | DocumentId and absolute PageUrl |
+| Domain | 13 | URL with scheme, host and port |
+| Root and domain | 4 | Domain URL with a root ID fragment |
 | Installation | 7 | Empty DocumentId and PageUrl |
 
-Shared checks leave DocumentId empty. All checks on three pages under one root and domain produce 245 results in a global full crawl (3 × 74 + 14 + 2 + 7) or 238 when a site ID is selected (3 × 74 + 14 + 2). An empty tree produces zero. Domain checks can share cached resources within a run.
+Shared checks leave DocumentId empty. All checks on three pages under one root and domain produce 240 results in a global full crawl (3 × 72 + 13 + 4 + 7) or 233 when a site ID is selected (3 × 72 + 13 + 4). An empty tree produces zero. Domain checks can share cached resources within a run.
 
 The queue holds up to 500 work items. Parallel workers receive separate scopes and a single writer persists batches. Manual cancellation of a full run records `Cancelled`. The overall timeout records `Failed`. Previously saved batches remain available.
 
@@ -118,7 +120,7 @@ Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 Mi
 
 ## Storage and recovery
 
-The migration sequence is InitialCreate → ResultScopes → ScoreMetrics → AuditLifecycle → AuditProgressColumns → SourceRoots → SiteAuditReports. Umbraco applies outstanding steps on startup. See the [upgrade procedure](../README.md#upgrade-an-existing-installation).
+The migration sequence is InitialCreate → ResultScopes → ScoreMetrics → AuditLifecycle → AuditProgressColumns → SourceRoots → SiteAuditReports → ResultProfiles. Umbraco applies outstanding steps on startup. See the [upgrade procedure](../README.md#upgrade-an-existing-installation).
 
 Maintenance updates running audit heartbeats and checks for overdue runs on one-minute loops. After five minutes without activity a stale run can be marked Failed. A new audit is required to recheck the scope. Cleanup runs on startup and approximately every 24 hours, removing expired data in batches of 500 while protecting active runs and eligible legacy logs. See [retention settings](configuration.md#scheduling-execution-and-storage).
 

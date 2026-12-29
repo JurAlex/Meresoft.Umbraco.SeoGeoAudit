@@ -1,15 +1,61 @@
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Engine;
 
 /// <summary>Health and coverage of one set of results.</summary>
-public sealed record Score(decimal HealthScore, bool HasScore, decimal Coverage, int Passed, int Failed, int Skipped, int Errors);
+public sealed record Score(decimal HealthScore, bool HasScore, decimal Coverage, int Passed, int Failed, int Skipped, int Errors)
+{
+    /// <summary>Checks without a subject. Not part of coverage or totals.</summary>
+    public int NotApplicable { get; init; }
+}
+
+/// <summary>Why a whole site is closed to search engines.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<BlockerReason>))]
+public enum BlockerReason
+{
+    /// <summary>No requested page returned a successful response.</summary>
+    Unavailable,
+
+    /// <summary>robots.txt closes every domain of the site to all crawlers.</summary>
+    RobotsDisallowAll,
+
+    /// <summary>Every page that could be read has noindex.</summary>
+    NoindexEverywhere
+}
+
+/// <summary>A reason that limits the score of one site.</summary>
+public sealed record ScoreBlocker(int SiteId, BlockerReason Reason)
+{
+    /// <summary>Highest score of a closed site in percent.</summary>
+    public const decimal MaxScore = 30;
+
+    /// <summary>Cap applied when the audit finished.</summary>
+    public decimal Cap { get; init; } = MaxScore;
+
+    internal string Text => Reason switch
+    {
+        BlockerReason.Unavailable => "The site is unavailable",
+        BlockerReason.RobotsDisallowAll => "robots.txt blocks the whole site",
+        BlockerReason.NoindexEverywhere => "Every audited page has noindex",
+        _ => Reason.ToString()
+    };
+}
 
 /// <summary>Versioned metrics captured when the audit finishes.</summary>
 public sealed record AuditMetrics(int Version, Score Overall, Score? Seo, Score? Geo,
     IReadOnlyDictionary<string, Score> Categories, int CriticalCount, int WarningCount, int InfoCount)
 {
+    /// <summary>Failed optional advice. It carries no weight.</summary>
+    public int RecommendationCount { get; init; }
+
+    /// <summary>Sites of this run that are closed to search engines.</summary>
+    public IReadOnlyList<ScoreBlocker> Blockers { get; init; } = [];
+
+    /// <summary>Whether the blockers limit these scores. False while at least one audited site is open.</summary>
+    public bool Capped { get; init; }
+
     internal AuditSnapshot Snapshot(int siteId, DateTime capturedAtUtc) => new()
     {
         Id = Guid.NewGuid(), SiteId = siteId, CapturedAtUtc = capturedAtUtc,
@@ -20,11 +66,14 @@ public sealed record AuditMetrics(int Version, Score Overall, Score? Seo, Score?
 }
 
 // One accumulator per run. Merge each completed batch on the writer thread.
-internal sealed class AuditScoring(IAuditCheckRegistry registry)
+// Weights and applicability live in the rows, so stored rows of an older version keep their original score.
+internal sealed class AuditScoring(IAuditCheckRegistry registry, int version = AuditScoring.CurrentVersion)
 {
+    internal const int CurrentVersion = 3;
+
     private sealed class Counter
     {
-        private int passed, failed, skipped, errors;
+        private int passed, failed, skipped, errors, notApplicable;
         private long earned, possible;
 
         internal void Add(AuditRunCheckResult row, int count)
@@ -32,6 +81,7 @@ internal sealed class AuditScoring(IAuditCheckRegistry registry)
             var weight = row.Severity switch
             {
                 AuditSeverity.Critical => 10, AuditSeverity.Warning => 3, AuditSeverity.Info => 1,
+                AuditSeverity.Recommendation => 0,
                 _ => throw new ArgumentOutOfRangeException(nameof(row.Severity))
             };
             switch (row.Status)
@@ -40,18 +90,29 @@ internal sealed class AuditScoring(IAuditCheckRegistry registry)
                 case AuditStatus.Failed: failed += count; possible += weight * (long)count; break;
                 case AuditStatus.Skipped: skipped += count; break;
                 case AuditStatus.Error: errors += count; break;
+                case AuditStatus.NotApplicable: notApplicable += count; break;
                 default: throw new ArgumentOutOfRangeException(nameof(row.Status));
             }
         }
 
-        internal Score Finish() => new(Percent(earned, possible), possible > 0,
-            Percent(passed + failed, passed + failed + skipped + errors), passed, failed, skipped, errors);
+        internal Score Finish(decimal cap) => new(Math.Min(cap, Percent(earned, possible)), possible > 0,
+            Percent(passed + failed, passed + failed + skipped + errors), passed, failed, skipped, errors)
+            { NotApplicable = notApplicable };
     }
 
     private readonly Counter overall = new(), seo = new(), geo = new();
     private readonly Dictionary<AuditCategory, Counter> categories = Enum.GetValues<AuditCategory>()
         .ToDictionary(category => category, _ => new Counter());
     private readonly Dictionary<AuditSeverity, int> failures = [];
+    private IReadOnlyList<ScoreBlocker> blockers = [];
+    private bool capped;
+
+    // The caller decides whether the listed sites cover everything that was scored here.
+    internal void Limit(IReadOnlyList<ScoreBlocker> reasons, bool apply)
+    {
+        blockers = reasons;
+        capped = apply && reasons.Count > 0;
+    }
 
     internal static decimal Percent(long part, long total) =>
         total == 0 ? 0 : Math.Round(100m * part / total, 2, MidpointRounding.ToEven);
@@ -65,15 +126,24 @@ internal sealed class AuditScoring(IAuditCheckRegistry registry)
     {
         overall.Add(row, count);
         categories[row.Category].Add(row, count);
-        var topic = registry.GetById(row.CheckId)?.AppliesTo;
+        var topic = registry.GetById(row.CheckId)?.AppliesTo
+            ?? (CheckScopes.Withdrawn(row.CheckId) ? AuditApplicability.Geo : null);
         if (topic is AuditApplicability.Seo or AuditApplicability.Both) seo.Add(row, count);
         if (topic is AuditApplicability.Geo or AuditApplicability.Both) geo.Add(row, count);
         if (row.Status == AuditStatus.Failed)
             failures[row.Severity] = failures.GetValueOrDefault(row.Severity) + count;
     }
 
-    internal AuditMetrics Finish() => new(2, overall.Finish(), seo.Finish(), geo.Finish(),
-        categories.ToDictionary(pair => pair.Key.ToString(), pair => pair.Value.Finish()),
-        failures.GetValueOrDefault(AuditSeverity.Critical), failures.GetValueOrDefault(AuditSeverity.Warning),
-        failures.GetValueOrDefault(AuditSeverity.Info));
+    internal AuditMetrics Finish()
+    {
+        var cap = capped ? blockers.Min(b => b.Cap) : 100;
+        return new AuditMetrics(version, overall.Finish(cap), seo.Finish(cap), geo.Finish(cap),
+            categories.ToDictionary(pair => pair.Key.ToString(), pair => pair.Value.Finish(100)),
+            failures.GetValueOrDefault(AuditSeverity.Critical), failures.GetValueOrDefault(AuditSeverity.Warning),
+            failures.GetValueOrDefault(AuditSeverity.Info))
+        {
+            RecommendationCount = failures.GetValueOrDefault(AuditSeverity.Recommendation),
+            Blockers = blockers, Capped = capped
+        };
+    }
 }

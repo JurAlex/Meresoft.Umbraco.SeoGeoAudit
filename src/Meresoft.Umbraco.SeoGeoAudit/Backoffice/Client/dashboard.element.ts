@@ -1,13 +1,13 @@
-import { priorities, label } from './priorities.js';
+import { priorities, label, limits } from './priorities.js';
 import { LatestSiteAudit, reportStyles } from './latest-site-audit.js';
 import { t, num, checkTitle } from './localization.js';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth';
 import { css, customElement, html, svg, nothing } from '@umbraco-cms/backoffice/external/lit';
-import { AuditApi, localDate, type RunDto } from './audit-api.js';
+import { AuditApi, localDate, type Blocker, type RunDto } from './audit-api.js';
 
 interface Ranking { name: string; count: number }
-type Point = Pick<RunDto, 'id' | 'startedAtUtc' | 'healthScore' | 'hasScore' | 'scoreVersion' | 'coverage' | 'priorityCounts' | 'comparableRunId' | 'truncated'>;
+type Point = Pick<RunDto, 'id' | 'startedAtUtc' | 'healthScore' | 'hasScore' | 'scoreVersion' | 'coverage' | 'priorityCounts' | 'comparableRunId' | 'truncated'> & { blockers?: Blocker[] };
 interface Dashboard { pageCount: number; sites: { siteId: number; items: Point[] }[]; items: RunDto[]; problems: Ranking[]; pages: Ranking[] }
 
 interface Scope { sites: { id: number; name: string; cultures: string[] }[]; all: boolean; categories: Record<string,string[]> }
@@ -184,7 +184,7 @@ export default class DashboardElement extends UmbLitElement {
                 ${points.map((p, i) => {
                     const previous = points[i - 1];
                     if (!p.run.hasScore) return nothing;
-                    const color = p.run.scoreVersion === 1 ? '#767676' : '#2478b8';
+                    const color = ['#767676', '#2478b8', '#7a4fb5'][p.run.scoreVersion - 1] ?? '#7a4fb5';
                     return svg`
                         ${previous?.run.hasScore && previous.run.scoreVersion === p.run.scoreVersion
                             ? svg`<line x1=${previous.x} y1=${previous.y} x2=${p.x} y2=${p.y} stroke=${color} stroke-width="3"/>`
@@ -194,7 +194,7 @@ export default class DashboardElement extends UmbLitElement {
                         </circle>`;
                 })}
             </svg>
-            <small>${points.length} ${t('completed audits · oldest to newest · v1 gray · v2 blue')}</small>
+            <small>${points.length} ${t('completed audits · oldest to newest · v1 gray · v2 blue · v3 purple')}</small>
         </section>`;
     }
 
@@ -242,11 +242,11 @@ export default class DashboardElement extends UmbLitElement {
                 (latest.truncated || latest.coverage < 100 ? 'Incomplete coverage' : 'Coverage') + ' ' + num(latest.coverage) + '%' : 'No results in the latest audit'}</p>
             <details><summary>View counts by date</summary><div class="scroll"><table>
                 <caption>${name} · Failed checks per audit</caption>
-                <thead><tr><th>Date</th><th>P1</th><th>P2</th><th>P3</th><th>Errors</th><th>Coverage</th></tr></thead>
+                <thead><tr><th>Date</th><th>P1</th><th>P2</th><th>P3</th><th>Errors</th><th>Recommendations</th><th>Coverage</th></tr></thead>
                 <tbody>${axis.map((run,j) => {
                     const p = points[j];
                     return html`<tr><th scope="row">${date(run)}</th>
-                        ${[0,1,2,3].map(i => html`<td>${p && (p.hasScore || i === 3) ? p.priorityCounts?.[i] ?? '—' : '—'}</td>`)}
+                        ${[0,1,2,3,4].map(i => html`<td>${p && (p.hasScore || i >= 3) ? p.priorityCounts?.[i] ?? '—' : '—'}</td>`)}
                         <td>${p ? num(p.coverage) + '%' + (p.truncated ? ' (partial)' : '') : '—'}</td></tr>`;
                 })}</tbody></table></div></details>
         </section>`;
@@ -302,6 +302,7 @@ export default class DashboardElement extends UmbLitElement {
                     <div><strong>${last.passedChecks} / ${last.totalChecks}</strong> passed
                         <button class="jump" @click=${() => this.jump('Failed')}>${last.failedChecks} ${t('failed')}</button></div>
                 </div>
+                ${limits(last.metrics?.blockers, last.metrics?.capped, id => this.siteName(id))}
                 <p>v${last.scoreVersion} · ${t('Coverage')} ${num(last.coverage)}%</p>
                 ${last.metrics ? html`
                     <p>${last.skippedChecks} ${t('skipped')} · <button class="jump" @click=${() => this.jump('Error')}>${last.errorChecks} ${t('errors')}</button></p>

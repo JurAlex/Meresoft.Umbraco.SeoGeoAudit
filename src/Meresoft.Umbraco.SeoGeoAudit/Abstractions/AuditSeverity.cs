@@ -5,5 +5,8 @@ public enum AuditSeverity
 {
     Critical,
     Warning,
-    Info
+    Info,
+
+    /// <summary>Optional advice. Reported without affecting any score.</summary>
+    Recommendation
 }

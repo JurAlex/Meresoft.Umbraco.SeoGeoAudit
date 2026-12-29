@@ -38,7 +38,7 @@ public sealed class AuditRunner(
     public async Task<AuditRun> RunAsync(AuditOptions options, CancellationToken ct)
     {
         foreach (var id in options.OnlyChecks ?? [])
-            if (CheckScopes.Retired(id)) throw new ArgumentException($"Unsupported check ID: {id}", nameof(options));
+            if (CheckScopes.Retired(id) || CheckScopes.Withdrawn(id)) throw new ArgumentException($"Unsupported check ID: {id}", nameof(options));
         using var lease = services.GetService<Security.SiteRunGate>()?.Enter(options.Full ? options.SiteId : null);
         var seo = seoOptions.Value;
         var parallelism = options.MaxDegreeOfParallelism ?? seo.Engine.MaxDegreeOfParallelism;
@@ -75,9 +75,19 @@ public sealed class AuditRunner(
                 .Where(c => (options.IncludePerformance || c.Category != AuditCategory.Performance)
                     && (options.IncludeGeo || c.Category != AuditCategory.Geo)).ToList();
             var thresholds = BuildThresholds(seo);
+            var profiles = services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions());
             using var cache = observed = new AuditRunCache(httpFactory.CreateClient("SeoGeoAudit"));
+            var blockers = new SiteBlockers(cache, timeout);
             var batch = new List<Work>(500);
             var parallel = new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = token };
+
+            // A run is limited as a whole only when none of its sites is open to search.
+            void Limit(IReadOnlyList<ScoreBlocker> found, int sites)
+            {
+                scoring.Limit(found, found.Select(b => b.SiteId).Distinct().Count() == sites);
+                foreach (var ((site, _), score) in services.GetService<AuditDbContext>()?.SiteScores ?? [])
+                    score.Limit(found.Where(b => b.SiteId == site).ToArray(), true);
+            }
 
             async Task FlushAsync()
             {
@@ -112,7 +122,7 @@ public sealed class AuditRunner(
                     for (int i = 0; i < batch.Count; i++)
                         if (batch[i].SiteId is int site)
                             contexts.Add(new ResultScope(rows[i].Id, run.Id, site, batch[i].Culture!)
-                            { SourceRootId = batch[i].SourceRootId, EditorField = batch[i].EditorField });
+                            { SourceRootId = batch[i].SourceRootId, EditorField = batch[i].EditorField, Profile = batch[i].Profile?.Name });
                     db.AddRange(contexts);
                 }
                 // Finish the bounded write even if the user stopped the next work item.
@@ -145,16 +155,17 @@ public sealed class AuditRunner(
                 var ctx = new AuditContext
                 {
                     Page = work.Page,
-                    Url = work.Url ?? http.BaseAddress?.AbsoluteUri ?? string.Empty,
+                    Url = work.ReadUrl ?? work.Url ?? http.BaseAddress?.AbsoluteUri ?? string.Empty,
                     SiteDomain = work.Domain ?? http.BaseAddress?.GetLeftPart(UriPartial.Authority) ?? string.Empty,
                     Culture = work.Culture ?? options.Culture ?? "en-US",
-                    Http = http, Services = sp, Thresholds = thresholds
+                    Http = http, Services = sp, Thresholds = work.Profile?.Limits(thresholds) ?? thresholds
                 };
                 CheckResult result;
                 try
                 {
                     checkCts.Token.ThrowIfCancellationRequested();
-                    result = work.SkipReason is { } reason ? CheckResult.Skip(reason)
+                    result = work.Profile?.Exclude.Contains(check.Id) == true ? CheckResult.NotApplicable(work.Profile.Reason)
+                        : work.SkipReason is { } reason ? CheckResult.Skip(reason)
                         : await check.ExecuteAsync(ctx, checkCts.Token);
                 }
                 catch (OperationCanceledException) when (!workerToken.IsCancellationRequested)
@@ -192,6 +203,8 @@ public sealed class AuditRunner(
                 var truncated = await crawler.CrawlAsync(options, async target =>
                 {
                     pages++;
+                    blockers.Track(target.Root.Id, target.Domain, target.Culture, target.Url);
+                    var profile = profiles.For(target.Page.ContentType.Alias);
                     if (progress != null) Interlocked.Increment(ref progress.Planned);
                     var psiReason = !psi.Enabled ? "PageSpeed Insights disabled"
                         : ++slots > psi.MaxPagesPerRun ? "PageSpeed Insights page limit reached" : null;
@@ -202,6 +215,8 @@ public sealed class AuditRunner(
                             var work = Work.For(check, area, target);
                             if (check.Id is "perf.lcp" or "perf.inp" or "perf.cls" or "perf.fcp" or "perf.ttfb")
                                 work = work with { SkipReason = psiReason };
+                            if (area == CheckScope.Page) work = work with { Profile = profile };
+                            if (CheckScopes.ReadsHomePage(check.Id)) work = work with { ReadUrl = target.Url };
                             batch.Add(work with { SourceRootId = Security.AuditAccess.Root(target.Page) });
                         }
                     }
@@ -227,6 +242,7 @@ public sealed class AuditRunner(
                 }, token);
                 if (truncated) run.ErrorMessage = $"Truncated: MaxPagesPerRun={seo.Engine.MaxPagesPerRun}";
                 await FlushAsync();
+                Limit(await blockers.FinishAsync(token), blockers.Sites);
             }
             else
             {
@@ -276,6 +292,10 @@ public sealed class AuditRunner(
     {
         public string? EditorField { get; set; }
         public int? SourceRootId { get; init; }
+        public DocumentProfile? Profile { get; init; }
+
+        // The page a site check reads when its reported URL only identifies the site.
+        public string? ReadUrl { get; init; }
         public static Work For(IAuditCheck check, CheckScope area, Crawler.Target target) => area switch
         {
             CheckScope.Installation => new(check),

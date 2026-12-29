@@ -31,16 +31,18 @@ public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFa
                     join run in db.VisibleRuns(User) on row.AuditRunId equals run.Id
                     where row.DocumentId == page.Id && scope.Culture == culture && (scope.SourceRootId ?? scope.SiteId) == root &&
                         run.Status == AuditRunStatus.Completed
-                    select new { row, scope.SiteId, scope.EditorField, run.Id, run.StartedAtUtc };
+                    select new { row, scope.SiteId, scope.EditorField, scope.Profile, run.Id, run.StartedAtUtc };
         var history = await query.Select(x => new { x.Id, x.StartedAtUtc }).Distinct()
             .OrderByDescending(x => x.StartedAtUtc).ThenBy(x => x.Id).Take(20).ToListAsync(ct);
         var selected = runId ?? history.FirstOrDefault()?.Id;
         var rows = await query.Where(x => x.Id == selected).ToListAsync(ct);
         if (runId != null && rows.Count == 0) return NotFound();
-        var score = new AuditScoring(checks);
+        var version = selected is { } id2 ? (await RunMetrics.GetAsync(db, id2, ct))?.Version ?? 2 : AuditScoring.CurrentVersion;
+        var score = new AuditScoring(checks, version);
         score.Add(rows.Select(x => x.row));
         var overall = score.Finish().Overall;
-        return Ok(new { page.Id, culture, history, overall.HealthScore, overall.HasScore, overall.Coverage,
-            results = rows.Select(row => RunResultDto.From(row.row, row.EditorField, true) with { DocumentKey = page.Key, Culture = culture, SiteId = row.SiteId }) });
+        return Ok(new { page.Id, culture, history, overall.HealthScore, overall.HasScore, overall.Coverage, scoreVersion = version,
+            profile = rows.Select(x => x.Profile).FirstOrDefault(name => name != null),
+            results = rows.Select(row => RunResultDto.From(row.row, row.EditorField, true) with { DocumentKey = page.Key, Culture = culture, SiteId = row.SiteId, Profile = row.Profile }) });
     }
 }

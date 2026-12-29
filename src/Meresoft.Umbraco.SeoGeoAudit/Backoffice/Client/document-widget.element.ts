@@ -21,7 +21,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
     private audits: { id: string; startedAtUtc: string }[] = [];
     private selectedRun = '';
     private request?: AbortController;
-    private score?: ScoreDto;
+    private score?: ScoreDto & { profile?: string | null };
     private priority = '';
     private rows: ResultDto[] = [];
     private busy = false;
@@ -118,7 +118,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
                     <text x="40" y="46" text-anchor="middle">${score == null ? '—' : num(score)}</text>
                 </svg>`}
                 <h2>${t('Page health')}</h2>
-                ${this.score ? html`<span>${t('Coverage')} ${num(this.score.coverage)}%</span>` : nothing}
+                ${this.score ? html`<span>${t('Coverage')} ${num(this.score.coverage)}%${this.score.profile ? ' · ' + t('Profile') + ' ' + this.score.profile : ''}</span>` : nothing}
                 <button ?disabled=${this.busy || !this.identity} @click=${() => this.load('audit')}>${t('Audit this page')}</button>
             </header>
             ${this.audits.length ? html`<label>${t('Page history')} <select ?disabled=${this.busy} @change=${(e: Event) =>
@@ -129,13 +129,13 @@ export default class DocumentWidgetElement extends UmbLitElement {
             ${this.busy ? html`<p role="status">${t('Working…')}</p>` : !issues.length
                 ? html`<p>${this.rows.length ? t('No issues found.') : t('No results for this page in the latest completed audit.')}</p>` : nothing}
             ${this.rows.length ? priorityBar(issueCounts(issues),this.priority,key => { this.priority = key; this.requestUpdate(); }) : nothing}
-            ${this.rows.length ? ['Umbraco','Developer','Error'].map(group => {
-                const rows = issues.filter(r => (r.resolutionTarget || r.status) === group &&
+            ${this.rows.length ? ['Umbraco','Developer','Recommendation','Error'].map(group => {
+                const rows = issues.filter(r => (r.priority === 'R' ? 'Recommendation' : r.resolutionTarget || r.status) === group &&
                     (!this.priority || (r.priority || r.status) === this.priority));
                 return html`<section data-group=${group}>
-                    <h3>${group === 'Umbraco' ? 'Fix in Umbraco' : group === 'Error' ? 'Check errors' : group} · ${rows.length}</h3>
-                    ${group === 'Error' ? nothing : breakdown(issueCounts(rows))}
-                    ${rows.map(row => html`<article><details><summary>${label(row.priority)} ${t(row.severity)} · ${checkTitle(row.checkId)}</summary>
+                    <h3>${group === 'Umbraco' ? 'Fix in Umbraco' : group === 'Error' ? 'Check errors' : group === 'Recommendation' ? 'Recommendations' : group} · ${rows.length}</h3>
+                    ${group === 'Error' || group === 'Recommendation' ? nothing : breakdown(issueCounts(rows))}
+                    ${rows.map(row => html`<article><details><summary>${row.diagnostic ? t('CMS diagnostic') : row.priority === 'R' ? label('R') : label(row.priority) + ' ' + t(row.severity)} · ${checkTitle(row.checkId)}</summary>
                         <code>${row.checkId}</code><p>${row.message}</p>${resolution(row)}</details></article>`)}
                 </section>`;
             }) : nothing}

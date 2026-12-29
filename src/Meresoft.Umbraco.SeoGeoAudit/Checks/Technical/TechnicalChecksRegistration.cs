@@ -11,7 +11,6 @@ public static class TechnicalChecksRegistration
     {
         s.AddTransient<IAuditCheck, RobotsExistsCheck>();
         s.AddTransient<IAuditCheck, RobotsValidCheck>();
-        s.AddTransient<IAuditCheck, RobotsAiCrawlersCheck>();
         s.AddTransient<IAuditCheck, RobotsSitemapLinkCheck>();
         s.AddTransient<IAuditCheck, SitemapExistsCheck>();
         s.AddTransient<IAuditCheck, SitemapValidCheck>();

@@ -54,6 +54,8 @@ public sealed class ReportingService(IAuditRunRepository runs, ICheckResultRepos
 
         var csv = new StringBuilder("CheckId,Category,Severity,Status,Message,PageUrl,DocumentId,DurationMs,SiteId,Culture,priority,resolutionTarget");
         if (metrics != null) csv.Append(",ScoreVersion,HealthScore,HasScore,Coverage,Skipped,Errors,SEO,GEO,CategoryScore");
+        csv.Append(",Profile");
+        if (metrics != null) csv.Append(",ScoreLimits");
         csv.Append("\r\n");
         static string Value(Score? score) => score is { HasScore: true }
             ? score.HealthScore.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
@@ -68,6 +70,8 @@ public sealed class ReportingService(IAuditRunRepository runs, ICheckResultRepos
                     metrics.Overall.Coverage.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     metrics.Overall.Skipped, metrics.Overall.Errors, Value(metrics.Seo), Value(metrics.Geo),
                     Value(metrics.Categories[r.Category.ToString()]));
+            csv.Append(',').Append(Cell(contexts.GetValueOrDefault(r.Id)?.Profile));
+            if (metrics != null) csv.Append(',').AppendJoin(';', metrics.Blockers.Select(b => $"{b.SiteId}:{b.Reason}"));
             csv.Append("\r\n");
         }
         return csv.ToString();
@@ -87,19 +91,26 @@ public sealed class ReportingService(IAuditRunRepository runs, ICheckResultRepos
             static string Value(Score? score) => score is { HasScore: true } ? $"{score.HealthScore}%" : "No data";
             var score = metrics.Overall;
             report.AppendLine($"Coverage {score.Coverage}% · Skipped {score.Skipped} · Errors {score.Errors}");
+            foreach (var blocker in metrics.Blockers)
+                report.AppendLine($"> Site {blocker.SiteId}: {blocker.Text}. " + (metrics.Capped
+                    ? $"The score is limited to {blocker.Cap}%." : $"The score of this site is limited to {blocker.Cap}%."));
+            if (metrics.Blockers.Count > 0) report.AppendLine();
             report.AppendLine($"SEO {Value(metrics.Seo)} · GEO {Value(metrics.Geo)}");
             foreach (var category in metrics.Categories)
                 report.AppendLine($"- {category.Key} {Value(category.Value)}");
         }
         var groups = results.Where(r => r.Status is AuditStatus.Failed or AuditStatus.Error)
-            .ToLookup(r => FindingClassification.Target(r, contexts.GetValueOrDefault(r.Id)?.EditorField) ?? "Error");
-        foreach (var target in new[] { "Umbraco", "Developer", "Error" })
+            .ToLookup(r => r.Status == AuditStatus.Failed && CheckScopes.Diagnostic(r.CheckId) && r.Severity == AuditSeverity.Recommendation ? "Diagnostic"
+                : r.Status == AuditStatus.Failed && r.Severity == AuditSeverity.Recommendation ? "Recommendation"
+                : FindingClassification.Target(r, contexts.GetValueOrDefault(r.Id)?.EditorField) ?? "Error");
+        foreach (var target in new[] { "Umbraco", "Developer", "Recommendation", "Diagnostic", "Error" })
         {
             var group = groups[target].OrderBy(r => r.Severity).ThenBy(r => r.CheckId).ThenBy(r => r.Id).ToArray();
-            var name = target switch { "Umbraco" => "Fix in Umbraco", "Error" => "Check errors", _ => "Developer" };
+            var name = target switch { "Umbraco" => "Fix in Umbraco", "Error" => "Check errors",
+                "Recommendation" => "Recommendations", "Diagnostic" => "CMS diagnostics", _ => "Developer" };
             report.Append($"\n## {name} ({group.Length})");
-            if (target != "Error")
-                foreach (var severity in Enum.GetValues<AuditSeverity>())
+            if (target is "Umbraco" or "Developer")
+                foreach (var severity in new[] { AuditSeverity.Critical, AuditSeverity.Warning, AuditSeverity.Info })
                     report.Append($" · {FindingClassification.Priority(AuditStatus.Failed, severity)} {group.Count(r => r.Severity == severity)}");
             report.Append("\n\n| Check | Category | Severity | Priority | Page | Site | Culture | Message |\n|---|---|---|---|---|---|---|---|\n");
             foreach (var r in group)

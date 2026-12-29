@@ -11,10 +11,10 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Tests;
 public sealed class TechnicalChecksTests
 {
     [Fact]
-    public void RegistrationProvidesTwentyDistinctTransientChecks()
+    public void RegistrationProvidesNineteenDistinctTransientChecks()
     {
         var services = new ServiceCollection().AddTechnicalChecks();
-        services.Should().HaveCount(20).And.OnlyContain(s => s.Lifetime == ServiceLifetime.Transient);
+        services.Should().HaveCount(19).And.OnlyContain(s => s.Lifetime == ServiceLifetime.Transient);
         using var provider = services.BuildServiceProvider();
         var checks = provider.GetServices<IAuditCheck>().ToList();
         checks.Should().OnlyHaveUniqueItems(c => c.Id);
@@ -23,15 +23,13 @@ public sealed class TechnicalChecksTests
 
     [Theory]
     [InlineData("robots.valid", "# comment\n\nBad line", "line 3")]
-    [InlineData("robots.ai-crawlers", "User-agent: ClaudeBot\nUser-agent: Other\nDisallow: / # all", "ClaudeBot")]
-    [InlineData("robots.ai-crawlers", "User-agent: *\nDisallow: /", "GPTBot")]
     [InlineData("robots.sitemap-link", "User-agent: *", "missing Sitemap")]
     [InlineData("sitemap.valid", "<urlset/>", "namespace")]
     [InlineData("sitemap.valid", "<broken>", "invalid")]
     [InlineData("canonical.self", "<link rel=canonical href='/other'>", "non-self")]
     [InlineData("canonical.conflict", "<link rel=canonical href='/a'><meta property='og:url' content='/b'>", "conflicting")]
     [InlineData("meta-robots.noindex", "<meta name=Robots content='NoIndex,Follow'>", "noindex")]
-    [InlineData("meta-robots.follow", "<a href='/page' rel='ugc NOFOLLOW'>Page</a>", "nofollow")]
+    [InlineData("meta-robots.follow", "<meta name=Robots content='Index, NoFollow'>", "nofollow")]
     [InlineData("https.mixed-content", "<img src='http://example.org/a.png'>", "mixed content")]
     [InlineData("hreflang.reciprocal", "<link rel=alternate hreflang=fr href='/fr'>", "not reciprocated")]
     public async Task DetectsViolation(string id, string body, string message)

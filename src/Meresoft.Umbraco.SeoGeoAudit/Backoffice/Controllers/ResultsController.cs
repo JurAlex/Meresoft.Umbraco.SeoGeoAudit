@@ -31,10 +31,10 @@ public sealed class ResultsController(AuditDbContext db) : ControllerBase
             query = query.Where(r => db.Set<ResultScope>().Any(s => s.ResultId == r.Id &&
                 s.SiteId == scope.SiteId && s.Culture == scope.Culture));
         var rows = await query.ToListAsync(ct);
-        var scoring = new Engine.AuditScoring(registry);
+        var version = (await RunMetrics.GetAsync(db, runId, ct))?.Version ?? 1;
+        var scoring = new Engine.AuditScoring(registry, version);
         scoring.Add(rows);
         var score = scoring.Finish().Overall;
-        var version = (await RunMetrics.GetAsync(db, runId, ct))?.Version ?? 1;
         if (version == 1) score = score with
             { HealthScore = Engine.AuditScoring.Percent(score.Passed, rows.Count), HasScore = rows.Count > 0 };
         return Ok(new { scoreVersion = version, score.HealthScore, score.HasScore, score.Coverage });
@@ -53,7 +53,7 @@ public sealed class ResultsController(AuditDbContext db) : ControllerBase
         if (!await db.VisibleRuns(User).AnyAsync(r => r.Id == runId, ct)) return NotFound();
 
         var query = db.AuditRunCheckResults.AsNoTracking().Where(r => r.AuditRunId == runId);
-        if (target is not (null or "Umbraco" or "Developer") || categories?.Any(c => !Enum.IsDefined(c)) == true)
+        if (target is not (null or "Umbraco" or "Developer" or "Recommendation") || categories?.Any(c => !Enum.IsDefined(c)) == true)
             return BadRequest("Invalid result filter.");
         var scopes = db.Set<ResultScope>();
         if (siteId is int selected)
@@ -64,10 +64,12 @@ public sealed class ResultsController(AuditDbContext db) : ControllerBase
         }
         if (categories is { Length: > 0 }) query = query.Where(r => categories.Contains(r.Category));
         if (issues) query = query.Where(r => r.Status == AuditStatus.Failed || r.Status == AuditStatus.Error);
-        if (target != null)
+        if (target == "Recommendation")
+            query = query.Where(r => r.Status == AuditStatus.Failed && r.Severity == AuditSeverity.Recommendation);
+        else if (target != null)
         {
             var editor = target == "Umbraco";
-            query = query.Where(r => r.Status == AuditStatus.Failed &&
+            query = query.Where(r => r.Status == AuditStatus.Failed && r.Severity != AuditSeverity.Recommendation &&
                 (r.DocumentId != null && FindingClassification.EditorChecks.Contains(r.CheckId) &&
                  scopes.Any(s => s.RunId == runId && s.ResultId == r.Id && !string.IsNullOrWhiteSpace(s.EditorField))) == editor);
         }
@@ -100,7 +102,8 @@ public sealed class ResultsController(AuditDbContext db) : ControllerBase
         {
             var levels = await query.GroupBy(r => r.Severity).Select(g => new { Level = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.Level, x => x.Count, ct);
-            counts = Enum.GetValues<AuditSeverity>().Select(s => levels.GetValueOrDefault(s)).ToArray();
+            counts = [levels.GetValueOrDefault(AuditSeverity.Critical), levels.GetValueOrDefault(AuditSeverity.Warning),
+                levels.GetValueOrDefault(AuditSeverity.Info), 0, levels.GetValueOrDefault(AuditSeverity.Recommendation)];
         }
         var total = counts?.Sum() ?? await query.CountAsync(ct);
         var rows = await ordered.ThenBy(r => r.CheckId).ThenBy(r => r.Id)
@@ -119,7 +122,7 @@ public sealed class ResultsController(AuditDbContext db) : ControllerBase
             var canOpen = keys.TryGetValue(row.DocumentId ?? 0, out var key);
             return RunResultDto.From(row, context?.EditorField, canOpen) with
             {
-                DocumentKey = canOpen ? key : null, SiteId = context?.SiteId, Culture = context?.Culture,
+                DocumentKey = canOpen ? key : null, SiteId = context?.SiteId, Culture = context?.Culture, Profile = context?.Profile,
                 Scope = row.DocumentId != null ? "Page" : context == null ? "Installation" :
                     row.PageUrl?.Contains("#root-", StringComparison.Ordinal) == true ? "Site" : "Domain"
             };

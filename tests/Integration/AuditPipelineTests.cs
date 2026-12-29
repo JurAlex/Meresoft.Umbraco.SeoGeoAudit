@@ -66,8 +66,8 @@ public sealed class AuditPipelineTests
         var db = services.GetRequiredService<AuditDbContext>();
         Assert.Equal(run.Id, await db.AuditRuns.Select(r => r.Id).SingleAsync(ct));
         var rows = await db.AuditRunCheckResults.AsNoTracking().ToListAsync(ct);
-        Assert.Equal(74 * 3 + 14 + 2 + 7, rows.Count);
-        Assert.Equal(97, rows.Select(r => r.CheckId).Distinct().Count());
+        Assert.Equal(72 * 3 + 13 + 4 + 7, rows.Count);
+        Assert.Equal(96, rows.Select(r => r.CheckId).Distinct().Count());
         Assert.All(rows, row =>
         {
             Assert.Equal(run.Id, row.AuditRunId);
@@ -79,7 +79,7 @@ public sealed class AuditPipelineTests
         foreach (var id in new[] { 1, 2, 3 })
         {
             var page = rows.Where(r => r.DocumentId == id).ToList();
-            Assert.Equal(74, page.Select(r => r.CheckId).Distinct().Count());
+            Assert.Equal(72, page.Select(r => r.CheckId).Distinct().Count());
             Assert.All(page, r => Assert.Equal($"{client.BaseAddress}{id}", r.PageUrl));
             var title = Assert.Single(page, r => r.CheckId == "onpage.title.exists");
             Assert.Equal(id == 1 ? AuditStatus.Failed : AuditStatus.Passed, title.Status);
@@ -89,22 +89,22 @@ public sealed class AuditPipelineTests
         Assert.Equal(1, snapshot.SiteId);
         Assert.Equal(run.Id, db.Entry(snapshot).Property<Guid?>("RunId").CurrentValue);
         Assert.Equal("en-US", db.Entry(snapshot).Property<string>("Culture").CurrentValue);
-        Assert.Equal(2, db.Entry(snapshot).Property<int?>("ScoreVersion").CurrentValue);
+        Assert.Equal(3, db.Entry(snapshot).Property<int?>("ScoreVersion").CurrentValue);
         Assert.Equal(run.FinishedAtUtc, snapshot.CapturedAtUtc);
         var scoped = rows.Where(r => r.PageUrl != null).ToArray();
-        Assert.Equal(scoped.Length, snapshot.TotalChecks);
+        Assert.Equal(scoped.Count(r => r.Status != AuditStatus.NotApplicable), snapshot.TotalChecks);
         int Failed(AuditSeverity severity) => scoped.Count(r => r.Status == AuditStatus.Failed && r.Severity == severity);
         Assert.Equal(Failed(AuditSeverity.Critical), snapshot.CriticalCount);
         Assert.Equal(Failed(AuditSeverity.Warning), snapshot.WarningCount);
         Assert.Equal(Failed(AuditSeverity.Info), snapshot.InfoCount);
         Assert.Contains("Technical", snapshot.CategoryScoresJson);
         var stored = await db.AuditRuns.AsNoTracking().SingleAsync(ct);
-        Assert.Equal(rows.Count, stored.TotalChecks);
+        Assert.Equal(rows.Count(r => r.Status != AuditStatus.NotApplicable), stored.TotalChecks);
         Assert.Equal(rows.Count(r => r.Status == AuditStatus.Passed), stored.PassedChecks);
         Assert.Equal(rows.Count(r => r.Status == AuditStatus.Failed), stored.FailedChecks);
         static int Weight(AuditRunCheckResult row) => row.Severity switch
         {
-            AuditSeverity.Critical => 10, AuditSeverity.Warning => 3, _ => 1
+            AuditSeverity.Critical => 10, AuditSeverity.Warning => 3, AuditSeverity.Info => 1, _ => 0
         };
         var assessed = rows.Where(r => r.Status is AuditStatus.Passed or AuditStatus.Failed).ToArray();
         var passedWeight = assessed.Where(r => r.Status == AuditStatus.Passed).Sum(Weight);
@@ -206,7 +206,7 @@ public sealed class AuditPipelineTests
             new AuditOptions { Full = true, IncludeGeo = true, IncludePerformance = true, CheckTimeoutMinutes = 0 });
         Assert.Equal(AuditRunStatus.Completed, run.Status);
         var rows = await scope.ServiceProvider.GetRequiredService<ICheckResultRepository>().GetByRunAsync(run.Id, default);
-        Assert.Equal(74 * 8 + 23, rows.Count);
+        Assert.Equal(72 * 8 + 24, rows.Count);
         Assert.Equal(rows.Count, run.TotalChecks);
         Assert.All(rows, r =>
         {

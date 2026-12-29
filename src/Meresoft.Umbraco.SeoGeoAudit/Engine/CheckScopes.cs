@@ -9,6 +9,22 @@ internal static class CheckScopes
         string.Equals(id, "geo.ai-visibility.chatgpt", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(id, "geo.ai-visibility.perplexity", StringComparison.OrdinalIgnoreCase);
 
+    // Merged into geo.ai-crawlers.allowed. Unlike retired provider checks, stored messages stay readable.
+    internal static bool Withdrawn(string id) =>
+        string.Equals(id, "tech.robots.ai-crawlers", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>CMS housekeeping that says nothing about the public site.</summary>
+    internal static bool Diagnostic(string id) => id == "umbraco.media.unused";
+
+    /// <summary>Site checks that read a page of the site rather than the origin of its domain.</summary>
+    internal static bool ReadsHomePage(string id) => id is "schema.organization" or "schema.website";
+
+    internal static bool IsPage(string id)
+    {
+        try { return For(id) == CheckScope.Page; }
+        catch (InvalidOperationException) { return false; }
+    }
+
     internal static CheckScope For(string id) => id switch
     {
         "umbraco.content.seo-fields-empty" or
@@ -25,7 +41,6 @@ internal static class CheckScopes
         "geo.llms-txt.valid" or
         "tech.http.status-4xx" or
         "tech.http.status-5xx" or
-        "tech.robots.ai-crawlers" or
         "tech.robots.exists" or
         "tech.robots.sitemap-link" or
         "tech.robots.valid" or
@@ -35,6 +50,8 @@ internal static class CheckScopes
         "tech.sitemap.valid" => CheckScope.Domain,
 
         "tech.domains.multisite" or
+        "schema.organization" or
+        "schema.website" or
         "umbraco.cultures.domains-map" => CheckScope.Root,
 
         "content.author.present" or
@@ -95,13 +112,11 @@ internal static class CheckScopes
         "schema.generation.from-properties" or
         "schema.jsonld.format" or
         "schema.localbusiness" or
-        "schema.organization" or
         "schema.product" or
         "schema.review" or
         "schema.sameas" or
         "schema.validation.empty-fields" or
         "schema.validation.required-fields" or
-        "schema.website" or
         "tech.canonical.conflict" or
         "tech.canonical.self" or
         "tech.hreflang.present" or

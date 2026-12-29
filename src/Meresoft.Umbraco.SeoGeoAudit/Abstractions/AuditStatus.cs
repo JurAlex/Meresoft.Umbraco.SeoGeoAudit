@@ -6,5 +6,8 @@ public enum AuditStatus
     Passed,
     Failed,
     Skipped,
-    Error
+    Error,
+
+    /// <summary>The check has no subject here. Excluded from scores, coverage and totals.</summary>
+    NotApplicable
 }

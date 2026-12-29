@@ -21,7 +21,9 @@ public sealed class TitleKeywordPositionCheck : AuditCheckBase
         var keyword = OnPageHelpers.GetTitle(document).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .FirstOrDefault();
         if (keyword is null)
-            return CheckResult.Skip("Title has no keyword");
+            return CheckResult.NotApplicable("No title on the page");
+        if (OnPageHelpers.GetMetaDescription(document).Length == 0 && OnPageHelpers.GetH1s(document).Count == 0)
+            return CheckResult.NotApplicable("No H1 or description to compare");
 
         var found = OnPageHelpers.GetMetaDescription(document).Contains(keyword, StringComparison.OrdinalIgnoreCase)
             || OnPageHelpers.GetH1s(document).Any(h => h.Contains(keyword, StringComparison.OrdinalIgnoreCase));
