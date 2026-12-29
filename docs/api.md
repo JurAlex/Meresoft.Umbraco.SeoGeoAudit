@@ -11,10 +11,10 @@ Resolve `Meresoft.Umbraco.SeoGeoAudit.Abstractions.ISeoGeoAuditService` in the r
 | `RunAsync(AuditOptions options)` | `AuditRun` | Wait for a full crawl or a base URL audit according to `Full`. |
 | `GetRunAsync(Guid runId)` | `AuditRun?` | Return `null` for an unknown ID. |
 | `GetRecentRunsAsync(int siteId, int limit = 20)` | `IReadOnlyList<AuditRun>` | List site runs, newest first. |
-| `DiffAsync(Guid fromRunId, Guid toRunId)` | `AuditDiff` | Compare the earlier run with the later one. |
+| `DiffAsync(Guid fromRunId, Guid toRunId, int skip = 0, int take = 200)` | `AuditDiff` | Compare the earlier run with the later one. Counts cover all changes, `Entries` holds the requested part and `TotalEntries` their number. |
 | `AuditPageAsync(int documentId, string culture)` | `PageAuditResult` | Audit a published variant and save a separate run. |
 | `ApplyFixAsync(Guid checkResultId, int userId)` | `AutoFixResult` | Compatibility only. Returns a failed result with code `not_supported` without writing. |
-| `ExportAsync(Guid runId, ExportFormat format)` | `Stream` | Use `Csv`, `Json` or `Markdown`. The caller disposes the stream. |
+| `ExportAsync(Guid runId, ExportFormat format, Stream destination)` | `Task` | Use `Csv`, `Json` or `Markdown`. The report is written in parts with asynchronous calls only. An unknown run throws `KeyNotFoundException` before the first write. |
 
 For a published page, pass its numeric ID and culture to the injected service.
 
@@ -56,9 +56,10 @@ A page also requires `SeoGeoAudit.Document` for the document ID. Verify CMS perm
 | `GET /runs` | Read | History filtered by `siteId`, `status`, `from`, `to`, `page` and `pageSize`. |
 | `GET /runs/{id}` | Read | Run summary or `404`. |
 | `GET /runs/{runId}/results` | Read | Filter by `priority` (P1, P2 or P3 for failed checks), `category`, `severity`, `status`, `page` and `pageSize`. |
-| `GET /runs/{id}/diff/{fromRunId}` | Read | The newer run comes first in the URL. Unknown IDs return `404`. |
+| `GET /runs/{runId}/problems` | Read | Findings grouped by check. See [problems](#problems). |
+| `GET /runs/{id}/diff/{fromRunId}` | Read | The newer run comes first in the URL. Unknown IDs return `404`. `page` and `pageSize` (1–200, default 200) select the entries. |
 | `POST /page/{documentId}?culture=en-US` | Run and Read | Page results by numeric ID or GUID. Missing documents or unpublished variants return `404`. |
-| `GET /runs/{runId}/export?format=csv` | Export | UTF-8 `audit-{runId}.{extension}` in `csv` (default), `json` or `md`. |
+| `GET /runs/{runId}/export?format=csv` | Export | UTF-8 `audit-{runId}.{extension}` in `csv` (default), `json` or `md`. Sent in parts without `Content-Length`. An interrupted connection means an incomplete report. |
 | `GET /settings` | Settings | Current settings with blank secrets. |
 | `PUT /settings` | Settings | Submit the editable settings object returned by GET. Success returns `204`, validation errors return `400` and a list of messages. |
 
@@ -95,11 +96,30 @@ For `GET /runs/{runId}/results`, pass the same repeated `categories` and optiona
 
 Only failed checks have a priority (P1 High for Critical, P2 Medium for Warning, P3 Low for Info, R for Recommendation). CSV, JSON and Markdown include the priority. Check errors have a separate count. These labels do not change scoring. A matching published metadata field and rendered value can identify an editor action. For templates with fallbacks or empty fields, confirm the template binding before setting `Meresoft:SeoGeoAudit:RenderedFields:<documentTypeAlias>:<propertyAlias>` to true. Use only aliases resolved by the property mapping. Unconfirmed findings go to Developer for diagnosis. A permitted document link and field alias are returned when available. No field value is stored as routing evidence. Only title and description existence, length and uniqueness checks can use a confirmed binding. Other failures and unknown historical IDs require developer diagnosis. CSV and JSON include `resolutionTarget` (Umbraco or Developer). Markdown separates the two groups and execution errors. Copy task uses the static check catalog and priority only. Share any necessary URL separately with an authorized recipient.
 
+## Problems
+
+`GET /runs/{runId}/problems` returns `items` with one entry for each failed check and each check that could not run. It accepts `siteId`, repeated `categories`, `url` (substring) and `severity`. Entries are ordered by status, severity and `count`, the number of affected pages or sites.
+
+`cause` suggests where to look. It is computed from the document type and template recorded with each page result:
+
+| Cause | Meaning |
+|---|---|
+| `Template` | At least 90% of the checked pages of one document type and template are affected, and at least three pages |
+| `Layout` | The same holds for two or more templates, and every affected template is affected on at least 90% of its pages |
+| `Pages` | No template explains the problem |
+| `null` | A site check, or a report saved before templates were recorded |
+
+`places` lists up to 20 pairs of `documentType` and `templateId` with `affected` and `checked` pages. `placeCount` is their full number. `templateId` 0 means that the pages have no template. Pass both values to `GET /runs/{runId}/results` together with `checkId` and `status` to list the pages.
+
+## Affected elements
+
+Checks that look for single elements list all of them in one result. `detailsJson` then holds `{"violations":{"total":7,"complete":true,"items":[{"target":"/a.png","note":"312 KB"}]}}`. At most 50 items are stored and `total` counts the rest. Checks that send a request per element stop at 50. In that case, and when a later request fails, `complete` is `false`. CSV ends with `ViolationCount` and `Violations`, and Markdown tables with `Violations`.
+
 ## Comparison
 
-Run and page summaries include `scoreVersion`, `hasScore`, `coverage`, `skippedChecks`, `errorChecks` and `metrics` for SEO, GEO and categories. In v3 `metrics` also contains `recommendationCount`, `capped` and `blockers` with the reasons for the 30% limit. Results include `profile` and `diagnostic`, and `status` can be `NotApplicable`. CSV ends with a `Profile` column, followed by `ScoreLimits` when the run has metrics. Missing breakdowns and counts in v1 are null. Read a page variant score with `GET /runs/{runId}/results/{resultId}/score` and Read permission. Compare `fromScoreVersion`, `toScoreVersion` and `differentScoreVersions` before comparing scores.
+Run and page summaries include `scoreVersion`, `hasScore`, `coverage`, `skippedChecks`, `errorChecks` and `metrics` for SEO, GEO and categories. In v3 `metrics` also contains `recommendationCount`, `capped` and `blockers` with the reasons for the 30% limit. Results include `profile` and `diagnostic`, and `status` can be `NotApplicable`. CSV has a `Profile` column, followed by `ScoreLimits` when the run has metrics. Missing breakdowns and counts in v1 are null. Read a page variant score with `GET /runs/{runId}/results/{resultId}/score` and Read permission. Compare `fromScoreVersion`, `toScoreVersion` and `differentScoreVersions` before comparing scores.
 
-The comparison key includes `checkId`, `pageUrl`, `documentId`, `siteId` and `culture`. For variants the URL fragment identifies root, document and culture. The response includes `newIssues`, `resolvedIssues`, `persistentIssues` and `entries`. Missing results count as skipped. Any transition away from `Failed` increases `resolvedIssues`. Match scopes and inspect `currentStatus` before closing an issue.
+The comparison key includes `checkId`, `pageUrl`, `documentId`, `siteId` and `culture`. For variants the URL fragment identifies root, document and culture. The response includes `newIssues`, `resolvedIssues`, `persistentIssues`, `totalEntries` and one page of `entries`. URLs are compared by the rules of the database, usually without regard to case. Missing results count as skipped. Any transition away from `Failed` increases `resolvedIssues`. Match scopes and inspect `currentStatus` before closing an issue.
 
 ## Save settings
 

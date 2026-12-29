@@ -19,8 +19,15 @@ if (args is ["--probe-cache"])
     return;
 }
 
+if (args is ["--report-rows", var amount] && int.TryParse(amount, out var reportRows) && reportRows >= 1000)
+{
+    using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+    await ReportProbe.RunAsync(reportRows, limit.Token);
+    return;
+}
+
 if (args is not ["--pages", var size] || !int.TryParse(size, out var pages) || pages is not (100 or 1000 or 10000))
-    throw new ArgumentException("Expected --pages 100, 1000 or 10000");
+    throw new ArgumentException("Expected --pages 100, 1000 or 10000, or --report-rows N");
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(30));
 var ct = deadline.Token;
 await using var sql = new SqliteConnection("Data Source=:memory:");

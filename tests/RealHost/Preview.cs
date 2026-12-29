@@ -37,7 +37,7 @@ internal static class Preview
                 await cmd.ExecuteNonQueryAsync(ct);
             }
             foreach (var migration in new[] { "InitialCreate", "ResultScopes", "ScoreMetrics", "AuditLifecycle",
-                         "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles" })
+                         "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles", "ResultTemplates" })
             {
                 var source = await File.ReadAllTextAsync(Path.Combine(root, "src/Meresoft.Umbraco.SeoGeoAudit/Data/Migrations",
                     migration + ".cs"), ct);

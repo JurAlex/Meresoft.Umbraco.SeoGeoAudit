@@ -24,7 +24,7 @@ The Dashboard crawls published language variants together. To audit one language
 
 ## Scoring and coverage
 
-Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 96 registered checks can therefore produce thousands of results. An individual check may report only the first offending element.
+Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 96 registered checks can therefore produce thousands of results. A check that finds several bad images, links or headings on a page reports them in one result with a list of up to 50 elements.
 
 | Result | Meaning | Health calculation | Next action |
 |---|---|---|---|
@@ -74,7 +74,17 @@ The two rankings show up to ten most frequent failed checks and ten page URLs wi
 
 ## Working through findings
 
-**Latest site audit** initially shows Failed + Error. Select a priority, status, severity, category or check and enter a URL fragment. Filters combine. Use **Reset filters** to recover hidden rows. Sort by priority, check ID, page URL or duration and switch direction. Each section has its own pages of up to 20 results. Expand a row for observed behavior and guidance.
+**Latest site audit** opens **By problem**: one row for each check with findings, the number of affected pages and the likely cause. Expand a row to see document types, templates and pages. **Show only these pages** narrows the list to one template.
+
+| Likely cause | Where to look first |
+|---|---|
+| Template | The named template. Nearly all of its checked pages have the problem. |
+| Shared layout | The layout or partial view used by all affected templates. |
+| Individual pages | The content of the listed pages. |
+
+The cause is a hint based on page counts. Reports saved before this version have no template data and show no cause.
+
+**All findings** lists every result separately. It initially shows Failed + Error. Select a priority, status, severity, category or check and enter a URL fragment. Filters combine. Use **Reset filters** to recover hidden rows. Sort by priority, check ID, page URL or duration and switch direction. Each section has its own pages of up to 20 results. Expand a row for observed behavior, affected elements and guidance.
 
 | Section | Who should act | What to do |
 |---|---|---|
@@ -99,7 +109,7 @@ A document audit evaluates the 89 non-installation checks, including shared orig
 2. Select **Use as baseline** on the earlier run, then **Details** on the later run. Compare new, persistent and resolved failures. **Clear comparison** returns to the ordinary view.
 3. Match site, language, categories, score version and page coverage. A missing result is treated as skipped. A failure followed by a skip, an error or removal from scope can count as resolved. Confirm a later **Passed** result before closing a task.
 
-**Export full audit** downloads the entire stored run, including rows outside the visible filters. This can include other sites in a global run. Choose CSV for spreadsheets, JSON for processing or Markdown for a readable handoff. Keep exports private because URLs, messages and provider evidence can contain site data.
+**Export full audit** downloads the entire stored run, including rows outside the visible filters. This can include other sites in a global run. Choose CSV for spreadsheets, JSON for processing or Markdown for a readable handoff. A download that ends with an error is incomplete. Repeat it. Keep exports private because URLs, messages and provider evidence can contain site data.
 
 ## Analytics and operations
 

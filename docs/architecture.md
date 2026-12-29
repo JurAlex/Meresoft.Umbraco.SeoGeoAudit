@@ -86,6 +86,12 @@ Stored reports keep their original IDs. New findings retain both the site and th
 
 The audit clients use HTTP port 80 or HTTPS port 443 without proxies or cookies. They limit responses to 8 MiB, revalidate redirects and connect to validated DNS addresses. Site, CDN and language domains must resolve to public addresses. The test host provides a narrow exception for its own loopback address.
 
+## Reports
+
+An export reads batches of 500 rows in the order of severity, check and ID and writes them as they arrive. No database connection is held while a slow client receives a part. If the run is deleted meanwhile, the download breaks instead of ending early. Comparisons and [problems](api.md#problems) are grouped in the database. The number of loaded groups depends on checks, document types and templates and not on pages.
+
+Page results keep the document type and template that applied at the time of the audit. Template names are read when a report is opened.
+
 ## Tree traversal
 
 With `Full = true`, the engine saves one run before traversal. `Crawler.CrawlAsync` filters published pages by site, culture, excluded paths and document types. Without a culture it visits all published variants in stable order. Result scopes preserve root and culture even for identical URLs. Scheduled audits use the same path.

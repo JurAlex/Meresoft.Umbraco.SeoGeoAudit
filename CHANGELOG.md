@@ -6,6 +6,8 @@
 
 - 96 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
 - Manual and scheduled runs, published page audits, history, comparisons and CSV, JSON and Markdown exports.
+- Findings grouped by problem with the likely cause: a template, the shared layout or individual pages.
+- Checks of images, links, headings, sitemap URLs and language links list every affected element, up to 50 per page.
 - Priority trends, sortable findings and full-run export on Dashboard.
 - Separate editorial and developer findings in reports. Copy task uses catalog guidance without sending data to an external model.
 - Umbraco 17 dashboard, history, settings, diagnostics, integration analytics and document widget.
@@ -20,6 +22,7 @@
 
 ### Fixes
 
+- Exports are written while they are read and comparisons run in the database. Neither loads a whole report into memory. See the [measurements](docs/performance.md#large-reports).
 - Concurrent requests share a load when the response cache reaches capacity. The repeated [load tests](docs/performance.md) recorded one request per page and one sitemap request in each pass.
 
 - The server log records the stack trace of failed runs, scheduled audits, maintenance and checks together with the run ID. A failing check is logged once per run. Reports and API responses still show only the exception type.
@@ -37,7 +40,9 @@
 ### Upgrade notes
 
 - Scores change without any change to the site. Stored reports keep their version and value, trends break at the version change and comparisons show a warning.
-- The migration `ResultProfiles` adds one nullable column.
+- The migration `ResultProfiles` adds one nullable column and `ResultTemplates` two.
+- `ExportAsync` writes to a stream supplied by the caller and `DiffAsync` returns the entries in parts.
+- CSV exports end with `ViolationCount` and `Violations`.
 
 ### Quality checks
 
