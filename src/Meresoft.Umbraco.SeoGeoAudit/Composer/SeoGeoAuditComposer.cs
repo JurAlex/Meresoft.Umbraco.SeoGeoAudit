@@ -85,10 +85,8 @@ public sealed class SeoGeoAuditComposer : IComposer
 public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanExecutor executor,
     ICoreScopeProvider scopes, IKeyValueService keys) : INotificationAsyncHandler<UmbracoApplicationStartingNotification>
 {
-    public async Task HandleAsync(UmbracoApplicationStartingNotification notification, CancellationToken cancellationToken)
+    internal static MigrationPlan Plan()
     {
-        if (runtime.Level != RuntimeLevel.Run) return;
-        cancellationToken.ThrowIfCancellationRequested();
         var plan = new MigrationPlan("Meresoft.SeoGeoAudit");
         plan.From(string.Empty).To<InitialCreate>("Meresoft.SeoGeoAudit.InitialCreate")
             .To<ResultScopes>("Meresoft.SeoGeoAudit.ResultScopes")
@@ -97,7 +95,15 @@ public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanE
             .To<AuditProgressColumns>("Meresoft.SeoGeoAudit.AuditProgressColumns")
             .To<SourceRoots>("Meresoft.SeoGeoAudit.SourceRoots")
             .To<SiteAuditReports>("Meresoft.SeoGeoAudit.SiteAuditReports")
-            .To<ResultProfiles>("Meresoft.SeoGeoAudit.ResultProfiles");
-        await new Upgrader(plan).ExecuteAsync(executor, scopes, keys);
+            .To<ResultProfiles>("Meresoft.SeoGeoAudit.ResultProfiles")
+            .To<ResultTemplates>("Meresoft.SeoGeoAudit.ResultTemplates");
+        return plan;
+    }
+
+    public async Task HandleAsync(UmbracoApplicationStartingNotification notification, CancellationToken cancellationToken)
+    {
+        if (runtime.Level != RuntimeLevel.Run) return;
+        cancellationToken.ThrowIfCancellationRequested();
+        await new Upgrader(Plan()).ExecuteAsync(executor, scopes, keys);
     }
 }

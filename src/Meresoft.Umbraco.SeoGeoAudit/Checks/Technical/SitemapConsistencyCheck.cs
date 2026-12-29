@@ -18,20 +18,24 @@ public sealed class SitemapConsistencyCheck : AuditCheckBase
     public override string Description => "Checks sitemap URLs against published Umbraco routes and scope exclusions";
     public override string Recommendation => "Remove excluded or unpublished pages from the sitemap";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) => Violations.CollectAsync(async found =>
     {
         using var reference = ctx.Services.GetRequiredService<IUmbracoContextFactory>().EnsureUmbracoContext();
         var router = ctx.Services.GetRequiredService<IPublishedRouter>();
+        void Add(string url, string note) => found.Add(url, note, "sitemap URL {0} does not match any published indexable node", url);
         await foreach (var url in TechnicalHelpers.SitemapUrlsAsync(ctx, ct))
         {
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || TechnicalHelpers.IsExcluded(ctx, uri))
-                return CheckResult.Fail("sitemap URL {0} does not match any published indexable node", url);
-
-            var builder = await router.CreateRequestAsync(uri);
-            var request = await router.RouteRequestAsync(builder, new RouteRequestOptions(RouteDirection.Inbound));
-            if (request.ResponseStatusCode >= 400 || request.PublishedContent?.IsPublished(request.Culture) != true)
-                return CheckResult.Fail("sitemap URL {0} does not match any published indexable node", url);
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                Add(url, "invalid address");
+            else if (TechnicalHelpers.IsExcluded(ctx, uri))
+                Add(url, "excluded path");
+            else
+            {
+                var builder = await router.CreateRequestAsync(uri);
+                var request = await router.RouteRequestAsync(builder, new RouteRequestOptions(RouteDirection.Inbound));
+                if (request.ResponseStatusCode >= 400 || request.PublishedContent?.IsPublished(request.Culture) != true)
+                    Add(url, "no published document");
+            }
         }
-        return CheckResult.Pass();
-    }
+    });
 }

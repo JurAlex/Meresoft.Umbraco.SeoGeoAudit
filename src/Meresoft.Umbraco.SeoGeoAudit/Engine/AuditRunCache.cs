@@ -3,12 +3,27 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Meresoft.Umbraco.SeoGeoAudit.Engine;
 
 /// <summary>One audit owns the transport and derived indexes. Disposable response objects never enter the cache.</summary>
-public sealed class AuditRunCache(HttpClient transport) : IDisposable
+public sealed class AuditRunCache : IDisposable
 {
-    internal PageContentCache Pages { get; } = new(transport);
+    private readonly HttpClient transport;
+
+    public AuditRunCache(HttpClient transport)
+    {
+        this.transport = transport;
+        Pages = new(transport);
+        Links = new(Pages);
+    }
+
+    internal PageContentCache Pages { get; }
+    internal LinkProbes Links { get; }
+    internal BoundedCache<Checks.Technical.CanonicalTarget> Canonicals { get; } = new(8 << 20);
+
+    /// <summary>Null outside an audit run.</summary>
+    internal RunScope? Scope { get; set; }
     internal BoundedCache<Checks.Performance.PsiResult> Metrics { get; } = new(4 << 20);
     internal BoundedCache<string[]> Maps { get; } = new(8 << 20);
     internal BoundedCache<DuplicateContentIndex> Indexes { get; } = new(128 << 20);
+    internal BoundedCache<NoindexCache.Fact> Noindex { get; } = new(4 << 20);
 
     public HttpClient Client(string culture, bool follow = true) => new AuditClient(this, culture, follow)
     {
@@ -19,7 +34,11 @@ public sealed class AuditRunCache(HttpClient transport) : IDisposable
     {
         Metrics.Dispose();
         Indexes.Dispose();
+        Noindex.Dispose();
         Maps.Dispose();
+        Canonicals.Dispose();
+        Links.Dispose();
+        Scope?.Dispose();
         Pages.Dispose();
         transport.Dispose();
     }
@@ -39,6 +58,9 @@ internal sealed class BoundedCache<T>(long bytes) : IDisposable where T : class
 
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = bytes });
     private readonly Dictionary<object, TaskCompletionSource<T>> loading = new();
+
+    internal void Set(object key, T value, long weight) =>
+        cache.Set(key, value, new MemoryCacheEntryOptions().SetSize(weight));
 
     internal async Task<T> GetAsync(object key, Func<Task<T>> load, Func<T, long> size, CancellationToken ct)
     {
@@ -79,7 +101,7 @@ internal sealed class BoundedCache<T>(long bytes) : IDisposable where T : class
                 var value = await load();
                 ct.ThrowIfCancellationRequested();
                 var weight = size(value);
-                if (weight > 0) cache.Set(key, value, new MemoryCacheEntryOptions().SetSize(weight));
+                if (weight > 0) Set(key, value, weight);
                 pending.SetResult(value);
             }
             catch (OperationCanceledException ex)

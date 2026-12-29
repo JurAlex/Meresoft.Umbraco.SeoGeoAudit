@@ -1,48 +1,163 @@
-using Meresoft.Umbraco.SeoGeoAudit.Engine;
+using System.Buffers;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
-using Meresoft.Umbraco.SeoGeoAudit.Data;
 using System.Text.Json;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
+using Meresoft.Umbraco.SeoGeoAudit.Data;
+using Meresoft.Umbraco.SeoGeoAudit.Engine;
+using Microsoft.EntityFrameworkCore;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Reporting;
 
-/// <summary>Formats audit data as UTF-8 CSV, JSON or Markdown.</summary>
-public sealed class ReportingService(IAuditRunRepository runs, ICheckResultRepository checks, AuditDbContext? db = null) : IReportingService
+/// <summary>Writes audit data as UTF-8 CSV, JSON or Markdown without loading the whole run.</summary>
+public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db) : IReportingService
 {
-    public async Task<Stream> ExportAsync(Guid runId, ExportFormat format, CancellationToken ct)
+    private const int PartSize = 32 * 1024;
+    private const int BatchSize = 500;
+
+    private sealed record Row(AuditRunCheckResult Result, ResultScope? Scope);
+    private sealed record Group(AuditSeverity Severity, string CheckId, int Count);
+
+    public async Task ExportAsync(Guid runId, ExportFormat format, Stream destination, CancellationToken ct)
     {
-        var (run, results) = await LoadAsync(runId, ct);
-        var contexts = await ResultScope.LoadAsync(db, runId, ct);
+        var run = await runs.GetAsync(runId, ct) ?? throw new KeyNotFoundException($"Audit run {runId} not found.");
         var metrics = await RunMetrics.GetAsync(db, runId, ct);
-        var scoreVersion = metrics?.Version ?? 1;
-        var text = format switch
+        await (format switch
         {
-            ExportFormat.Csv => Csv(results, contexts, metrics, ct),
-            ExportFormat.Json => JsonSerializer.Serialize(new { run, results = results.Select(r => new
-            {
-                r.Id, r.AuditRunId, r.CheckId, r.Category, r.Severity, r.Status, r.Message, r.PageUrl, r.DocumentId,
-                r.DetailsJson, r.DurationMs, priority = FindingClassification.Priority(r.Status, r.Severity),
-                resolutionTarget = FindingClassification.Target(r, contexts.GetValueOrDefault(r.Id)?.EditorField)
-            }), contexts, scoreVersion, metrics }),
-            ExportFormat.Markdown => Markdown(run, results, contexts, metrics, ct),
+            ExportFormat.Csv => CsvAsync(run, metrics, destination, ct),
+            ExportFormat.Json => JsonAsync(run, metrics, destination, ct),
+            ExportFormat.Markdown => MarkdownAsync(run, metrics, destination, ct),
             _ => throw new ArgumentOutOfRangeException(nameof(format))
-        };
-        return new MemoryStream(Encoding.UTF8.GetBytes(text), writable: false);
+        });
     }
 
     public async Task<string> BuildMarkdownAsync(Guid runId, CancellationToken ct)
     {
-        var (run, results) = await LoadAsync(runId, ct);
-        return Markdown(run, results, await ResultScope.LoadAsync(db, runId, ct), await RunMetrics.GetAsync(db, runId, ct), ct);
+        using var report = new MemoryStream();
+        await ExportAsync(runId, ExportFormat.Markdown, report, ct);
+        return Encoding.UTF8.GetString(report.GetBuffer(), 0, (int)report.Length);
     }
 
-    private async Task<(AuditRun, IReadOnlyList<AuditRunCheckResult>)> LoadAsync(Guid id, CancellationToken ct)
+    private static async Task<Group[]> GroupsAsync(IQueryable<AuditRunCheckResult> results, CancellationToken ct) =>
+        [.. (await results.GroupBy(r => new { r.Severity, r.CheckId })
+            .Select(g => new { g.Key.Severity, g.Key.CheckId, Count = g.Count() }).ToListAsync(ct))
+            .Select(g => new Group(g.Severity, g.CheckId, g.Count))
+            .OrderBy(g => g.Severity).ThenBy(g => g.CheckId, StringComparer.Ordinal)];
+
+    // Batches follow the index on run, check and ID. No connection is held while a slow client receives them.
+    private async IAsyncEnumerable<Row> Read(IQueryable<AuditRunCheckResult> results, Group[] groups,
+        [EnumeratorCancellation] CancellationToken ct)
     {
-        var run = await runs.GetAsync(id, ct) ?? throw new KeyNotFoundException($"Audit run {id} not found.");
-        return (run, await checks.GetByRunAsync(id, ct));
+        foreach (var check in groups)
+        {
+            var last = Guid.Empty;
+            var read = 0;
+            List<Row> batch;
+            do
+            {
+                var after = last;
+                batch = await (from result in results.Where(r => r.CheckId == check.CheckId && r.Severity == check.Severity &&
+                                   r.Id.CompareTo(after) > 0).OrderBy(r => r.Id).Take(BatchSize)
+                               join scope in db.Set<ResultScope>().AsNoTracking() on result.Id equals scope.ResultId into scopes
+                               from scope in scopes.DefaultIfEmpty()
+                               orderby result.Id
+                               select new Row(result, scope)).ToListAsync(ct);
+                foreach (var row in batch) yield return row;
+                read += batch.Count;
+                if (batch.Count > 0) last = batch[^1].Result.Id;
+            } while (batch.Count == BatchSize);
+            RequireAll(read, check.Count);
+        }
     }
 
-    private static string Csv(IEnumerable<AuditRunCheckResult> results, Dictionary<Guid, ResultScope> contexts, AuditMetrics? metrics, CancellationToken ct)
+    private async IAsyncEnumerable<ResultScope> ReadScopes(Guid runId, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var scopes = db.Set<ResultScope>().AsNoTracking().Where(s => s.RunId == runId);
+        foreach (var site in await scopes.GroupBy(s => new { s.SiteId, s.Culture })
+            .Select(g => new { g.Key.SiteId, g.Key.Culture, Count = g.Count() }).ToListAsync(ct))
+        {
+            var last = Guid.Empty;
+            var read = 0;
+            List<ResultScope> batch;
+            do
+            {
+                var after = last;
+                batch = await scopes.Where(s => s.SiteId == site.SiteId && s.Culture == site.Culture && s.ResultId.CompareTo(after) > 0)
+                    .OrderBy(s => s.ResultId).Take(BatchSize).ToListAsync(ct);
+                foreach (var scope in batch) yield return scope;
+                read += batch.Count;
+                if (batch.Count > 0) last = batch[^1].ResultId;
+            } while (batch.Count == BatchSize);
+            RequireAll(read, site.Count);
+        }
+    }
+
+    // Retention may delete the run between batches. A short report must not look complete.
+    private static void RequireAll(int read, int expected)
+    {
+        if (read < expected) throw new InvalidOperationException("The audit run was deleted during the export.");
+    }
+
+    private IQueryable<AuditRunCheckResult> Results(Guid runId) =>
+        db.AuditRunCheckResults.AsNoTracking().Where(r => r.AuditRunId == runId);
+
+    // Text stored by retired checks may contain provider answers.
+    private static string? Text(AuditRunCheckResult row, string? value) => CheckScopes.Retired(row.CheckId) ? null : value;
+
+    private static string? Join(Violations.List? violations, string separator) => violations == null ? null
+        : string.Join(separator, violations.Items.Select(v => v.Note == null ? v.Target : $"{v.Target} ({v.Note})"));
+
+    private static async Task SendAsync(StringBuilder text, Stream destination, CancellationToken ct)
+    {
+        await destination.WriteAsync(Encoding.UTF8.GetBytes(text.ToString()), ct);
+        text.Clear();
+    }
+
+    private async Task JsonAsync(AuditRun run, AuditMetrics? metrics, Stream destination, CancellationToken ct)
+    {
+        var buffer = new ArrayBufferWriter<byte>(PartSize * 2);
+        await using var json = new Utf8JsonWriter(buffer);
+        async ValueTask SendPartAsync(int limit)
+        {
+            if (json.BytesPending + buffer.WrittenCount < limit) return;
+            json.Flush();
+            await destination.WriteAsync(buffer.WrittenMemory, ct);
+            buffer.ResetWrittenCount();
+        }
+
+        var results = Results(run.Id);
+        json.WriteStartObject();
+        json.WritePropertyName("run");
+        JsonSerializer.Serialize(json, run);
+        json.WriteStartArray("results");
+        await foreach (var (r, scope) in Read(results, await GroupsAsync(results, ct), ct))
+        {
+            JsonSerializer.Serialize(json, new
+            {
+                r.Id, r.AuditRunId, r.CheckId, r.Category, r.Severity, r.Status, Message = Text(r, r.Message), r.PageUrl, r.DocumentId,
+                DetailsJson = Text(r, r.DetailsJson), r.DurationMs, priority = FindingClassification.Priority(r.Status, r.Severity),
+                resolutionTarget = FindingClassification.Target(r, scope?.EditorField)
+            });
+            await SendPartAsync(PartSize);
+        }
+        json.WriteEndArray();
+        json.WriteStartObject("contexts");
+        await foreach (var scope in ReadScopes(run.Id, ct))
+        {
+            json.WritePropertyName(scope.ResultId.ToString());
+            JsonSerializer.Serialize(json, scope);
+            await SendPartAsync(PartSize);
+        }
+        json.WriteEndObject();
+        json.WriteNumber("scoreVersion", metrics?.Version ?? 1);
+        json.WritePropertyName("metrics");
+        JsonSerializer.Serialize(json, metrics);
+        json.WriteEndObject();
+        await SendPartAsync(0);
+    }
+
+    private async Task CsvAsync(AuditRun run, AuditMetrics? metrics, Stream destination, CancellationToken ct)
     {
         static string Cell(string? value)
         {
@@ -51,40 +166,42 @@ public sealed class ReportingService(IAuditRunRepository runs, ICheckResultRepos
                 value = "'" + value;
             return value.IndexOfAny([',', '"', '\r', '\n']) < 0 ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
         }
+        static string Value(Score? score) => score is { HasScore: true }
+            ? score.HealthScore.ToString(CultureInfo.InvariantCulture) : "";
 
         var csv = new StringBuilder("CheckId,Category,Severity,Status,Message,PageUrl,DocumentId,DurationMs,SiteId,Culture,priority,resolutionTarget");
         if (metrics != null) csv.Append(",ScoreVersion,HealthScore,HasScore,Coverage,Skipped,Errors,SEO,GEO,CategoryScore");
         csv.Append(",Profile");
         if (metrics != null) csv.Append(",ScoreLimits");
-        csv.Append("\r\n");
-        static string Value(Score? score) => score is { HasScore: true }
-            ? score.HealthScore.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
-        foreach (var r in results)
+        csv.Append(",ViolationCount,Violations\r\n");
+        var results = Results(run.Id);
+        await foreach (var (r, scope) in Read(results, await GroupsAsync(results, ct), ct))
         {
-            ct.ThrowIfCancellationRequested();
             csv.AppendJoin(',', Cell(r.CheckId), r.Category, r.Severity, r.Status,
-                Cell(r.Message), Cell(r.PageUrl), r.DocumentId, r.DurationMs, contexts.GetValueOrDefault(r.Id)?.SiteId, Cell(contexts.GetValueOrDefault(r.Id)?.Culture), FindingClassification.Priority(r.Status, r.Severity),
-                FindingClassification.Target(r, contexts.GetValueOrDefault(r.Id)?.EditorField));
+                Cell(Text(r, r.Message)), Cell(r.PageUrl), r.DocumentId, r.DurationMs, scope?.SiteId, Cell(scope?.Culture),
+                FindingClassification.Priority(r.Status, r.Severity), FindingClassification.Target(r, scope?.EditorField));
             if (metrics != null)
                 csv.AppendJoin(',', "", metrics.Version, Value(metrics.Overall), metrics.Overall.HasScore,
-                    metrics.Overall.Coverage.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    metrics.Overall.Coverage.ToString(CultureInfo.InvariantCulture),
                     metrics.Overall.Skipped, metrics.Overall.Errors, Value(metrics.Seo), Value(metrics.Geo),
                     Value(metrics.Categories[r.Category.ToString()]));
-            csv.Append(',').Append(Cell(contexts.GetValueOrDefault(r.Id)?.Profile));
+            csv.Append(',').Append(Cell(scope?.Profile));
             if (metrics != null) csv.Append(',').AppendJoin(';', metrics.Blockers.Select(b => $"{b.SiteId}:{b.Reason}"));
-            csv.Append("\r\n");
+            var violations = Violations.Read(Text(r, r.DetailsJson));
+            csv.Append(',').Append(violations?.Total).Append(',').Append(Cell(Join(violations, " | "))).Append("\r\n");
+            if (csv.Length >= PartSize) await SendAsync(csv, destination, ct);
         }
-        return csv.ToString();
+        await SendAsync(csv, destination, ct);
     }
 
-    private static string Markdown(AuditRun run, IEnumerable<AuditRunCheckResult> results, Dictionary<Guid, ResultScope> contexts, AuditMetrics? metrics, CancellationToken ct)
+    private async Task MarkdownAsync(AuditRun run, AuditMetrics? metrics, Stream destination, CancellationToken ct)
     {
         static string Cell(string? value) => (value ?? "").Replace("\\", "\\\\").Replace("|", "\\|")
             .ReplaceLineEndings(" ").Replace("<", "&lt;").Replace(">", "&gt;");
 
         var report = new StringBuilder("# Audit report\n\n**Health score:** ")
             .Append(metrics?.Overall.HasScore == false || run.TotalChecks == 0 ? "No data" :
-                run.HealthScore.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                run.HealthScore.ToString(CultureInfo.InvariantCulture))
             .Append(" (v").Append(metrics?.Version ?? 1).AppendLine(")");
         if (metrics != null)
         {
@@ -99,26 +216,34 @@ public sealed class ReportingService(IAuditRunRepository runs, ICheckResultRepos
             foreach (var category in metrics.Categories)
                 report.AppendLine($"- {category.Key} {Value(category.Value)}");
         }
-        var groups = results.Where(r => r.Status is AuditStatus.Failed or AuditStatus.Error)
-            .ToLookup(r => r.Status == AuditStatus.Failed && CheckScopes.Diagnostic(r.CheckId) && r.Severity == AuditSeverity.Recommendation ? "Diagnostic"
-                : r.Status == AuditStatus.Failed && r.Severity == AuditSeverity.Recommendation ? "Recommendation"
-                : FindingClassification.Target(r, contexts.GetValueOrDefault(r.Id)?.EditorField) ?? "Error");
-        foreach (var target in new[] { "Umbraco", "Developer", "Recommendation", "Diagnostic", "Error" })
+
+        var results = Results(run.Id);
+        var failed = results.Where(r => r.Status == AuditStatus.Failed);
+        var recommended = failed.Where(r => r.Severity == AuditSeverity.Recommendation);
+        (string Name, bool Priorities, IQueryable<AuditRunCheckResult> Rows)[] sections =
+        [
+            ("Fix in Umbraco", true, failed.Fixes(db, run.Id, inUmbraco: true)),
+            ("Developer", true, failed.Fixes(db, run.Id, inUmbraco: false)),
+            ("Recommendations", false, recommended.Where(r => r.CheckId != CheckScopes.DiagnosticId)),
+            ("CMS diagnostics", false, recommended.Where(r => r.CheckId == CheckScopes.DiagnosticId)),
+            ("Check errors", false, results.Where(r => r.Status == AuditStatus.Error))
+        ];
+        foreach (var (name, priorities, rows) in sections)
         {
-            var group = groups[target].OrderBy(r => r.Severity).ThenBy(r => r.CheckId).ThenBy(r => r.Id).ToArray();
-            var name = target switch { "Umbraco" => "Fix in Umbraco", "Error" => "Check errors",
-                "Recommendation" => "Recommendations", "Diagnostic" => "CMS diagnostics", _ => "Developer" };
-            report.Append($"\n## {name} ({group.Length})");
-            if (target is "Umbraco" or "Developer")
+            var groups = await GroupsAsync(rows, ct);
+            report.Append($"\n## {name} ({groups.Sum(g => g.Count)})");
+            if (priorities)
                 foreach (var severity in new[] { AuditSeverity.Critical, AuditSeverity.Warning, AuditSeverity.Info })
-                    report.Append($" · {FindingClassification.Priority(AuditStatus.Failed, severity)} {group.Count(r => r.Severity == severity)}");
-            report.Append("\n\n| Check | Category | Severity | Priority | Page | Site | Culture | Message |\n|---|---|---|---|---|---|---|---|\n");
-            foreach (var r in group)
+                    report.Append($" · {FindingClassification.Priority(AuditStatus.Failed, severity)} {groups.Where(g => g.Severity == severity).Sum(g => g.Count)}");
+            report.Append("\n\n| Check | Category | Severity | Priority | Page | Site | Culture | Message | Violations |\n|---|---|---|---|---|---|---|---|---|\n");
+            await foreach (var (r, scope) in Read(rows, groups, ct))
             {
-                ct.ThrowIfCancellationRequested();
-                report.Append($"| {Cell(r.CheckId)} | {r.Category} | {r.Severity} | {FindingClassification.Priority(r.Status, r.Severity)} | {Cell(r.PageUrl)} | {contexts.GetValueOrDefault(r.Id)?.SiteId} | {Cell(contexts.GetValueOrDefault(r.Id)?.Culture)} | {Cell(r.Message)} |\n");
+                var violations = Violations.Read(Text(r, r.DetailsJson));
+                var list = violations == null ? "" : $"{violations.Total}{(violations.Complete ? "" : "+")}: {Join(violations, "; ")}";
+                report.Append($"| {Cell(r.CheckId)} | {r.Category} | {r.Severity} | {FindingClassification.Priority(r.Status, r.Severity)} | {Cell(r.PageUrl)} | {scope?.SiteId} | {Cell(scope?.Culture)} | {Cell(Text(r, r.Message))} | {Cell(list)} |\n");
+                if (report.Length >= PartSize) await SendAsync(report, destination, ct);
             }
         }
-        return report.ToString();
+        await SendAsync(report, destination, ct);
     }
 }

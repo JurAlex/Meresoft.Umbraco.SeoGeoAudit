@@ -33,6 +33,7 @@ public sealed class AuditDbContext(DbContextOptions<AuditDbContext> options) : D
         var contexts = b.Entity<ResultScope>().ToTable("SeoGeoAuditResultScopes");
         contexts.Property(s => s.EditorField).HasMaxLength(255);
         contexts.Property(s => s.Profile).HasMaxLength(Engine.ProfileSet.MaxNameLength);
+        contexts.Property(s => s.DocumentType).HasMaxLength(255);
         contexts.HasKey(s => s.ResultId);
         contexts.Property(s => s.Culture).HasMaxLength(20);
         contexts.HasIndex(s => new { s.RunId, s.SiteId, s.Culture });

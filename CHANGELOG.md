@@ -4,8 +4,13 @@
 
 ### Features
 
-- 96 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
+- 99 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
 - Manual and scheduled runs, published page audits, history, comparisons and CSV, JSON and Markdown exports.
+- Findings grouped by problem with the likely cause: a template, the shared layout or individual pages.
+- Checks of images, links, headings, sitemap URLs and language links list every affected element, up to 50 per page.
+- Every audited page must open: HTTP errors, redirect loops and redirects to HTTP are found even without a sitemap.
+- Broken internal links and images, each address requested once per audit. Other hosts are never requested.
+- The canonical URL must open directly and be indexable.
 - Priority trends, sortable findings and full-run export on Dashboard.
 - Separate editorial and developer findings in reports. Copy task uses catalog guidance without sending data to an external model.
 - Umbraco 17 dashboard, history, settings, diagnostics, integration analytics and document widget.
@@ -15,12 +20,15 @@
 - Audit profiles by document type, in the configuration file or in Settings. Checks without a meaning for the page are Not applicable and do not lower coverage.
 - The score is limited to 30% while a site is closed to search engines, with the reason next to it.
 - Nine debatable checks are recommendations without influence on the score. Unused media is a CMS diagnostic, also without influence.
+- The document widget shows the findings of a page audit in seconds. Checks of links, the whole sitemap and PageSpeed Insights finish in the background with a progress bar and a cancel button, then the score appears.
 - Audit progress, cancellation, scheduled-run coordination, stale run recovery and retention.
 - Read-only diagnostics and protected provider credentials.
 
 ### Fixes
 
 - The package installs on Umbraco 17.8.1 and later 17 releases with AngleSharp 1.10.0 or later. It used to require the newest releases available when it was packed.
+- A page audit downloads each sitemap page once even when the site does not fit in the response cache. With 2,073 URLs it took 108 seconds instead of 163 in the [load test](docs/performance.md), with the same results.
+- Exports are written while they are read and comparisons run in the database. Neither loads a whole report into memory. See the [measurements](docs/performance.md#large-reports).
 - Concurrent requests share a load when the response cache reaches capacity. The repeated [load tests](docs/performance.md) recorded one request per page and one sitemap request in each pass.
 
 - The server log records the stack trace of failed runs, scheduled audits, maintenance and checks together with the run ID. A failing check is logged once per run. Reports and API responses still show only the exception type.
@@ -31,6 +39,7 @@
 - Sitemaps with a DTD are rejected and a sitemap index is limited to 500 files. Checks that need a larger sitemap record an error.
 
 - One cause gives one finding. A missing title, description or H1 no longer fails the length, uniqueness and keyword checks as well.
+- A page that does not open is reported once and not again by the sitemap, link, redirect and canonical checks.
 - `tech.meta-robots.follow` reads the robots meta tag and X-Robots-Tag, as its description says. Both robots directive checks understand `none`.
 - `tech.robots.ai-crawlers` is merged into `geo.ai-crawlers.allowed`. Stored results stay readable.
 - Organization and WebSite markup is checked once per site and origin instead of on every page.
@@ -38,7 +47,9 @@
 ### Upgrade notes
 
 - Scores change without any change to the site. Stored reports keep their version and value, trends break at the version change and comparisons show a warning.
-- The migration `ResultProfiles` adds one nullable column.
+- The migration `ResultProfiles` adds one nullable column and `ResultTemplates` two.
+- `ExportAsync` writes to a stream supplied by the caller and `DiffAsync` returns the entries in parts.
+- CSV exports end with `ViolationCount` and `Violations`.
 
 ### Quality checks
 

@@ -16,10 +16,12 @@ public static class TechnicalChecksRegistration
         s.AddTransient<IAuditCheck, SitemapValidCheck>();
         s.AddTransient<IAuditCheck, SitemapConsistencyCheck>();
         s.AddTransient<IAuditCheck, SitemapIndexBloatCheck>();
+        s.AddTransient<IAuditCheck, HttpPageStatusCheck>();
         s.AddTransient<IAuditCheck, HttpStatus4xxCheck>();
         s.AddTransient<IAuditCheck, HttpStatus5xxCheck>();
         s.AddTransient<IAuditCheck, HttpRedirectChainCheck>();
         s.AddTransient<IAuditCheck, CanonicalSelfCheck>();
+        s.AddTransient<IAuditCheck, CanonicalTargetCheck>();
         s.AddTransient<IAuditCheck, CanonicalConflictCheck>();
         s.AddTransient<IAuditCheck, MetaRobotsNoindexCheck>();
         s.AddTransient<IAuditCheck, MetaRobotsFollowCheck>();

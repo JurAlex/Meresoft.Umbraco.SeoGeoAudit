@@ -16,7 +16,7 @@ public sealed class ImagesLazyCheck : AuditCheckBase
     public override string Description => "Checks footer images and images after the first three for lazy loading";
     public override string Recommendation => "Set loading to lazy on these images";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) => Violations.CollectAsync(async found =>
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         var images = document.QuerySelectorAll("img");
@@ -26,9 +26,9 @@ public sealed class ImagesLazyCheck : AuditCheckBase
             if (index < 3 && image.Closest("footer") is null)
                 continue;
 
+            var src = image.GetAttribute("src") ?? string.Empty;
             if (!string.Equals(image.GetAttribute("loading"), "lazy", StringComparison.OrdinalIgnoreCase))
-                return CheckResult.Fail("Image {0} on {1} may benefit from loading='lazy'", image.GetAttribute("src") ?? string.Empty, ctx.Url);
+                found.Add(src, null, "Image {0} on {1} may benefit from loading='lazy'", src, ctx.Url);
         }
-        return CheckResult.Pass();
-    }
+    });
 }

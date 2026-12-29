@@ -6,6 +6,8 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Models;
 public sealed record AuditDiffDto(Guid FromRunId, Guid ToRunId, int NewIssues, int ResolvedIssues,
     int PersistentIssues, IReadOnlyList<DiffEntry> Entries)
 {
+    /// <summary>Number of all changes. Entries holds one page of them.</summary>
+    public int TotalEntries { get; init; }
     public bool DifferentScopes { get; init; }
     public int FromScoreVersion { get; init; }
     public int ToScoreVersion { get; init; }

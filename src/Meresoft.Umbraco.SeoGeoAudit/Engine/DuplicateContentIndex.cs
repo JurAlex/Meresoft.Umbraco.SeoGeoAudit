@@ -13,6 +13,7 @@ internal sealed class DuplicateContentIndex
     private readonly Dictionary<string, List<Uri>> postings = new();
     private readonly Dictionary<Uri, int> counts = new();
     private long size = 256;
+    private bool oversized;
 
     private void Add(Dictionary<string, List<Uri>> index, string value, Uri url)
     {
@@ -37,6 +38,7 @@ internal sealed class DuplicateContentIndex
                     target.Scheme is not ("http" or "https") || index.counts.ContainsKey(target)) continue;
                 var html = await ctx.Http.GetStringAsync(target, ct);
                 using var document = TechnicalHelpers.ParseHtml(html);
+                NoindexCache.Remember(ctx, target, document);
                 var title = OnPageHelpers.GetTitle(document);
                 index.Add(index.titles, title, target);
                 index.Add(index.descriptions, OnPageHelpers.GetMetaDescription(document), target);
@@ -46,13 +48,15 @@ internal sealed class DuplicateContentIndex
                 index.counts[target] = shingles.Count;
                 index.size += 512 + url.Length * 2L;
                 foreach (var hash in shingles) index.Add(index.postings, hash, target);
-                if (index.size > 128L << 20) throw new InvalidDataException("Duplicate index exceeds 128 MiB");
+                // The run remembers the outcome so that the other checks do not read the site again to repeat it.
+                if (index.size > 128L << 20) return new DuplicateContentIndex { oversized = true };
             }
             return index;
         }
-        return ctx.Http is AuditClient client
+        var result = ctx.Http is AuditClient client
             ? await client.Cache.Indexes.GetAsync((ctx.SiteDomain, ctx.Culture), BuildAsync, i => i.size, ct)
             : await BuildAsync();
+        return result.oversized ? throw new InvalidDataException("Duplicate index exceeds 128 MiB") : result;
     }
 
     private static string PathKey(Uri url) => url.AbsolutePath.TrimEnd('/') + url.Query;

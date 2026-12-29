@@ -24,7 +24,7 @@ The Dashboard crawls published language variants together. To audit one language
 
 ## Scoring and coverage
 
-Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 96 registered checks can therefore produce thousands of results. An individual check may report only the first offending element.
+Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 99 registered checks can therefore produce thousands of results. A check that finds several bad images, links or headings on a page reports them in one result with a list of up to 50 elements.
 
 | Result | Meaning | Health calculation | Next action |
 |---|---|---|---|
@@ -74,7 +74,17 @@ The two rankings show up to ten most frequent failed checks and ten page URLs wi
 
 ## Working through findings
 
-**Latest site audit** initially shows Failed + Error. Select a priority, status, severity, category or check and enter a URL fragment. Filters combine. Use **Reset filters** to recover hidden rows. Sort by priority, check ID, page URL or duration and switch direction. Each section has its own pages of up to 20 results. Expand a row for observed behavior and guidance.
+**Latest site audit** opens **By problem**: one row for each check with findings, the number of affected pages and the likely cause. Expand a row to see document types, templates and pages. **Show only these pages** narrows the list to one template.
+
+| Likely cause | Where to look first |
+|---|---|
+| Template | The named template. Nearly all of its checked pages have the problem. |
+| Shared layout | The layout or partial view used by all affected templates. |
+| Individual pages | The content of the listed pages. |
+
+The cause is a hint based on page counts. Reports saved before this version have no template data and show no cause.
+
+**All findings** lists every result separately. It initially shows Failed + Error. Select a priority, status, severity, category or check and enter a URL fragment. Filters combine. Use **Reset filters** to recover hidden rows. Sort by priority, check ID, page URL or duration and switch direction. Each section has its own pages of up to 20 results. Expand a row for observed behavior, affected elements and guidance.
 
 | Section | Who should act | What to do |
 |---|---|---|
@@ -87,11 +97,13 @@ Only title and description existence, length and uniqueness failures can be assi
 
 **Example.** A title of 43 characters fails the default 50–60 range. If the reported alias is metaTitle, edit that field in the indicated language, publish and check the rendered title. A template may add a brand suffix. Confirm the final title length and uniqueness, then repeat the site crawl to update the Dashboard.
 
+**Broken pages and links.** A page that does not open is reported once, by its own **Page response** finding. Links, sitemap entries and canonical URLs that lead to it do not repeat the problem. **Broken internal links** lists other addresses on the same host that fail, up to 50 per page. The audit requests every such address once, so a site with many different links takes longer: about 25 seconds for each 1,000 addresses. When three quarters of the [audit time](configuration.md#scheduling-execution-and-storage) have passed, no new addresses are requested and the remaining pages show the check as Skipped. Increase the audit time for such a site.
+
 ## Checking one document
 
-Open a published document in **Content**, select the correct language and open **SEO GEO Audit**. Choose **Audit this page**. Review **Page health**, priority totals and expanded findings. Select a priority to narrow the list. **Page history** lets you revisit recent results from both document and site audits for the current variant. The endpoint looks up to 20 recent matching runs. Newly edited unpublished text may differ from the public response.
+Open a published document in **Content**, select the correct language and open **SEO GEO Audit**. Choose **Audit this page**. Findings about the page itself appear first. Checks of links, the whole sitemap and PageSpeed Insights continue in the background, and on a large site they can take minutes. A progress bar counts the finished checks. It can stay still while a check reads the sitemap. The score appears when they finish. **Cancel audit** stops the rest and keeps the findings that are already saved, without a score. You can edit the page or leave it meanwhile. Starting an audit of another page on the same site cancels your unfinished one. Then review **Page health**, priority totals and expanded findings. Select a priority to narrow the list. **Page history** lets you revisit recent results from both document and site audits for the current variant. The endpoint looks up to 20 recent matching runs. Newly edited unpublished text may differ from the public response.
 
-A document audit evaluates the 89 non-installation checks, including shared origin and language checks. It can therefore fetch robots.txt, a sitemap or other pages for duplicate detection. Its score can differ from a page-only breakdown within a full run. Use a full site audit to confirm a site-wide fix.
+A document audit evaluates the 92 non-installation checks, including shared origin and language checks. It can therefore fetch robots.txt, a sitemap or other pages for duplicate detection. Its score can differ from a page-only breakdown within a full run. Use a full site audit to confirm a site-wide fix.
 
 ## History and comparisons
 
@@ -99,7 +111,7 @@ A document audit evaluates the 89 non-installation checks, including shared orig
 2. Select **Use as baseline** on the earlier run, then **Details** on the later run. Compare new, persistent and resolved failures. **Clear comparison** returns to the ordinary view.
 3. Match site, language, categories, score version and page coverage. A missing result is treated as skipped. A failure followed by a skip, an error or removal from scope can count as resolved. Confirm a later **Passed** result before closing a task.
 
-**Export full audit** downloads the entire stored run, including rows outside the visible filters. This can include other sites in a global run. Choose CSV for spreadsheets, JSON for processing or Markdown for a readable handoff. Keep exports private because URLs, messages and provider evidence can contain site data.
+**Export full audit** downloads the entire stored run, including rows outside the visible filters. This can include other sites in a global run. Choose CSV for spreadsheets, JSON for processing or Markdown for a readable handoff. A download that ends with an error is incomplete. Repeat it. Keep exports private because URLs, messages and provider evidence can contain site data.
 
 ## Analytics and operations
 

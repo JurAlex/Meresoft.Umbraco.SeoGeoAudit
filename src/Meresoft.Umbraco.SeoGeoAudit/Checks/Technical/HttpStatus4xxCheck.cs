@@ -15,16 +15,6 @@ public sealed class HttpStatus4xxCheck : AuditCheckBase
     public override string Description => "Detects HTTP 4xx responses for sitemap URLs";
     public override string Recommendation => "Correct inaccessible URLs in the sitemap";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
-    {
-        await foreach (var url in TechnicalHelpers.SitemapUrlsAsync(ctx, ct))
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Head, url);
-            using var response = await ctx.Http.SendAsync(request, ct);
-            var status = (int)response.StatusCode;
-            if (status is >= 400 and <= 499)
-                return CheckResult.Fail("sitemap URL {0} returned HTTP {1}", url, status);
-        }
-        return CheckResult.Pass();
-    }
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) =>
+        SitemapStatus.CheckAsync(ctx, 400, "sitemap URL {0} returned HTTP {1}", ct);
 }

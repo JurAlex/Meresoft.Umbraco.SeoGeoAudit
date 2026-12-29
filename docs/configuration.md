@@ -33,7 +33,7 @@ Length checks count UTF-16 code units, so a displayed character can span multipl
 | Schedule.Enabled | true | Both switches must be true for scheduled audits. |
 | Schedule.Cron | `0 3 * * *` | Five UTC fields for minute, hour, day of month, month and day of week. Default is daily at 03:00 UTC. Keep a valid expression even when disabled. |
 | Engine.MaxDegreeOfParallelism | 4 | Concurrent work items, 1–16. Start low on a shared server. HTTP limits still apply. |
-| Engine.AuditTimeoutMinutes | 60 | Whole-run deadline in minutes, 5–720. Exceeding it fails the run. |
+| Engine.AuditTimeoutMinutes | 60 | Whole-run deadline in minutes, 5–720. Exceeding it fails the run. Link checks stop requesting new addresses after three quarters of it. |
 | Engine.CheckTimeoutMinutes | 5 | Deadline for one check in minutes, 1–60. An individual timeout records Error. |
 | Engine.MaxPagesPerRun | 10000 | Positive cap on eligible page variants in a full crawl. A truncated run can finish with partial results. |
 | Storage.RetentionMonths | 12 | Keep history for 1–60 months. Expired reports, results, snapshots and eligible legacy logs are cleaned in batches. Export records you need before shortening retention. |

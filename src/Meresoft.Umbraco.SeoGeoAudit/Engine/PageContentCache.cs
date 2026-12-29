@@ -43,6 +43,21 @@ internal sealed class PageContentCache(HttpClient transport) : IDisposable
             response.Headers.Location);
     }
 
+    /// <summary>Asks for the status only. The body is not read and nothing is cached.</summary>
+    internal Task<LinkProbes.Answer> AskAsync(Uri uri, string culture, HttpMethod method, CancellationToken ct) =>
+        Limiter(uri).SendAsync(async () =>
+        {
+            using var request = new HttpRequestMessage(method, uri);
+            request.Headers.AcceptLanguage.ParseAdd(culture);
+            Interlocked.Increment(ref requests);
+            using var response = await transport.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            var status = (int)response.StatusCode;
+            return new LinkProbes.Answer(status, status is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is { } location
+                ? new Uri(uri, location) : null);
+        }, ct);
+
+    private HttpRequestLimiter Limiter(Uri uri) => limits[StringComparer.OrdinalIgnoreCase.GetHashCode(uri.IdnHost) & 63];
+
     internal sealed class Handler(PageContentCache cache, string culture, bool follow) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -70,7 +85,7 @@ internal sealed class PageContentCache(HttpClient transport) : IDisposable
             for (var hop = 0; hop <= 50; hop++)
             {
                 if (uri.Scheme is not ("http" or "https")) throw new HttpRequestException("Unsupported redirect");
-                var limiter = cache.limits[StringComparer.OrdinalIgnoreCase.GetHashCode(uri.IdnHost) & 63];
+                var limiter = cache.Limiter(uri);
                 var snapshot = await cache.entries.GetAsync((uri.AbsoluteUri, culture, request.Method, follow),
                     () => limiter.SendAsync(() => cache.FetchAsync(uri, culture, request.Method, ct), ct), s => s.Weight, ct);
                 if (!follow || snapshot.Location is null || (int)snapshot.Status is not (301 or 302 or 303 or 307 or 308))

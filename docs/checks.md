@@ -14,9 +14,11 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 |---|---|---|---|---|---|---|
 | [`tech.canonical.conflict`](#techcanonicalconflict) | Canonical URL consistency | Technical | Critical | Both | P1 | Developer |
 | [`tech.canonical.self`](#techcanonicalself) | Self-referencing canonical URL | Technical | Critical | Both | P1 | Developer |
+| [`tech.canonical.target`](#techcanonicaltarget) | Canonical target | Technical | Critical | Both | P1 | Developer |
 | [`tech.domains.multisite`](#techdomainsmultisite) | Culture domain assignments | Technical | Warning | Both | P2 | Developer |
 | [`tech.hreflang.present`](#techhreflangpresent) | Language alternates | Technical | Warning | Both | P2 | Developer |
 | [`tech.hreflang.reciprocal`](#techhreflangreciprocal) | Reciprocal language alternates | Technical | Warning | Both | P2 | Developer |
+| [`tech.http.page-status`](#techhttppage-status) | Page response | Technical | Critical | Both | P1 | Developer |
 | [`tech.http.redirect-chain`](#techhttpredirect-chain) | Redirect chain length | Technical | Warning | Both | P2 | Developer |
 | [`tech.http.status-4xx`](#techhttpstatus-4xx) | HTTP 4xx responses | Technical | Critical | Both | P1 | Developer |
 | [`tech.http.status-5xx`](#techhttpstatus-5xx) | HTTP 5xx responses | Technical | Critical | Both | P1 | Developer |
@@ -44,6 +46,7 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`onpage.images.alt-missing`](#onpageimagesalt-missing) | Missing alternative text | OnPage | Critical | Both | P1 | Developer |
 | [`onpage.lang.attribute`](#onpagelangattribute) | Page language | OnPage | Critical | Both | P1 | Developer |
 | [`onpage.links.anchors`](#onpagelinksanchors) | Descriptive internal links | OnPage | Info | Both | P3 | Developer |
+| [`onpage.links.broken-internal`](#onpagelinksbroken-internal) | Broken internal links | OnPage | Warning | Both | P2 | Developer |
 | [`onpage.links.internal-count`](#onpagelinksinternal-count) | Internal link count | OnPage | Warning | Both | P2 | Developer |
 | [`onpage.links.nofollow-internal`](#onpagelinksnofollow-internal) | Internal nofollow links | OnPage | Warning | Seo | P2 | Developer |
 | [`onpage.og.tags`](#onpageogtags) | Open Graph metadata | OnPage | Warning | Seo | P2 | Developer |
@@ -109,7 +112,7 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`umbraco.published-state.consistency`](#umbracopublished-stateconsistency) | Publication across cultures | Umbraco | Warning | Both | P2 | Developer |
 | [`umbraco.templates.master-seo-blocks`](#umbracotemplatesmaster-seo-blocks) | Master template SEO blocks | Umbraco | Critical | Both | P1 | Developer |
 
-## Technical (19)
+## Technical (21)
 
 ### tech.canonical.conflict
 
@@ -123,9 +126,17 @@ Fail on multiple canonical links or when a single canonical href differs literal
 
 **Self-referencing canonical URL** · Page · Technical · Critical · Both · P1 · Developer
 
-Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate.
+Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate. Not applicable when tech.canonical.target reports the same URL.
 
 **Recommendation** — Set one canonical link to the public page URL
+
+### tech.canonical.target
+
+**Canonical target** · Page · Technical · Critical · Both · P1 · Developer
+
+Take the single canonical URL on the same host. One equal to the final page URL passes without a request. Otherwise read it once per run without following redirects and fail on HTTP 400 or above, a redirect or noindex. Not applicable to a missing, repeated or external canonical and to an audited page whose failure tech.http.page-status reports. Skip on HTTP 429 or no answer.
+
+**Recommendation** — Point the canonical link to a working, indexable page
 
 ### tech.domains.multisite
 
@@ -151,11 +162,19 @@ Each declared alternate language link must resolve to HTTP(S), return a successf
 
 **Recommendation** — Add a reverse hreflang link on the alternate page
 
+### tech.http.page-status
+
+**Page response** · Page · Technical · Critical · Both · P1 · Developer
+
+Open every audited page with GET. Fail on HTTP 400 or above, a redirect loop or a redirect from HTTPS to HTTP and show the redirects. Skip on HTTP 429. A network failure is an execution error. Other checks do not report the same failure again.
+
+**Recommendation** — Restore the page, correct its redirects or unpublish it
+
 ### tech.http.redirect-chain
 
 **Redirect chain length** · Page · Technical · Warning · Both · P2 · Developer
 
-Follow HEAD redirects with Location (301, 302, 303, 307 and 308). Fail above one hop. Stop on a repeated URL or after 50 hops.
+Follow HEAD redirects with Location (301, 302, 303, 307 and 308). Fail above one hop. Stop on a repeated URL or after 50 hops. Not applicable to a loop or a redirect to HTTP that tech.http.page-status reports.
 
 **Recommendation** — Redirect directly to the final URL
 
@@ -163,7 +182,7 @@ Follow HEAD redirects with Location (301, 302, 303, 307 and 308). Fail above one
 
 **HTTP 4xx responses** · Domain · Technical · Critical · Both · P1 · Developer
 
-Send HEAD requests to sitemap locations. Fail on the first status from 400 through 499, even if a browser GET succeeds.
+Send HEAD requests to sitemap locations. Fail on the first status from 400 through 499, even if a browser GET succeeds. Audited pages are left to tech.http.page-status.
 
 **Recommendation** — Correct inaccessible URLs in the sitemap
 
@@ -171,7 +190,7 @@ Send HEAD requests to sitemap locations. Fail on the first status from 400 throu
 
 **HTTP 5xx responses** · Domain · Technical · Critical · Both · P1 · Developer
 
-Send HEAD requests to sitemap locations. Fail on the first status from 500 through 599.
+Send HEAD requests to sitemap locations. Fail on the first status from 500 through 599. Audited pages are left to tech.http.page-status.
 
 **Recommendation** — Resolve server errors for the affected URLs
 
@@ -263,7 +282,7 @@ Require parseable XML with a sitemapindex root or a urlset root whose namespace 
 
 **Recommendation** — Use a sitemapindex or a urlset with the standard sitemap namespace
 
-## OnPage (22)
+## OnPage (23)
 
 ### onpage.breadcrumbs
 
@@ -368,6 +387,14 @@ Compare the part before the first hyphen of HTML lang and the page culture, igno
 Require trimmed internal anchor text of at least three characters. Reject click here, read more, here, this, link and more, ignoring case.
 
 **Recommendation** — Use specific anchor text describing the destination
+
+### onpage.links.broken-internal
+
+**Broken internal links** · Page · OnPage · Warning · Both · P2 · Developer
+
+Request every link and image on the same host and port, except excluded paths, with HEAD. Confirm HTTP 400 or above with GET. Each address is requested once per run, and pages already read are not requested. HTTP 401 and 403 count as existing. Skip when some addresses did not answer, answered HTTP 429 or were left out for lack of time and no broken one was found. Links to audited pages that report their own failure are left out. Other hosts are never requested.
+
+**Recommendation** — Correct or remove the listed addresses
 
 ### onpage.links.internal-count
 
@@ -707,7 +734,7 @@ Require loading="lazy" from the fourth image onward and on every footer image, i
 
 **Image file size** · Page · Performance · Warning · Seo · P2 · Developer
 
-Use HEAD Content-Length for HTTP(S) image sources. Ignore missing lengths. Fail above `MaxImageSizeKb` (200 by default, 1 KB = 1,024 bytes). Paths other than .webp and .avif also fail above 100 KB, even with a higher configured limit.
+Use HEAD Content-Length for HTTP(S) image sources. Ignore missing lengths and error responses. Fail above `MaxImageSizeKb` (200 by default, 1 KB = 1,024 bytes). Paths other than .webp and .avif also fail above 100 KB, even with a higher configured limit.
 
 **Recommendation** — Compress large images and serve WebP or AVIF where possible
 

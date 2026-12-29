@@ -14,6 +14,12 @@ npx playwright test
 
 The default suite excludes `tests/E2E/real`. It uses EF InMemory and CMS substitutes. Install Playwright Chromium or use Google Chrome on macOS.
 
+EF InMemory accepts queries that SQL Server may reject. To run the report, comparison and grouping tests on SQL Server as well, set `SEOGEO_SQLSERVER` to a [disposable server](#isolated-sql-server). Without it these tests are skipped. Each test creates a database named `SeoGeoTest_<guid>` with the production migrations and drops only that database.
+
+```bash
+SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet test tests/Integration
+```
+
 ## Verify the documentation
 
 Run from the repository root. The generator resolves the production registry and checks the assembly for unexpected handlers, missing evaluation rules, duplicate IDs, priorities and routing coverage. It prints Markdown to standard output. Review the diff before replacing the catalog when a rule changes.
@@ -23,7 +29,7 @@ set -euo pipefail
 dotnet build tools/GenerateChecksDoc
 out="$(mktemp -d)"
 dotnet run --project tools/GenerateChecksDoc --no-build > "$out/checks.md"
-test "$(grep -cE '^### [a-z]' "$out/checks.md")" -eq 96
+test "$(grep -cE '^### [a-z]' "$out/checks.md")" -eq 99
 diff -u docs/checks.md "$out/checks.md"
 test "$(grep -cE '^[0-9]+\. \[ \]' README.md)" -ge 12
 ```
@@ -59,7 +65,7 @@ Wait for SQL Server. Both temporary accounts use the test password. Never use pr
 dotnet test tests/RealHost -l "console;verbosity=detailed"
 ```
 
-Use the existing running fixture. Set `SEOGEO_REAL_RUNNING=1`, `SEOGEO_TEST_KEEP=1`, the saved `SEOGEO_TEST_HOME`, `SEOGEO_TEST_URL`, `SEOGEO_TEST_CATALOG` and `SEOGEO_TEST_LAUNCH_AGENT` alongside SQL and login variables. RealHost verifies the previous schema's control report, migrations, 96 checks, three documents, two roots, English and French variants, templates and media. Playwright signs in, checks title results, CSV, role restrictions and all five modules. A restart must preserve the report and six rows.
+Use the existing running fixture. Set `SEOGEO_REAL_RUNNING=1`, `SEOGEO_TEST_KEEP=1`, the saved `SEOGEO_TEST_HOME`, `SEOGEO_TEST_URL`, `SEOGEO_TEST_CATALOG` and `SEOGEO_TEST_LAUNCH_AGENT` alongside SQL and login variables. RealHost verifies the previous schema's control report, migrations, 99 checks, three documents, two roots, English and French variants, templates and media. Playwright signs in, checks title results, CSV, role restrictions and all five modules. A restart must preserve the report and six rows.
 
 Missing SQL configuration, an empty crawl or an unavailable browser fails verification. For a separate browser run, use the same running fixture URL.
 
@@ -119,7 +125,7 @@ dotnet test tests/RealHost
 npx playwright test --config tests/E2E/real/playwright.config.ts
 ```
 
-The SQL test replays the seven migration sources in order under unique table names inside a rolled-back transaction. It inserts a legacy report after InitialCreate and checks it after the upgrade. This tests SQL compatibility and data preservation. The existing Umbraco installation already has the latest schema, so its migration tracking key is left alone. A persisted site report and versioned snapshot must survive a restart. Separate tests exercise a two-process lease, stale run recovery and batched retention. The browser test uses the local administrator. Access restrictions and multiple sites are covered by the integration tests with simulated identities and trees.
+The SQL test replays the nine migration sources in order under unique table names inside a rolled-back transaction. It inserts a legacy report after InitialCreate and checks it after the upgrade. This tests SQL compatibility and data preservation. The existing Umbraco installation already has the latest schema, so its migration tracking key is left alone. A persisted site report and versioned snapshot must survive a restart. Separate tests exercise a two-process lease, stale run recovery and batched retention. The browser test uses the local administrator. Access restrictions and multiple sites are covered by the integration tests with simulated identities and trees.
 
 ## Synthetic load
 
@@ -132,4 +138,18 @@ for size in 100 1000 10000; do
 done
 ```
 
-Each size produces two JSON lines and a final confirmation after a deliberate cancellation. A nonzero exit, missing confirmation or incomplete pair of measurements is a failure. See [measurements and limitations](performance.md).
+Reports are measured separately on SQL Server. The command generates two runs with the given number of rows in a temporary database.
+
+```bash
+SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet run --project tests/Load -c Release -- --report-rows 1000000
+```
+
+Each size of the first command produces two JSON lines and a final confirmation after a deliberate cancellation. A nonzero exit, missing confirmation or incomplete pair of measurements is a failure. See [measurements and limitations](performance.md).
+
+To time one page audit against a loopback site with a large sitemap, pass the number of URLs, the page size in KiB and the words of unique text per page:
+
+```bash
+dotnet run --project tests/Load -c Release -- --page-audit 2073 40 100
+```
+
+The probe prints the time until the first results and until the end, GET and HEAD counts, the audit outcome hash and every check that took at least 500 ms. Equal hashes for equal arguments mean that the audit results did not change.

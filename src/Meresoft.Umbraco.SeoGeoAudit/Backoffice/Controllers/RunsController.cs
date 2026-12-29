@@ -102,26 +102,21 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
 
     [HttpGet("{id:guid}/diff/{fromRunId:guid}")]
     [Authorize(Policy = SeoGeoAuditPermissions.Read)]
-    public async Task<ActionResult<AuditDiffDto>> Diff(Guid id, Guid fromRunId, CancellationToken ct)
+    public async Task<ActionResult<AuditDiffDto>> Diff(Guid id, Guid fromRunId, CancellationToken ct, int page = 1, int pageSize = 200)
     {
+        if (pageSize is < 1 or > 200 || page < 1 || page > int.MaxValue / pageSize)
+            return BadRequest("Invalid pagination.");
         if (!await db.VisibleRuns(User).AnyAsync(r => r.Id == id, ct) || !await db.VisibleRuns(User).AnyAsync(r => r.Id == fromRunId, ct))
             return NotFound();
         var runs = await db.VisibleRuns(User).Where(r => r.Id == id || r.Id == fromRunId).ToListAsync(ct);
-        var areas = await db.AuditRunCheckResults.Where(r => r.AuditRunId == id || r.AuditRunId == fromRunId)
-            .Select(r => new { r.AuditRunId, r.CheckId, r.DocumentId, r.PageUrl }).ToListAsync(ct);
-        var contexts = await db.Set<ResultScope>().Where(s => s.RunId == id || s.RunId == fromRunId)
-            .Select(s => new { s.RunId, s.SiteId, s.Culture }).Distinct().ToListAsync(ct);
+        var diff = await service.DiffAsync(fromRunId, id, (page - 1) * pageSize, pageSize, ct);
         var different = runs.Any(r => r.Status != AuditRunStatus.Completed || r.ErrorMessage != null)
             || runs.Select(r => (r.SiteId, r.Culture)).Distinct().Count() > 1
-            || !areas.Where(r => r.AuditRunId == id).Select(r => (r.CheckId, r.DocumentId, r.PageUrl)).ToHashSet()
-                .SetEquals(areas.Where(r => r.AuditRunId == fromRunId).Select(r => (r.CheckId, r.DocumentId, r.PageUrl)))
-            || !contexts.Where(s => s.RunId == id).Select(s => (s.SiteId, s.Culture)).ToHashSet()
-                .SetEquals(contexts.Where(s => s.RunId == fromRunId).Select(s => (s.SiteId, s.Culture)));
-        var diff = await service.DiffAsync(fromRunId, id, ct);
+            || diff.DifferentAreas;
         var metrics = await RunMetrics.LoadAsync(db, [fromRunId, id], ct);
         return new AuditDiffDto(fromRunId, id, diff.NewIssues, diff.ResolvedIssues, diff.PersistentIssues, diff.Entries)
         {
-            DifferentScopes = different,
+            TotalEntries = diff.TotalEntries, DifferentScopes = different,
             FromScoreVersion = metrics.GetValueOrDefault(fromRunId)?.Version ?? 1,
             ToScoreVersion = metrics.GetValueOrDefault(id)?.Version ?? 1
         };
@@ -131,7 +126,7 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
     [Authorize(Policy = SeoGeoAuditPermissions.Run)]
     [Authorize(Policy = SeoGeoAuditPermissions.Read)]
     public async Task<IActionResult> AuditPage(string documentId, [FromQuery] string? culture,
-        [FromServices] IUmbracoContextFactory contexts, CancellationToken ct)
+        [FromServices] IUmbracoContextFactory contexts, CancellationToken ct, [FromQuery] bool background = false)
     {
         ct.ThrowIfCancellationRequested();
         using var reference = contexts.EnsureUmbracoContext();
@@ -148,6 +143,8 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
             : culture.Trim();
         try
         {
+            if (background && service is SeoGeoAuditService pages)
+                return await StartPageAsync(await pages.ResolvePageAsync(page.Id, culture, ct), ct);
             var result = await service.AuditPageAsync(page.Id, culture, ct);
             var metrics = result.Results.FirstOrDefault() is { } first
                 ? await RunMetrics.GetAsync(db, first.AuditRunId, ct) : null;
@@ -172,6 +169,56 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
         catch (KeyNotFoundException)
         {
             return NotFound();
+        }
+    }
+
+    // Responds when the checks of the page itself are saved. The rest of the audit continues without the request.
+    private async Task<IActionResult> StartPageAsync(SeoGeoAuditService.PageTarget target, CancellationToken ct)
+    {
+        var sp = HttpContext.RequestServices;
+        if (sp.GetRequiredService<IBackOfficeSecurityAccessor>().BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
+        // An editor who moves on to the next page should not wait for the sitemap checks of the previous one.
+        foreach (var previous in sp.GetRequiredService<ActiveAudits>().Values
+            .Where(a => a.Owner == user.Id && a.PageSite == target.SiteId).ToArray())
+        {
+            try { await previous.Stop.CancelAsync(); }
+            catch (ObjectDisposedException) { }
+            await previous.Finished.Task.WaitAsync(ct);
+        }
+        var ready = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (factory, log, stopping, owner) = (scopes, logger, lifetime.ApplicationStopping, user.Id);
+        using (ExecutionContext.SuppressFlow())
+        {
+            _ = Task.Run(() => RunPageInScopeAsync(factory, target, ready, log, stopping, owner));
+        }
+        var id = await ready.Task.WaitAsync(ct);
+        return AcceptedAtAction(nameof(Get), new { id }, new RunAuditResponse(id));
+    }
+
+    private static async Task RunPageInScopeAsync(IServiceScopeFactory factory, SeoGeoAuditService.PageTarget target,
+        TaskCompletionSource<Guid> ready, ILogger logger, CancellationToken stopping, int owner)
+    {
+        using var progress = new AuditProgress(owner, stopping) { PageSite = target.SiteId };
+        ActiveAudits? active = null;
+        Guid id = default;
+        try
+        {
+            await using var scope = factory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<AuditDbContext>().Progress = progress;
+            active = scope.ServiceProvider.GetRequiredService<ActiveAudits>();
+            var audit = (SeoGeoAuditService)scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();
+            await audit.AuditPageAsync(target, run => active[id = run] = progress, run => ready.TrySetResult(run), progress.Stop.Token);
+        }
+        catch (Exception ex)
+        {
+            // Before the first results the waiting request reports the failure.
+            if (!ready.TrySetException(ex) && !progress.Stop.IsCancellationRequested)
+                logger.LogError(ex, "Background page audit {RunId} failed", id);
+        }
+        finally
+        {
+            active?.TryRemove(id, out _);
+            progress.Finished.TrySetResult();
         }
     }
 

@@ -17,7 +17,7 @@ public sealed class ImagesDimensionsCheck : AuditCheckBase
     public override string Description => "Checks that images reserve space before loading";
     public override string Recommendation => "Set both width and height attributes or declare an inline aspect-ratio";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) => Violations.CollectAsync(async found =>
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         foreach (var image in document.QuerySelectorAll("img"))
@@ -26,9 +26,9 @@ public sealed class ImagesDimensionsCheck : AuditCheckBase
                 continue;
 
             var style = image.GetAttribute("style") ?? string.Empty;
+            var src = image.GetAttribute("src") ?? string.Empty;
             if (!SafeRegex.IsMatch(style, @"(?:^|;)\s*aspect-ratio\s*:\s*[^;\s]", RegexOptions.IgnoreCase))
-                return CheckResult.Fail("Image {0} on {1} missing width/height attributes", image.GetAttribute("src") ?? string.Empty, ctx.Url);
+                found.Add(src, null, "Image {0} on {1} missing width/height attributes", src, ctx.Url);
         }
-        return CheckResult.Pass();
-    }
+    });
 }
