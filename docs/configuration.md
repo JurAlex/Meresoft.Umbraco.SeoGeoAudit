@@ -149,7 +149,7 @@ Add **SEO GEO Audit** to the sections of a user group. Its members can then read
 | Root of a site | Reports and audits of that site. A grouped crawl needs the root of every contributing site. |
 | Deeper node | Audits and history of the pages below it in the document tab. Site reports stay closed. |
 
-A start node of a user or of any of their groups counts, as elsewhere in Umbraco. Changes apply to the next request.
+A start node of a user or of any of their groups counts, as elsewhere in Umbraco. Changes apply to the next request. Start nodes never extend an Integrations grant: it covers only the sites named in `SeoGeoAudit.Site` claims.
 
 The host can also grant access with claims. The default policies accept the admin role, the section as described above, or a trusted `permission` claim with the full name below. Custom authorization policies can replace these defaults, and then the section grants nothing by itself.
 

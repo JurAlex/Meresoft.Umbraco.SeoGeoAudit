@@ -87,4 +87,21 @@ public sealed class UmbracoAccessTests
         Assert.Equal(OK, (await client.GetAsync($"{Runs}/{run}/progress")).StatusCode);
         Assert.Equal(NotFound, (await client.GetAsync($"{Runs}/{run}")).StatusCode);
     }
+
+    /// <summary>The host grants integrations per site. The section and its start nodes must not extend that grant.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public async Task TheSectionDoesNotWidenAnIntegrationsGrant(int startNode)
+    {
+        await using var host = new TestHost { MultiSite = true };
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "connector");
+        host.SignIn(true, startNode);
+        Assert.Equal(Forbidden, (await client.PutAsJsonAsync(TestHost.Api + "/integrations/3/business-profile", "token")).StatusCode);
+        Assert.Equal(Forbidden, (await client.PostAsync(TestHost.Api + "/integrations/3/test/pageSpeedInsights", null)).StatusCode);
+        Assert.Equal(Forbidden, (await client.GetAsync(TestHost.Api + "/analytics/3")).StatusCode);
+        // The granted site still works.
+        Assert.Equal(OK, (await client.GetAsync(TestHost.Api + "/analytics/1")).StatusCode);
+    }
 }

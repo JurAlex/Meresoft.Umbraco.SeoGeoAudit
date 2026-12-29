@@ -17,6 +17,12 @@ internal static class AuditAccess
     internal static bool HasSite(this ClaimsPrincipal user, int? root) =>
         user.HasAllSites() || root is > 0 && Sites(user).Contains(root.Value);
 
+    /// <summary>
+    /// Provider credentials and data. The host grants them per site, so the section and its start nodes do not count.
+    /// </summary>
+    internal static bool HasIntegrationSite(this ClaimsPrincipal user, int root) =>
+        user.IsInRole("admin") || root > 0 && user.HasClaim("SeoGeoAudit.Site", root.ToString());
+
     // A start node counts as a site only when it is the site's root. Deeper ones are never equal to a root ID.
     private static int[] Sites(ClaimsPrincipal user) => user.FindAll(c => c.Type is "SeoGeoAudit.Site" or StartNode)
         .Select(c => int.TryParse(c.Value, out var id) ? id : 0).Where(id => id > 0).Distinct().ToArray();

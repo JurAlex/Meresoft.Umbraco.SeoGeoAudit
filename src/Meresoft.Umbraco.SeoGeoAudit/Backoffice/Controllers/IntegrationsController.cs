@@ -20,13 +20,13 @@ public sealed class IntegrationsController(IOptions<ExternalServicesOptions> res
     IOptions<SeoGeoAuditOptions> options, IBackOfficeSecurityAccessor security) : AuditControllerBase
 {
     [HttpGet("sites")]
-    public IActionResult Sites() => Ok(resources.Value.Sites.Where(s => User.HasSite(s.Key))
+    public IActionResult Sites() => Ok(resources.Value.Sites.Where(s => User.HasIntegrationSite(s.Key))
         .Select(s => new { siteId = s.Key, s.Value.Domain }));
 
     [HttpPut("{siteId:int}/business-profile")]
     public async Task<IActionResult> Store(int siteId, [FromBody] string token, CancellationToken ct)
     {
-        if (!User.HasSite(siteId) || security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
+        if (!User.HasIntegrationSite(siteId) || security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
         if (!resources.Value.Sites.TryGetValue(siteId, out var target) || !BusinessProfileClient.Valid(target) ||
             !BusinessProfileClient.ValidToken(token)) return BadRequest();
         if (resources.Value.Match($"https://{target.Domain}/")?.Key != siteId) return BadRequest();
@@ -37,7 +37,7 @@ public sealed class IntegrationsController(IOptions<ExternalServicesOptions> res
     [HttpPost("{siteId:int}/test/{provider}")]
     public async Task<IActionResult> Test(int siteId, string provider, CancellationToken ct)
     {
-        if (!User.HasSite(siteId)) return Forbid();
+        if (!User.HasIntegrationSite(siteId)) return Forbid();
         if (!resources.Value.Sites.TryGetValue(siteId, out var target) ||
             Uri.CheckHostName(target.Domain) != UriHostNameType.Dns) return BadRequest(new { status = "unknown_site" });
         var url = $"https://{target.Domain}/";
