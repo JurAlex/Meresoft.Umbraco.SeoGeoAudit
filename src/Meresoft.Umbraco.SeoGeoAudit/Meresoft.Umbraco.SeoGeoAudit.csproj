@@ -26,7 +26,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Meresoft.Umbraco.SeoGeoAudit.Tests" />
     <InternalsVisibleTo Include="Meresoft.Umbraco.SeoGeoAudit.Integration" />
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Google.Apis.SearchConsole.v1" Version="1.79.0.4359" />
     <PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
