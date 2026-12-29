@@ -26,7 +26,7 @@ public sealed class AnalyticsController(AuditDbContext db, IDataProtectionProvid
         if (siteId <= 0 || page < 1 || page > int.MaxValue / 20) return BadRequest();
         if (!User.HasIntegrationSite(siteId)) return Forbid();
         var ids = await Engine.SiteDiscovery.ReportIdsAsync(HttpContext.RequestServices, siteId, ct);
-        var rows = from run in db.VisibleRuns(User)
+        var rows = from run in db.IntegrationRuns(User)
                    join scope in db.Set<ResultScope>() on run.Id equals scope.RunId
                    join r in db.AuditRunCheckResults on scope.ResultId equals r.Id
                    where run.Status == AuditRunStatus.Completed && ids.Contains(scope.SiteId) && run.Id == r.AuditRunId

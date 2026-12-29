@@ -104,4 +104,21 @@ public sealed class UmbracoAccessTests
         // The granted site still works.
         Assert.Equal(OK, (await client.GetAsync(TestHost.Api + "/analytics/1")).StatusCode);
     }
+
+    /// <summary>Two roots on one host share a report. Its measurements need a grant for both of them.</summary>
+    [Fact]
+    public async Task AnalyticsOfASharedReportNeedAGrantForEveryRoot()
+    {
+        await using var host = new TestHost { MultiSite = true, SharedHost = true, OptionsSetup = o => o.Integrations.PageSpeedInsights.Enabled = true };
+        await using (var scope = host.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>()
+                .RunAsync(new AuditOptions { Full = true, SiteId = 1, IncludePerformance = true, OnlyChecks = ["perf.lcp"] });
+        using var admin = host.CreateClient();
+        var url = TestHost.Api + "/analytics/1";
+        Assert.NotEqual(JsonValueKind.Null, (await admin.GetFromJsonAsync<JsonElement>(url)).GetProperty("performance").ValueKind);
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "connector");
+        host.SignIn(true, -1);
+        Assert.Equal(JsonValueKind.Null, (await client.GetFromJsonAsync<JsonElement>(url)).GetProperty("performance").ValueKind);
+    }
 }
