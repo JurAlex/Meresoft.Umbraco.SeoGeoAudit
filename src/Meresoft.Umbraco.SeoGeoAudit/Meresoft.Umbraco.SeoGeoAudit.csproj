@@ -13,11 +13,12 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Google.Apis.SearchConsole.v1" Version="1.79.0.4359" />
     <PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
-    <PackageReference Include="Umbraco.Cms.Core" Version="17.*" />
-    <PackageReference Include="Umbraco.Cms.Infrastructure" Version="17.*" />
+    <!-- Lowest supported versions. A floating version would become the newest release at pack time and lock out older sites. -->
+    <PackageReference Include="Umbraco.Cms.Core" Version="[17.8.1,18.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Infrastructure" Version="[17.8.1,18.0.0)" />
     <PackageReference Include="NCrontab" Version="3.4.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
-    <PackageReference Include="AngleSharp" Version="1.*" />
+    <PackageReference Include="AngleSharp" Version="1.10.0" />
   </ItemGroup>
   <ItemGroup>
     <Content Remove="Backoffice/**/*.json;wwwroot/App_Plugins/SeoGeoAudit/**" />
