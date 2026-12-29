@@ -112,11 +112,13 @@ The queue holds up to 500 work items. Parallel workers receive separate scopes a
 
 With `Full = false` the engine executes each selected check once using the application base URL from Umbraco ApplicationMainUrl. Configure a valid absolute URL before using this mode. `AuditPageAsync` saves a separate report for the requested document and language.
 
+A page audit has two stages within one run. The first saves the 76 checks that do not depend on the size of the site. The second runs 13 checks: duplicate titles, descriptions and content, topic depth, HTTP 4xx and 5xx, sitemap consistency and indexability, and the five PageSpeed metrics. The document widget starts the audit with `background=true`, shows the first stage and polls until the run is `Completed`. The score is calculated once from all results, with the same formula as before. If the second stage fails or is cancelled, the first stage stays stored without a score.
+
 ### Request limits and caching
 
 A run allows up to four active HTTP requests per host bucket and spaces starts by at least 25 ms. The response cache keys include URL, language, method and redirect behavior. Concurrent readers share a pending load even when the response cannot enter the bounded cache. Later requests may reload an evicted resource. A cancelled waiter leaves other readers active. If the initiating caller cancels, waiting callers can retry. Failed loads do not poison a subsequent request.
 
-Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 MiB for duplicate indexes and 4 MiB for PageSpeed measurements. These are cache budgets rather than a process memory cap. The duplicate index can reject a site that exceeds its budget. The separate PageSpeed process cache uses the configured lifetime. See [load measurements](performance.md).
+Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 MiB for duplicate indexes, 4 MiB for the robots metadata of sitemap pages and 4 MiB for PageSpeed measurements. These are cache budgets rather than a process memory cap. The duplicate index can reject a site that exceeds its budget. The run remembers that outcome, so each dependent check reports the error without reading the site again. The separate PageSpeed process cache uses the configured lifetime. See [load measurements](performance.md).
 
 ## Storage and recovery
 

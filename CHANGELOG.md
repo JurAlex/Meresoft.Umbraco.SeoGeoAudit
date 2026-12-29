@@ -15,12 +15,14 @@
 - Audit profiles by document type, in the configuration file or in Settings. Checks without a meaning for the page are Not applicable and do not lower coverage.
 - The score is limited to 30% while a site is closed to search engines, with the reason next to it.
 - Nine debatable checks are recommendations without influence on the score. Unused media is a CMS diagnostic, also without influence.
+- The document widget shows the findings of a page audit in seconds. Checks that read the whole sitemap or call PageSpeed Insights finish in the background with a progress bar and a cancel button, then the score appears.
 - Audit progress, cancellation, scheduled-run coordination, stale run recovery and retention.
 - Read-only diagnostics and protected provider credentials.
 
 ### Fixes
 
 - The package installs on Umbraco 17.8.1 and later 17 releases with AngleSharp 1.10.0 or later. It used to require the newest releases available when it was packed.
+- A page audit downloads each sitemap page once even when the site does not fit in the response cache. With 2,073 URLs it took 108 seconds instead of 163 in the [load test](docs/performance.md), with the same results.
 - Concurrent requests share a load when the response cache reaches capacity. The repeated [load tests](docs/performance.md) recorded one request per page and one sitemap request in each pass.
 
 - The server log records the stack trace of failed runs, scheduled audits, maintenance and checks together with the run ID. A failing check is logged once per run. Reports and API responses still show only the exception type.

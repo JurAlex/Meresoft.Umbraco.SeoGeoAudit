@@ -21,9 +21,9 @@ public sealed class SitemapIndexBloatCheck : AuditCheckBase
         var blocked = 0;
         await foreach (var url in TechnicalHelpers.SitemapUrlsAsync(ctx, ct))
         {
-            using var document = TechnicalHelpers.ParseHtml(await ctx.Http.GetStringAsync(url, ct));
+            var noindex = await NoindexCache.ReadAsync(ctx, url, ct);
             total++;
-            if (TechnicalHelpers.HasNoindex(document))
+            if (noindex)
                 blocked++;
         }
         var ratio = total == 0 ? 0m : (decimal)blocked / total;

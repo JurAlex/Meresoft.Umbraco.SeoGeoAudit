@@ -52,3 +52,32 @@ The same load protocol was used. The plugin and backoffice built successfully. A
 | 10000 | warm | 255.19 | 0.1593 | 611.9 | 10001 | 1 | 1 | 60082 | 15737328 | 30002 | 0 |
 
 All six passes fetched each page once and the sitemap once. The cold 10,000-page pass used six fewer requests than on December 27, with the same result and SQL counts. The warm pass took 4.07 seconds longer than the new cold pass and had higher process RSS. Neither measurement establishes a speed improvement. No duplicate or missing result keys were detected. Page limits, cancellation, recovery and retention passed at all three sizes.
+
+## Page audit on a large sitemap, December 29, 2026
+
+One `AuditPageAsync` call against a loopback site whose pages answer in 10 ms. The CMS tree and router are simulated, so CMS routing time in `tech.sitemap.consistency` is not covered. See [the command](testing.md#synthetic-load). The six configurations ran at the same time in separate processes, before and after the change.
+
+| URLs | Page KiB | Unique words | Seconds before | After | HTTP before | After |
+|---:|---:|---:|---:|---:|---:|---:|
+| 500 | 8 | 100 | 26.8 | 26.6 | 1005 | 1005 |
+| 500 | 100 | 100 | 39.7 | 26.6 | 1509 | 1007 |
+| 500 | 8 | 1500 | 27.7 | 26.7 | 1005 | 1005 |
+| 2073 | 8 | 100 | 163.0 | 108.4 | 6226 | 4152 |
+| 2073 | 40 | 100 | 163.0 | 108.4 | 6230 | 4154 |
+| 2073 | 40 | 400 | 185.4 | 108.3 | 7088 | 4153 |
+
+The audit made three passes over the sitemap of about 54 seconds each: GET for `tech.sitemap.index-bloat`, HEAD for `tech.http.status-4xx` and `tech.http.status-5xx`, and GET again for the duplicate index because the pages did not fit in the 32 MiB response cache. In the rows with 1500 and 400 unique words the duplicate index exceeds 128 MiB, and each of three checks rebuilt it up to the limit. All other checks together took less than a second.
+
+After the change the indexability check runs last and uses the robots metadata recorded while the index was built, and the run remembers an oversized index. Statuses, messages, details and scores were identical for each configuration. The remaining time is one GET and one HEAD per URL at the 25 ms spacing. Running checks in parallel would not shorten it while pages answer faster than that.
+
+### Two stages
+
+The probe then used `POST /page/{id}?background=true`, as the document widget does. Outcome hashes were the same as before.
+
+| URLs | Page KiB | Unique words | First results, seconds | Results | HTTP | Complete audit, seconds | HTTP |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 500 | 100 | 100 | 0.6 | 76 of 89 | 11 | 26.0 | 1007 |
+| 2073 | 40 | 100 | 0.6 | 76 of 89 | 11 | 106.7 | 4154 |
+| 2073 | 40 | 400 | 0.6 | 76 of 89 | 11 | 106.8 | 4153 |
+
+The time to the first results does not depend on the size of the sitemap. On a real site it also includes images, linked language versions and Search Console requests of the page.

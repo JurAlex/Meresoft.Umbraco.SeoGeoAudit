@@ -8,6 +8,16 @@ internal sealed class AuditProgress(int owner, CancellationToken stopping) : IDi
     internal readonly CancellationTokenSource Stop = CancellationTokenSource.CreateLinkedTokenSource(stopping);
     internal int Planned;
     internal int Processed;
+
+    /// <summary>Site of a page audit. Null for other runs.</summary>
+    internal int? PageSite { get; init; }
+
+    /// <summary>Checks of a page audit. Pages are counted separately above.</summary>
+    internal int PlannedChecks;
+    internal int ProcessedChecks;
+
+    /// <summary>Completes after the run has released its site.</summary>
+    internal readonly TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public void Dispose() => Stop.Dispose();
 }
 

@@ -133,3 +133,11 @@ done
 ```
 
 Each size produces two JSON lines and a final confirmation after a deliberate cancellation. A nonzero exit, missing confirmation or incomplete pair of measurements is a failure. See [measurements and limitations](performance.md).
+
+To time one page audit against a loopback site with a large sitemap, pass the number of URLs, the page size in KiB and the words of unique text per page:
+
+```bash
+dotnet run --project tests/Load -c Release -- --page-audit 2073 40 100
+```
+
+The probe prints the time until the first results and until the end, GET and HEAD counts, the audit outcome hash and every check that took at least 500 ms. Equal hashes for equal arguments mean that the audit results did not change.
