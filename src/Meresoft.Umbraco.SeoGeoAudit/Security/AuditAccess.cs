@@ -9,22 +9,37 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Security;
 // Only trusted backoffice authentication may issue these grants. A site grant covers reading its complete reports.
 internal static class AuditAccess
 {
+    internal const string AllSites = "SeoGeoAudit.AllSites";
+    internal const string StartNode = "SeoGeoAudit.StartNode";
+
+    internal static bool HasAllSites(this ClaimsPrincipal user) => user.IsInRole("admin") || user.HasClaim(AllSites, "true");
+
     internal static bool HasSite(this ClaimsPrincipal user, int? root) =>
-        user.IsInRole("admin") || root is > 0 && user.HasClaim("SeoGeoAudit.Site", root.Value.ToString());
+        user.HasAllSites() || root is > 0 && Sites(user).Contains(root.Value);
+
+    // A start node counts as a site only when it is the site's root. Deeper ones are never equal to a root ID.
+    private static int[] Sites(ClaimsPrincipal user) => user.FindAll(c => c.Type is "SeoGeoAudit.Site" or StartNode)
+        .Select(c => int.TryParse(c.Value, out var id) ? id : 0).Where(id => id > 0).Distinct().ToArray();
+
+    private static bool InStartNode(ClaimsPrincipal user, IPublishedContent page) =>
+        page.Path.Split(',').Any(id => user.HasClaim(StartNode, id));
 
     internal static int Root(IPublishedContent page) =>
         page.Path.Split(',').Select(s => int.TryParse(s, out var id) ? id : 0).FirstOrDefault(id => id > 0);
 
     internal static bool CanAudit(this ClaimsPrincipal user, IPublishedContent page) =>
-        user.IsInRole("admin") || user.HasSite(Root(page)) && user.HasClaim("SeoGeoAudit.Document", page.Id.ToString());
+        user.HasAllSites() || InStartNode(user, page) || user.HasSite(Root(page)) && user.HasClaim("SeoGeoAudit.Document", page.Id.ToString());
 
     internal static IQueryable<AuditRun> VisibleRuns(this AuditDbContext db, ClaimsPrincipal user)
     {
         var query = db.AuditRuns.AsNoTracking();
-        if (user.IsInRole("admin")) return query;
-        var roots = user.FindAll("SeoGeoAudit.Site").Select(c => int.TryParse(c.Value, out var id) ? id : 0)
-            .Where(id => id > 0).Distinct().ToArray();
+        if (user.HasAllSites()) return query;
+        var roots = Sites(user);
         return query.Where(r => r.SiteId.HasValue && roots.Contains(r.SiteId.Value)
             && !db.Set<ResultScope>().Any(s => s.RunId == r.Id && (s.SiteId != r.SiteId || s.SourceRootId.HasValue && !roots.Contains(s.SourceRootId.Value))));
     }
+
+    /// <summary>Runs whose results for this page the user may read, once <see cref="CanAudit"/> allows the page.</summary>
+    internal static IQueryable<AuditRun> VisibleRuns(this AuditDbContext db, ClaimsPrincipal user, IPublishedContent page) =>
+        InStartNode(user, page) ? db.AuditRuns.AsNoTracking() : db.VisibleRuns(user);
 }

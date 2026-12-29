@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Models;
@@ -37,7 +38,7 @@ public sealed class FieldOverrides(IOptionsMonitor<PropertyMappingOptions> defau
 [Authorize(Policy = SeoGeoAuditPermissions.Settings)]
 [Route("umbraco/management/api/v1/seogeoaudit/settings/fields")]
 public sealed class FieldsController(AuditDbContext db, FieldOverrides fields, IContentTypeService documents,
-    IBackOfficeSecurityAccessor security) : AuditControllerBase
+    IBackOfficeSecurityAccessor security, DistributedCache servers) : AuditControllerBase
 {
     private Task<Dictionary<string, string[]>> TypesAsync(CancellationToken ct) => Task.Run(() =>
         documents.GetAll()
@@ -69,6 +70,7 @@ public sealed class FieldsController(AuditDbContext db, FieldOverrides fields, I
         row.UpdatedByUserId = user.Id;
         await db.SaveChangesAsync(ct);
         await fields.LoadAsync(db, ct);
+        servers.RefreshAll(SettingsCacheRefresher.Id);
         return NoContent();
     }
 }

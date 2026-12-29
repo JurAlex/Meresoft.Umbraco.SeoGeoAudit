@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 const runs = '/umbraco/management/api/v1/seogeoaudit/runs';
 
 async function login(page: Page, variable: string) {
-    const email = process.env[variable];
+    const email = variable.includes('@') ? variable : process.env[variable];
     const password = process.env.SEOGEO_TEST_PASSWORD;
     if (!email || !password) throw new Error('Missing temporary backoffice credentials');
     await page.goto('/umbraco/');
@@ -90,6 +90,27 @@ test('Authenticated editor cannot read or start a site report', async ({ page })
     expect((await page.request.get(runs.replace('/runs', '/analytics/1'), { headers })).status()).toBe(403);
     expect((await page.request.get(runs, { headers })).status()).toBe(403);
     expect((await page.request.post(runs, { headers, data: { full: true } })).status()).toBe(403);
+});
+
+test('Reviewer with the section and one start node works with that site only', async ({ page }) => {
+    const headers = await login(page, 'reviewer@example.test');
+    const scope = await (await page.request.get(runs + '/scope', { headers })).json();
+    expect(scope.all).toBe(false);
+    expect(scope.sites).toHaveLength(1);
+    const siteId = scope.sites[0].id;
+    const data = { full: true, siteId, onlyChecks: ['onpage.title.exists'] };
+    expect((await page.request.post(runs, { headers, data: { ...data, siteId: undefined } })).status()).toBe(403);
+    const response = await page.request.post(runs, { headers, data });
+    expect(response.status()).toBe(202);
+    const path = runs + '/' + (await response.json()).runId;
+    await expect.poll(async () => (await (await page.request.get(path, { headers })).json()).status, { timeout: 30000 }).toBe('Completed');
+    // The earlier report covers both sites, so only the own one is listed.
+    const history = await (await page.request.get(runs, { headers })).json();
+    expect(history.items.every((run: { siteId: number }) => run.siteId === siteId)).toBeTruthy();
+    expect((await page.request.get(path + '/export?format=csv', { headers })).status()).toBe(200);
+    expect((await page.request.get(runs.replace('/runs', '/settings'), { headers })).status()).toBe(403);
+    await page.locator('a[href$="section/seogeoaudit"]').first().click();
+    await expect(page.locator('seogeoaudit-dashboard').getByText('4 / 4', { exact: true })).toBeVisible({ timeout: 15000 });
 });
 
 test('Umbraco loads each audit view once from its published ES module', async ({ page }) => {

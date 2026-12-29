@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Services;
 
@@ -16,7 +17,7 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 [Authorize(Policy = SeoGeoAuditPermissions.Settings)]
 [Route("umbraco/management/api/v1/seogeoaudit/settings/profiles")]
 public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profiles, IOptions<ProfileOptions> file,
-    IContentTypeService documents, IBackOfficeSecurityAccessor security) : AuditControllerBase
+    IContentTypeService documents, IBackOfficeSecurityAccessor security, DistributedCache servers) : AuditControllerBase
 {
     [HttpGet]
     public IActionResult Get() => Ok(new
@@ -48,6 +49,7 @@ public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profi
         }
         await db.SaveChangesAsync(ct);
         await profiles.LoadAsync(db, ct);
+        servers.RefreshAll(SettingsCacheRefresher.Id);
         return NoContent();
     }
 }

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Security;
 using System.Security.Cryptography;
@@ -22,7 +23,7 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 [Route("umbraco/management/api/v1/seogeoaudit/settings")]
 public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> options,
     IValidateOptions<SeoGeoAuditOptions> validator, SettingsOverrides overrides, AuditDbContext db,
-    IBackOfficeSecurityAccessor security, ILogger<SettingsController> logger) : AuditControllerBase
+    IBackOfficeSecurityAccessor security, DistributedCache servers, ILogger<SettingsController> logger) : AuditControllerBase
 {
     [HttpGet]
     [Authorize(Policy = SeoGeoAuditPermissions.Settings)]
@@ -68,6 +69,7 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
             next.PageSpeedInsights.ApiKey = current.PageSpeedInsights.ApiKey;
 
         await overrides.SaveAsync(db, input, user.Id, ct);
+        servers.RefreshAll(Configuration.SettingsCacheRefresher.Id);
         logger.LogInformation("SEO/GEO settings updated by backoffice user {UserId}", user.Id);
         return NoContent();
     }
@@ -144,16 +146,13 @@ public sealed class SettingsOverrides(IDataProtectionProvider protection,
 }
 
 /// <summary>Loads overrides after audit migrations have run.</summary>
-public sealed class SettingsStartup(IServiceScopeFactory factory, SettingsOverrides settings, AuditDatabase database)
+public sealed class SettingsStartup(IServiceScopeFactory factory, AuditDatabase database)
     : INotificationAsyncHandler<UmbracoApplicationStartedNotification>
 {
     public async Task HandleAsync(UmbracoApplicationStartedNotification notification, CancellationToken cancellationToken)
     {
         if (!database.Ready) return;
         await using var scope = factory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
-        await settings.LoadAsync(db, cancellationToken);
-        await scope.ServiceProvider.GetRequiredService<FieldOverrides>().LoadAsync(db, cancellationToken);
-        await scope.ServiceProvider.GetRequiredService<Engine.DocumentProfiles>().LoadAsync(db, cancellationToken);
+        await Configuration.SettingsCacheRefresher.LoadAsync(scope.ServiceProvider, cancellationToken);
     }
 }

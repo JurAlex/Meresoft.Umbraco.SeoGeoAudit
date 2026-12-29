@@ -31,7 +31,7 @@ Use a single plugin reference. Remove an existing project reference to the same 
 
 ### Open the section to other groups
 
-A new installation opens the section to the **Administrators** group once. If you remove that access later, it stays removed. For any other group open **Users → User groups**, add **SEO GEO Audit** to its sections, save and reload the backoffice. Do the same for administrators on a site without SQL Server, where the plugin stays off, or when you upgrade a preview version that did not have the section open.
+A new installation opens the section to the **Administrators** group once. If you remove that access later, it stays removed. For any other group open **Users → User groups**, add **SEO GEO Audit** to its sections, save and reload the backoffice. Its members can read, run and export audits [within their content start nodes](docs/configuration.md#permissions). Do the same for administrators on a site without SQL Server, where the plugin stays off, or when you upgrade a preview version that did not have the section open.
 
 ## Install from source
 

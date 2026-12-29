@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- User groups with the SEO GEO Audit section can read, run and export audits within their content start nodes. No claims from the host are needed. Settings and integrations stay with administrators.
+- Saved settings, field mappings and profiles apply on every server of a load-balanced site without a restart.
+
 ## [1.0.0]
 
 ### Features
