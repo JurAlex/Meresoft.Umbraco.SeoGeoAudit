@@ -15,16 +15,6 @@ public sealed class HttpStatus5xxCheck : AuditCheckBase
     public override string Description => "Detects HTTP 5xx responses for sitemap URLs";
     public override string Recommendation => "Resolve server errors for the affected URLs";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
-    {
-        await foreach (var url in TechnicalHelpers.SitemapUrlsAsync(ctx, ct))
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Head, url);
-            using var response = await ctx.Http.SendAsync(request, ct);
-            var status = (int)response.StatusCode;
-            if (status is >= 500 and <= 599)
-                return CheckResult.Fail("sitemap URL {0} returned HTTP {1} (server error)", url, status);
-        }
-        return CheckResult.Pass();
-    }
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) =>
+        SitemapStatus.CheckAsync(ctx, 500, "sitemap URL {0} returned HTTP {1} (server error)", ct);
 }

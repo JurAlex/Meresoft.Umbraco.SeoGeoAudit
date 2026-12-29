@@ -147,10 +147,10 @@ public sealed class SecurityTests
         using var parser = new TextFieldParser(new StringReader(await client.GetStringAsync($"{Runs}/{id}/export"))) { TrimWhiteSpace = false };
         parser.SetDelimiters(",");
         var header = parser.ReadFields()!;
-        Assert.Equal(13, header.Length);
+        Assert.Equal(15, header.Length);
         Assert.Equal("priority", header[10]);
         var row = parser.ReadFields()!;
-        Assert.Equal(13, row.Length);
+        Assert.Equal(15, row.Length);
         Assert.Empty(row[10]);
         Assert.Equal("Profile", header[12]);
         Assert.Equal("resolutionTarget", header[11]);

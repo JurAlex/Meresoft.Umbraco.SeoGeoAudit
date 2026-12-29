@@ -35,6 +35,9 @@ test('@T33c @T33d @T33e @T33f @T33g Latest site audit matches History and surviv
     const run = await (await page.request.get(path,{headers})).json();
     expect(run.status).toBe('Completed');
     await expect(latest).toContainText(run.failedChecks + ' failed · ' + run.errorChecks + ' errors');
+    // The report opens by problem. The same findings are listed one by one in the other view.
+    await expect(latest).toContainText((run.failedChecks + run.errorChecks) + ' findings');
+    await latest.getByRole('button',{name:'All findings'}).click();
     await expect(latest).toContainText((run.failedChecks + run.errorChecks) + ' matching results');
     const results = async (query:string) => (await page.request.get(path + '/results?' + query,{headers})).json();
     for (const [label,ext] of [['CSV','csv'],['JSON','json'],['Markdown','md']]) {
@@ -98,6 +101,7 @@ test('@T33c @T33d @T33e @T33f @T33g Latest site audit matches History and surviv
     await history.getByRole('button',{name:/View details for/}).first().click();
     const modal = history.locator('dialog');
     await expect(modal).toContainText(runId);
+    await modal.getByRole('button',{name:'All findings'}).click();
     await modal.getByRole('combobox',{name:'Check status'}).selectOption('Failed');
     await expect(modal).toContainText(run.failedChecks + ' matching results');
     await expect(modal.getByRole('button',{name:/P1 High/})).toContainText(String(run.metrics.criticalCount));
@@ -120,6 +124,7 @@ test('@T33c @T33d @T33e @T33f @T33g Latest site audit matches History and surviv
     expect(copied).toContain('Verify:');
     expect(copied).not.toMatch(/https?:|@|[<>]|localhost|127\.0\.0\.1|token=|password/i);
     await page.goto(dashboardUrl);
+    await latest.getByRole('button',{name:'All findings'}).click();
     const row = latest.locator('[data-result="' + doc.id + '"]');
     await row.locator('summary').first().press('Enter');
     await expect(row).toContainText('Recommendation');
@@ -143,7 +148,7 @@ test('@T33c @T33d @T33e @T33f @T33g Latest site audit matches History and surviv
     await page.reload();
     await expect(latest).toHaveAttribute('data-run',runId);
     await page.setViewportSize({width:540,height:850});
-    await expect(latest.locator('article').first()).toBeVisible();
+    await expect(latest.locator('[data-problem]').first()).toBeVisible();
     expect(await latest.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBeTruthy();
     expect(mutations).toEqual([]);
     expect(await files()).toEqual(before);

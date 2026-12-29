@@ -182,7 +182,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
             ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
             ${this.pending ? this.renderProgress() : nothing}
             ${this.busy ? html`<p role="status">${t('Working…')}</p>` : this.pending
-                ? html`<p role="status">${t('Page results are ready. Checks that read the whole sitemap or call PageSpeed Insights are still running. The score appears when they finish.')}</p>` : !issues.length
+                ? html`<p role="status">${t('Page results are ready. Checks of links, the whole sitemap and PageSpeed Insights are still running. The score appears when they finish.')}</p>` : !issues.length
                 ? html`<p>${this.rows.length ? t('No issues found.') : t('No results for this page in the latest completed audit.')}</p>` : nothing}
             ${this.rows.length ? priorityBar(issueCounts(issues),this.priority,key => { this.priority = key; this.requestUpdate(); }) : nothing}
             ${this.rows.length ? ['Umbraco','Developer','Recommendation','Error'].map(group => {

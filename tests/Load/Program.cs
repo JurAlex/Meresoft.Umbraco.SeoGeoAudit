@@ -26,8 +26,15 @@ if (args is ["--page-audit", var urls, var weight, var text])
     return;
 }
 
+if (args is ["--report-rows", var amount] && int.TryParse(amount, out var reportRows) && reportRows >= 1000)
+{
+    using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+    await ReportProbe.RunAsync(reportRows, limit.Token);
+    return;
+}
+
 if (args is not ["--pages", var size] || !int.TryParse(size, out var pages) || pages is not (100 or 1000 or 10000))
-    throw new ArgumentException("Expected --pages 100, 1000 or 10000");
+    throw new ArgumentException("Expected --pages 100, 1000 or 10000, or --report-rows N");
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(30));
 var ct = deadline.Token;
 await using var sql = new SqliteConnection("Data Source=:memory:");
@@ -138,14 +145,16 @@ foreach (var mode in new[] {"cold","warm"})
     }
     Check(queries > 0, "No SQL commands captured");
     Check(peak <= 4, $"Peak HTTP concurrency {peak}");
-    Check(calls.Count == pages + 1, $"Unexpected distinct resource count {calls.Count}");
+    // Every page, the sitemap and robots.txt, which decides whether the site is closed to search.
+    Check(calls.Count == pages + 2, $"Unexpected distinct resource count {calls.Count}");
     var map = calls.GetValueOrDefault("/sitemap.xml");
     Check(map == 1, $"Sitemap requested {map} times");
     var unexpected = Enumerable.Range(1,pages).Where(id => calls.GetValueOrDefault("/"+id)!=1).ToArray();
     Check(unexpected.Length == 0, $"{unexpected.Length} page request counts differ from one: " +
         string.Join(", ",unexpected.Take(20).Select(id => $"/{id}={calls.GetValueOrDefault("/"+id)}")));
     Require(host.PsiCalls.Count==10 && host.PsiCalls.Count(x=>x=="mobile")==5, "PSI limit");
-    using var report = await service.ExportAsync(run.Id,ExportFormat.Json,ct);
+    using var report = new MemoryStream();
+    await service.ExportAsync(run.Id,ExportFormat.Json,report,ct);
     var p95 = times.Order().ElementAt((int)Math.Ceiling(times.Count*.95)-1);
     Console.WriteLine(JsonSerializer.Serialize(new {pages,mode,seconds=watch.Elapsed.TotalSeconds,p95,
         peakBytes=highWater,peak,queries,bytes=report.Length,

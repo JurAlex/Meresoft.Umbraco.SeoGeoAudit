@@ -18,6 +18,11 @@ public sealed class CanonicalSelfCheck : AuditCheckBase
     protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
     {
         using var document = TechnicalHelpers.ParseHtml(await TechnicalHelpers.FetchHtmlAsync(ctx, ct));
+        if (CanonicalTarget.Find(document, new Uri(ctx.Url)) is { } canonical &&
+            TechnicalHelpers.NormalizeUrl(canonical.AbsoluteUri) != TechnicalHelpers.NormalizeUrl(ctx.Url) &&
+            RunScope.Reports(ctx, RunScope.CanonicalTarget) &&
+            (await CanonicalTarget.JudgeAsync(ctx, canonical, ct)).Status == AuditStatus.Failed)
+            return CheckResult.NotApplicable("The canonical target check reports this URL");
         var links = document.QuerySelectorAll("link[rel~='canonical' i]");
         var href = links.FirstOrDefault()?.GetAttribute("href");
         if (links.Length != 1 || string.IsNullOrWhiteSpace(href) ||

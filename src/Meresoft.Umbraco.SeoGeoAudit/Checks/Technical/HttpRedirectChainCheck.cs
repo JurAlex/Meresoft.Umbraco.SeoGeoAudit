@@ -31,9 +31,13 @@ public sealed class HttpRedirectChainCheck : AuditCheckBase
                 break;
 
             hops++;
-            if (!seen.Add(current))
-                break;
-            current = new Uri(current, location);
+            var next = new Uri(current, location);
+            var looped = !seen.Add(current);
+            var insecure = current.Scheme == "https" && next.Scheme == "http";
+            if ((looped || insecure) && RunScope.Reports(ctx, RunScope.PageStatus))
+                return CheckResult.NotApplicable("The page status check reports this redirect");
+            if (looped) break;
+            current = next;
         }
         return hops > 1 ? CheckResult.Fail("URL {0} has {1} redirects in chain", ctx.Url, hops) : CheckResult.Pass();
     }

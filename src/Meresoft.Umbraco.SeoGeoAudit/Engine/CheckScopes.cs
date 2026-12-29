@@ -14,17 +14,19 @@ internal static class CheckScopes
         string.Equals(id, "tech.robots.ai-crawlers", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>CMS housekeeping that says nothing about the public site.</summary>
-    internal static bool Diagnostic(string id) => id == "umbraco.media.unused";
+    internal const string DiagnosticId = "umbraco.media.unused";
+
+    internal static bool Diagnostic(string id) => id == DiagnosticId;
 
     /// <summary>Site checks that read a page of the site rather than the origin of its domain.</summary>
     internal static bool ReadsHomePage(string id) => id is "schema.organization" or "schema.website";
 
     /// <summary>
-    /// Checks whose time depends on the size of the sitemap or on PageSpeed Insights.
+    /// Checks whose time depends on the size of the sitemap, the number of links or PageSpeed Insights.
     /// A page audit runs them after it has saved the results of all other checks.
     /// </summary>
     internal static bool Deferred(string id) => id is
-        "onpage.title.unique" or "onpage.description.unique" or "content.duplicate" or "geo.topic-depth" or
+        "onpage.links.broken-internal" or "onpage.title.unique" or "onpage.description.unique" or "content.duplicate" or "geo.topic-depth" or
         "tech.http.status-4xx" or "tech.http.status-5xx" or "tech.sitemap.consistency" or "tech.sitemap.index-bloat" or
         "perf.cls" or "perf.fcp" or "perf.inp" or "perf.lcp" or "perf.ttfb";
 
@@ -32,6 +34,13 @@ internal static class CheckScopes
     {
         try { return For(id) == CheckScope.Page; }
         catch (InvalidOperationException) { return false; }
+    }
+
+    /// <summary>Scope shown in reports. Null for checks that no longer exist.</summary>
+    internal static string? Name(string id)
+    {
+        try { return For(id) is var scope && scope == CheckScope.Root ? "Site" : scope.ToString(); }
+        catch (InvalidOperationException) { return null; }
     }
 
     internal static CheckScope For(string id) => id switch
@@ -94,6 +103,7 @@ internal static class CheckScopes
         "onpage.images.alt-missing" or
         "onpage.lang.attribute" or
         "onpage.links.anchors" or
+        "onpage.links.broken-internal" or
         "onpage.links.internal-count" or
         "onpage.links.nofollow-internal" or
         "onpage.og.tags" or
@@ -128,8 +138,10 @@ internal static class CheckScopes
         "schema.validation.required-fields" or
         "tech.canonical.conflict" or
         "tech.canonical.self" or
+        "tech.canonical.target" or
         "tech.hreflang.present" or
         "tech.hreflang.reciprocal" or
+        "tech.http.page-status" or
         "tech.http.redirect-chain" or
         "tech.https.final" or
         "tech.https.mixed-content" or

@@ -77,6 +77,17 @@ public sealed class AuditRunner(
             var thresholds = BuildThresholds(seo);
             var profiles = services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions());
             using var cache = observed = new AuditRunCache(httpFactory.CreateClient("SeoGeoAudit"));
+            cache.Links.Limit(TimeSpan.FromMinutes(seo.Engine.AuditTimeoutMinutes), timeout);
+            var evaluated = checks.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+            cache.Scope = new RunScope(evaluated.Contains, profiles.For, async (add, visit) =>
+            {
+                if (!options.Full) return;
+                await services.GetRequiredService<Crawler>().CrawlAsync(options, target =>
+                {
+                    add(target.Page, target.Url);
+                    return Task.CompletedTask;
+                }, visit);
+            });
             var blockers = new SiteBlockers(cache, timeout);
             var batch = new List<Work>(500);
             var parallel = new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = token };
@@ -122,7 +133,9 @@ public sealed class AuditRunner(
                     for (int i = 0; i < batch.Count; i++)
                         if (batch[i].SiteId is int site)
                             contexts.Add(new ResultScope(rows[i].Id, run.Id, site, batch[i].Culture!)
-                            { SourceRootId = batch[i].SourceRootId, EditorField = batch[i].EditorField, Profile = batch[i].Profile?.Name });
+                            { SourceRootId = batch[i].SourceRootId, EditorField = batch[i].EditorField, Profile = batch[i].Profile?.Name,
+                                DocumentType = batch[i].DocumentId.HasValue ? batch[i].Page?.ContentType.Alias : null,
+                                TemplateId = batch[i].DocumentId.HasValue ? batch[i].Page?.TemplateId : null });
                     db.AddRange(contexts);
                 }
                 // Finish the bounded write even if the user stopped the next work item.

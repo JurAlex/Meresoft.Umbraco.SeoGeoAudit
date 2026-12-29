@@ -188,9 +188,9 @@ public sealed class PageAuditTests
     }
 
     [Fact]
-    public void EveryCheckThatWalksTheSitemapIsDeferred()
+    public void EveryCheckThatReadsManyAddressesIsDeferred()
     {
-        string[] expected = ["content.duplicate", "geo.topic-depth", "onpage.description.unique", "onpage.title.unique",
+        string[] expected = ["content.duplicate", "geo.topic-depth", "onpage.description.unique", "onpage.links.broken-internal", "onpage.title.unique",
             "perf.cls", "perf.fcp", "perf.inp", "perf.lcp", "perf.ttfb",
             "tech.http.status-4xx", "tech.http.status-5xx", "tech.sitemap.consistency", "tech.sitemap.index-bloat"];
         using var host = new TestHost();

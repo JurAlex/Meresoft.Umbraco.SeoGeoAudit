@@ -15,17 +15,17 @@ public sealed class HeadingsHierarchyCheck : AuditCheckBase
     public override string Description => "Detects skipped levels between consecutive headings";
     public override string Recommendation => "Increase heading depth one level at a time";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) => Violations.CollectAsync(async found =>
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         var headings = OnPageHelpers.GetHeadings(document);
         for (var i = 1; i < headings.Count; i++)
         {
             var previous = headings[i - 1].level;
-            var current = headings[i].level;
+            var (current, text) = headings[i];
             if (current > previous + 1)
-                return CheckResult.Fail("Heading level skipped: H{0} -> H{1} on {2}", previous, current, ctx.Url);
+                found.Add($"H{previous} -> H{current}", $"heading {i + 1} of the page: {text}",
+                    "Heading level skipped: H{0} -> H{1} on {2}", previous, current, ctx.Url);
         }
-        return CheckResult.Pass();
-    }
+    });
 }

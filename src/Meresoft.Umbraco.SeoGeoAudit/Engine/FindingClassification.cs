@@ -1,6 +1,7 @@
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Checks.OnPage;
 using Meresoft.Umbraco.SeoGeoAudit.Configuration;
+using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -59,6 +60,7 @@ internal static class FindingClassification
         ["onpage.images.alt-missing"] = Field.Developer,
         ["onpage.lang.attribute"] = Field.Developer,
         ["onpage.links.anchors"] = Field.Developer,
+        ["onpage.links.broken-internal"] = Field.Developer,
         ["onpage.links.internal-count"] = Field.Developer,
         ["onpage.links.nofollow-internal"] = Field.Developer,
         ["onpage.og.tags"] = Field.Developer,
@@ -95,9 +97,11 @@ internal static class FindingClassification
         ["schema.website"] = Field.Developer,
         ["tech.canonical.conflict"] = Field.Developer,
         ["tech.canonical.self"] = Field.Developer,
+        ["tech.canonical.target"] = Field.Developer,
         ["tech.domains.multisite"] = Field.Developer,
         ["tech.hreflang.present"] = Field.Developer,
         ["tech.hreflang.reciprocal"] = Field.Developer,
+        ["tech.http.page-status"] = Field.Developer,
         ["tech.http.redirect-chain"] = Field.Developer,
         ["tech.http.status-4xx"] = Field.Developer,
         ["tech.http.status-5xx"] = Field.Developer,
@@ -129,6 +133,15 @@ internal static class FindingClassification
         row.Status != AuditStatus.Failed ? null :
         row.DocumentId != null && !string.IsNullOrWhiteSpace(field) && Rules.GetValueOrDefault(row.CheckId) != Field.Developer
             ? "Umbraco" : "Developer";
+
+    /// <summary>Findings, other than recommendations, that an editor (or a developer) has to fix. The SQL form of <see cref="Target"/>.</summary>
+    internal static IQueryable<AuditRunCheckResult> Fixes(this IQueryable<AuditRunCheckResult> rows, AuditDbContext db, Guid runId, bool inUmbraco)
+    {
+        var scopes = db.Set<ResultScope>();
+        return rows.Where(r => r.Status == AuditStatus.Failed && r.Severity != AuditSeverity.Recommendation &&
+            (r.DocumentId != null && EditorChecks.Contains(r.CheckId) &&
+             scopes.Any(s => s.RunId == runId && s.ResultId == r.Id && !string.IsNullOrWhiteSpace(s.EditorField))) == inUmbraco);
+    }
 
     // Never promise a backoffice fix based on a check ID or the presence of a field alone.
     internal static async Task<string?> EditorFieldAsync(AuditContext ctx, string id, CancellationToken ct)

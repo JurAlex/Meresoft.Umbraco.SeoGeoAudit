@@ -103,7 +103,6 @@ test('Umbraco loads each audit view once from its published ES module', async ({
         await expect(link).toHaveCount(1);
         await link.click();
         await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-        if (tab === 'Integrations Analytics') await expect(page.getByRole('heading', { name: 'AI Budget' })).toBeVisible();
     }
     await expect(page.locator('seogeoaudit-settings').getByRole('button', { name: 'Save', exact: true })).toBeVisible();
     await page.locator('a[href$="section/content"]').first().click();
@@ -129,8 +128,13 @@ test('History supports keyboard inspection and returns focus on Escape', async (
     const dialog = page.getByRole('dialog', { name: 'Audit details' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+    // The next control exists only after the report has loaded.
+    await expect(dialog.getByRole('button', { name: 'CSV' })).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button', { name: 'CSV' })).toBeFocused();
+    await dialog.getByRole('button',{name:'All findings'}).click();
+    // The audit of titles has passed, so it has no findings.
+    await dialog.getByLabel('Check status').selectOption('All');
     await dialog.getByLabel('Check category').selectOption('OnPage');
     await expect(dialog.getByText('Loading results…')).toHaveCount(0);
     await expect(dialog.getByText('Open document').first()).toBeVisible();

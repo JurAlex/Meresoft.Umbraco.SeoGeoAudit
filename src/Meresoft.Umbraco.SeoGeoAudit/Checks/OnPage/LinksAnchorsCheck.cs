@@ -15,15 +15,14 @@ public sealed class LinksAnchorsCheck : AuditCheckBase
     public override string Description => "Flags short or generic anchor text";
     public override string Recommendation => "Use specific anchor text describing the destination";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) => Violations.CollectAsync(async found =>
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         string[] generic = ["click here", "read more", "here", "this", "link", "more"];
         foreach (var link in OnPageHelpers.GetInternalLinks(document, ctx.Url))
         {
             if (link.text.Length < 3 || generic.Contains(link.text, StringComparer.OrdinalIgnoreCase))
-                return CheckResult.Fail("Poor anchor text '{0}' on {1}", link.text, ctx.Url);
+                found.Add(link.href, link.text.Length == 0 ? "no text" : $"\"{link.text}\"", "Poor anchor text '{0}' on {1}", link.text, ctx.Url);
         }
-        return CheckResult.Pass();
-    }
+    });
 }

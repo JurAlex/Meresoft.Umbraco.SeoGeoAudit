@@ -20,13 +20,15 @@ public sealed class HttpsMixedContentCheck : AuditCheckBase
         if (new Uri(ctx.Url).Scheme != "https")
             return CheckResult.Skip("Page is not HTTPS");
 
-        using var document = TechnicalHelpers.ParseHtml(await TechnicalHelpers.FetchHtmlAsync(ctx, ct));
-        foreach (var element in document.QuerySelectorAll("img[src], script[src], link[href], iframe[src]"))
+        return await Violations.CollectAsync(async found =>
         {
-            var url = element.GetAttribute(element.LocalName == "link" ? "href" : "src");
-            if (url?.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true)
-                return CheckResult.Fail("mixed content on {0}: {1}", ctx.Url, url);
-        }
-        return CheckResult.Pass();
+            using var document = TechnicalHelpers.ParseHtml(await TechnicalHelpers.FetchHtmlAsync(ctx, ct));
+            foreach (var element in document.QuerySelectorAll("img[src], script[src], link[href], iframe[src]"))
+            {
+                var url = element.GetAttribute(element.LocalName == "link" ? "href" : "src");
+                if (url?.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true)
+                    found.Add(url, element.LocalName, "mixed content on {0}: {1}", ctx.Url, url);
+            }
+        });
     }
 }

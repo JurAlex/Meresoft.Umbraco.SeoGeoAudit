@@ -86,6 +86,12 @@ Stored reports keep their original IDs. New findings retain both the site and th
 
 The audit clients use HTTP port 80 or HTTPS port 443 without proxies or cookies. They limit responses to 8 MiB, revalidate redirects and connect to validated DNS addresses. Site, CDN and language domains must resolve to public addresses. The test host provides a narrow exception for its own loopback address.
 
+## Reports
+
+An export reads batches of 500 rows in the order of severity, check and ID and writes them as they arrive. No database connection is held while a slow client receives a part. If the run is deleted meanwhile, the download breaks instead of ending early. Comparisons and [problems](api.md#problems) are grouped in the database. The number of loaded groups depends on checks, document types and templates and not on pages.
+
+Page results keep the document type and template that applied at the time of the audit. Template names are read when a report is opened.
+
 ## Tree traversal
 
 With `Full = true`, the engine saves one run before traversal. `Crawler.CrawlAsync` filters published pages by site, culture, excluded paths and document types. Without a culture it visits all published variants in stable order. Result scopes preserve root and culture even for identical URLs. Scheduled audits use the same path.
@@ -101,28 +107,34 @@ var run = await service.RunAsync(new AuditOptions
 
 | Scope | Checks | Row identity |
 |---|---:|---|
-| Page | 72 | DocumentId and absolute PageUrl |
+| Page | 75 | DocumentId and absolute PageUrl |
 | Domain | 13 | URL with scheme, host and port |
 | Root and domain | 4 | Domain URL with a root ID fragment |
 | Installation | 7 | Empty DocumentId and PageUrl |
 
-Shared checks leave DocumentId empty. All checks on three pages under one root and domain produce 240 results in a global full crawl (3 × 72 + 13 + 4 + 7) or 233 when a site ID is selected (3 × 72 + 13 + 4). An empty tree produces zero. Domain checks can share cached resources within a run.
+Shared checks leave DocumentId empty. All checks on three pages under one root and domain produce 249 results in a global full crawl (3 × 75 + 13 + 4 + 7) or 242 when a site ID is selected (3 × 75 + 13 + 4). An empty tree produces zero. Domain checks can share cached resources within a run.
 
 The queue holds up to 500 work items. Parallel workers receive separate scopes and a single writer persists batches. Manual cancellation of a full run records `Cancelled`. The overall timeout records `Failed`. Previously saved batches remain available.
 
 With `Full = false` the engine executes each selected check once using the application base URL from Umbraco ApplicationMainUrl. Configure a valid absolute URL before using this mode. `AuditPageAsync` saves a separate report for the requested document and language.
 
-A page audit has two stages within one run. The first saves the 76 checks that do not depend on the size of the site. The second runs 13 checks: duplicate titles, descriptions and content, topic depth, HTTP 4xx and 5xx, sitemap consistency and indexability, and the five PageSpeed metrics. The document widget starts the audit with `background=true`, shows the first stage and polls until the run is `Completed`. The score is calculated once from all results, with the same formula as before. If the second stage fails or is cancelled, the first stage stays stored without a score.
+A page audit has two stages within one run. The first saves the 78 checks that do not depend on the size of the site or the number of links. The second runs 14 checks: broken internal links, duplicate titles, descriptions and content, topic depth, HTTP 4xx and 5xx, sitemap consistency and indexability, and the five PageSpeed metrics. The document widget starts the audit with `background=true`, shows the first stage and polls until the run is `Completed`. The score is calculated once from all results, with the same formula as before. If the second stage fails or is cancelled, the first stage stays stored without a score.
 
 ### Request limits and caching
 
 A run allows up to four active HTTP requests per host bucket and spaces starts by at least 25 ms. The response cache keys include URL, language, method and redirect behavior. Concurrent readers share a pending load even when the response cannot enter the bounded cache. Later requests may reload an evicted resource. A cancelled waiter leaves other readers active. If the initiating caller cancels, waiting callers can retry. Failed loads do not poison a subsequent request.
 
-Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 MiB for duplicate indexes, 4 MiB for the robots metadata of sitemap pages and 4 MiB for PageSpeed measurements. These are cache budgets rather than a process memory cap. The duplicate index can reject a site that exceeds its budget. The run remembers that outcome, so each dependent check reports the error without reading the site again. The separate PageSpeed process cache uses the configured lifetime. See [load measurements](performance.md).
+Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 MiB for duplicate indexes, 4 MiB for the robots metadata of sitemap pages, 4 MiB for PageSpeed measurements, 64 MiB for link statuses and 8 MiB for canonical targets. These are cache budgets rather than a process memory cap. The duplicate index can reject a site that exceeds its budget. The run remembers that outcome, so each dependent check reports the error without reading the site again. The separate PageSpeed process cache uses the configured lifetime. See [load measurements](performance.md).
+
+### One cause, one finding
+
+`RunScope` knows which checks a run evaluates and for which pages. When an address fails, the sitemap, link and canonical checks ask it whether `tech.http.page-status` already reports that page and then return `NotApplicable`. The list of audited pages is read from the published tree only when the first failure is met. If the page check is not selected or the profile excludes it, the other checks report the failure themselves.
+
+Link statuses are kept apart from page responses so that links cannot push pages out of the cache. No new address is requested after three quarters of the audit time or of the time of one check.
 
 ## Storage and recovery
 
-The migration sequence is InitialCreate → ResultScopes → ScoreMetrics → AuditLifecycle → AuditProgressColumns → SourceRoots → SiteAuditReports → ResultProfiles. Umbraco applies outstanding steps on startup. See the [upgrade procedure](../README.md#upgrade-an-existing-installation).
+The migration sequence is InitialCreate → ResultScopes → ScoreMetrics → AuditLifecycle → AuditProgressColumns → SourceRoots → SiteAuditReports → ResultProfiles → ResultTemplates. Umbraco applies outstanding steps on startup. See the [upgrade procedure](../README.md#upgrade-an-existing-installation).
 
 Maintenance updates running audit heartbeats and checks for overdue runs on one-minute loops. After five minutes without activity a stale run can be marked Failed. A new audit is required to recheck the scope. Cleanup runs on startup and approximately every 24 hours, removing expired data in batches of 500 while protecting active runs and eligible legacy logs. See [retention settings](configuration.md#scheduling-execution-and-storage).
 

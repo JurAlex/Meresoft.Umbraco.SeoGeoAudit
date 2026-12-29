@@ -31,50 +31,11 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
         ct.IsCancellationRequested ? Task.FromCanceled<AutoFixResult>(ct)
             : Task.FromResult(AutoFixResult.Fail("Automatic changes are unavailable. Review the recommendation.", "not_supported"));
 
-    public Task<Stream> ExportAsync(Guid runId, ExportFormat format, CancellationToken ct = default) =>
-        reports.ExportAsync(runId, format, ct);
+    public Task ExportAsync(Guid runId, ExportFormat format, Stream destination, CancellationToken ct = default) =>
+        reports.ExportAsync(runId, format, destination, ct);
 
-    public async Task<AuditDiff> DiffAsync(Guid fromRunId, Guid toRunId, CancellationToken ct = default)
-    {
-        var db = services.GetService<AuditDbContext>();
-        var scopes = await ResultScope.LoadAsync(db, fromRunId, ct);
-        foreach (var pair in await ResultScope.LoadAsync(db, toRunId, ct)) scopes[pair.Key] = pair.Value;
-        Dictionary<(string CheckId, string? PageUrl, int? DocumentId, int? SiteId, string? Culture), AuditStatus>
-            Index(IEnumerable<AuditRunCheckResult> rows) =>
-            rows.GroupBy(r => (r.CheckId, r.PageUrl, r.DocumentId,
-                scopes.GetValueOrDefault(r.Id)?.SiteId, scopes.GetValueOrDefault(r.Id)?.Culture)).ToDictionary(g => g.Key,
-                g => g.Any(r => r.Status == AuditStatus.Failed) ? AuditStatus.Failed : g.First().Status);
-
-        var previous = Index(await results.GetByRunAsync(fromRunId, ct));
-        var current = Index(await results.GetByRunAsync(toRunId, ct));
-        var entries = new List<DiffEntry>();
-        int added = 0, resolved = 0, persistent = 0;
-        foreach (var key in previous.Keys.Union(current.Keys))
-        {
-            ct.ThrowIfCancellationRequested();
-            var before = previous.GetValueOrDefault(key, AuditStatus.Skipped);
-            var after = current.GetValueOrDefault(key, AuditStatus.Skipped);
-            // A check that lost its subject was not fixed.
-            if (after == AuditStatus.NotApplicable) continue;
-            if (before == AuditStatus.Failed && after == AuditStatus.Failed) persistent++;
-            else if (before == AuditStatus.Failed) resolved++;
-            else if (after == AuditStatus.Failed) added++;
-            else continue;
-
-            entries.Add(new DiffEntry
-            {
-                CheckId = key.CheckId,
-                PageUrl = key.Culture == null ? key.PageUrl
-                    : $"{key.PageUrl}#site={key.SiteId}&document={key.DocumentId}&culture={Uri.EscapeDataString(key.Culture)}",
-                PreviousStatus = before, CurrentStatus = after
-            });
-        }
-        return new AuditDiff
-        {
-            FromRunId = fromRunId, ToRunId = toRunId, NewIssues = added,
-            ResolvedIssues = resolved, PersistentIssues = persistent, Entries = entries
-        };
-    }
+    public Task<AuditDiff> DiffAsync(Guid fromRunId, Guid toRunId, int skip = 0, int take = 200, CancellationToken ct = default) =>
+        RunComparison.LoadAsync(services.GetRequiredService<AuditDbContext>(), fromRunId, toRunId, skip, take, ct);
 
     // Site markup belongs to the home page of the document's site.
     private async Task<string?> HomeUrlAsync(IPublishedContent page, string culture, IUmbracoContext umbraco)
@@ -137,6 +98,12 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             var profile = (services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions()))
                 .For(ctx.Page?.ContentType.Alias);
             ctx = ctx.With(ctx.Url, profile.Limits(ctx.Thresholds));
+            cache.Links.Limit(TimeSpan.FromMinutes(options.Engine.AuditTimeoutMinutes), TimeSpan.FromMinutes(options.Engine.CheckTimeoutMinutes));
+            cache.Scope = new RunScope(_ => true, _ => profile, (add, _) =>
+            {
+                add(ctx.Page, ctx.Url);
+                return Task.CompletedTask;
+            });
             var home = ctx.With(target.HomeUrl, ctx.Thresholds);
             var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
             var checks = registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).ToArray();
@@ -194,7 +161,9 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                             ? await FindingClassification.EditorFieldAsync(ctx, row.CheckId, deadline.Token) : null;
                         db.Add(new ResultScope(row.Id, run.Id, target.SiteId, culture)
                         {
-                            SourceRootId = root, EditorField = field, Profile = CheckScopes.IsPage(row.CheckId) ? profile.Name : null
+                            SourceRootId = root, EditorField = field, Profile = CheckScopes.IsPage(row.CheckId) ? profile.Name : null,
+                            DocumentType = CheckScopes.IsPage(row.CheckId) ? ctx.Page!.ContentType.Alias : null,
+                            TemplateId = CheckScopes.IsPage(row.CheckId) ? ctx.Page!.TemplateId : null
                         });
                     }
                 }

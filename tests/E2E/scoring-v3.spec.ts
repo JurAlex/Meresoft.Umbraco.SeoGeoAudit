@@ -11,6 +11,7 @@ test('A closed site shows the reason next to its limited score', async ({ mount,
     }}));
     const row = (target: string) => ({ id: target, auditRunId: 'example', checkId: 'onpage.title.length', category: 'OnPage',
         severity: 'Recommendation', status: 'Failed', priority: 'R', message: 'Title length 9', pageUrl: 'https://example.test/', durationMs: 1 });
+    await page.route('**/runs/example/problems?*', route => route.fulfill({ json: { items: [] } }));
     await page.route('**/runs/example/results?*', route => {
         const target = new URL(route.request().url()).searchParams.get('target');
         const items = target === 'Recommendation' ? [row(target)] : [];
@@ -21,6 +22,7 @@ test('A closed site shows the reason next to its limited score', async ({ mount,
     await expect(view.getByRole('alert')).toContainText('robots.txt blocks the whole site. Score limited to 30%.');
     await expect(view.getByText('v3 · Coverage 100%')).toBeVisible();
     await expect(view.getByRole('button', { name: 'Recommendation · 2' })).toBeVisible();
+    await view.getByRole('button', { name: 'All findings' }).click();
     await expect(view.locator('[data-group=Recommendation]')).toContainText('Title length 9');
     await expect(view.locator('[data-group=Developer]')).not.toContainText('Title length 9');
 });
