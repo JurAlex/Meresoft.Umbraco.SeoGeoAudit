@@ -11,7 +11,7 @@
     <Compile Include="../../src/Meresoft.Umbraco.SeoGeoAudit/Data/ScheduleLease.cs" Link="ScheduleLease.cs" />
     <Compile Include="../UmbracoHost/Database.cs" Link="Database.cs" />
     <ProjectReference Include="../UmbracoHost/UmbracoHost.csproj" ReferenceOutputAssembly="false" />
-    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="11.0.1" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.6" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
