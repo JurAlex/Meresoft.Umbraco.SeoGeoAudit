@@ -105,7 +105,15 @@ The additional request reads robots.txt, which the score uses to recognize a sit
 | 1,000 | 168.6 | 6,024 | 353 | 70,020 | 0 | 0 |
 | 10,000 | 1,599.3 | 52,145 | 1,670 | 700,020 | 30,003 | 0 |
 
-At 10,000 pages the texts did not fit in the 128 MiB of the duplicate index, and the checks of unique titles, unique descriptions and similar texts failed on every page. Titles and descriptions no longer depend on the texts, so only `content.duplicate` ends with an error at this size. Three checks that read every sitemap address, `tech.http.status-4xx`, `tech.http.status-5xx` and `tech.sitemap.index-bloat`, reached the five-minute limit of one check. Raise `Engine.CheckTimeoutMinutes` for sites of this size.
+At 10,000 pages the texts did not fit in the 128 MiB of the duplicate index, and the checks of unique titles, unique descriptions and similar texts failed on every page. Titles and descriptions no longer depend on the texts. Three checks that read every sitemap address, `tech.http.status-4xx`, `tech.http.status-5xx` and `tech.sitemap.index-bloat`, reached the five-minute limit of one check. Raise `Engine.CheckTimeoutMinutes` for sites of this size.
+
+The 10,000-page audit was repeated after that change and with the new link and address checks, 98 checks in total. Other work ran on the machine again.
+
+| Pages | Seconds | HTTP | Peak RSS MiB | Results | Check errors | Duplicate rows |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10,000 | 1,848.6 | 63,431 | 2,469 | 720,026 | 10,004 | 0 |
+
+`content.duplicate` ended with an error on all 10,000 pages. The other four errors are the same three sitemap checks and `onpage.title.unique` on one page. All four reached the five-minute limit. The first pages wait until every page is read for the comparison, which took almost five minutes, so a higher `Engine.CheckTimeoutMinutes` helps here too. Plan for about 2.5 GB of memory at this size.
 
 ## Large reports
 
