@@ -100,5 +100,46 @@ test('A reopened document widget follows the audit that is still running', async
         ? { healthScore: 0, hasScore: false, coverage: 0, status: 'Cancelled', history: [], results: [] }
         : { ...score, status: 'Completed', runningRunId: 'r', history: [], results: [] } }));
     await mount('document-widget');
-    await expect(page.locator('seogeoaudit-document-widget').getByRole('alert')).toContainText('The audit did not finish.');
+    await expect(page.locator('seogeoaudit-document-widget').getByRole('alert')).toContainText('Audit cancelled. Partial results retained.');
+});
+
+test('A page audit shows its progress and can be cancelled', async ({ mount, page }) => {
+    const early = { id: 'a', auditRunId: 'r', checkId: 'onpage.h1.exists', category: 'OnPage', severity: 'Warning',
+        status: 'Failed', priority: 'P2', resolutionTarget: 'Developer', message: 'No H1' };
+    const empty = { healthScore: 0, hasScore: false, coverage: 0, history: [], results: [], status: null, runningRunId: null, progress: null };
+    let processed = 76, cancelled = false, reject = true;
+    await page.route('**/seogeoaudit/runs/r/cancel', route => {
+        if (reject) { reject = false; return route.fulfill({ status: 500 }); }
+        cancelled = true;
+        return route.fulfill({ json: { status: 'Running', canCancel: false } });
+    });
+    await page.route('**/seogeoaudit/page/1?*', route => {
+        if (route.request().method() === 'POST') return route.fulfill({ status: 202, json: { runId: 'r' } });
+        if (!new URL(route.request().url()).searchParams.get('runId')) return route.fulfill({ json: empty });
+        return route.fulfill({ json: { ...empty, results: [early], status: cancelled ? 'Cancelled' : 'Running',
+            progress: cancelled ? null : { processed, planned: 89, canCancel: true } } });
+    });
+    await mount('document-widget');
+    const view = page.locator('seogeoaudit-document-widget');
+    const start = view.getByRole('button', { name: 'Audit this page' });
+    await start.click();
+    const bar = view.getByRole('progressbar', { name: 'Audit progress' });
+    await expect(bar).toHaveAttribute('value', '76');
+    await expect(bar).toHaveAttribute('max', '89');
+    await expect(view.getByText('76 of 89 checks done')).toBeVisible();
+    await expect(start).toBeDisabled();
+    processed = 80;
+    await expect(view.getByText('80 of 89 checks done')).toBeVisible({ timeout: 10000 });
+
+    const stop = view.getByRole('button', { name: 'Cancel audit' });
+    await stop.click();
+    await expect(view.getByRole('alert')).toContainText('HTTP 500');
+    await expect(stop).toBeEnabled();
+    await stop.click();
+    await expect(view.getByRole('button', { name: 'Cancelling…' })).toBeDisabled();
+    await expect(view.getByRole('alert')).toContainText('Audit cancelled. Partial results retained.', { timeout: 10000 });
+    await expect(bar).toHaveCount(0);
+    await expect(view.locator('[data-group=Developer]')).toContainText('onpage.h1.exists');
+    await expect(view.getByText('Coverage')).toHaveCount(0);
+    await expect(start).toBeEnabled();
 });

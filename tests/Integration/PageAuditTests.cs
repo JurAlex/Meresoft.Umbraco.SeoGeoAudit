@@ -103,6 +103,10 @@ public sealed class PageAuditTests
         var early = Outcomes(partial);
         Assert.Contains(early, r => r.Item1 == "onpage.title.exists" && r.Item2 == "Passed");
         Assert.DoesNotContain(early, r => CheckScopes.Deferred(r.Item1!));
+        var progress = partial.GetProperty("progress");
+        Assert.True(progress.GetProperty("canCancel").GetBoolean());
+        // A background check that needs no other page may already be done.
+        Assert.InRange(progress.GetProperty("processed").GetInt32(), early.Length, progress.GetProperty("planned").GetInt32() - 1);
 
         // A reopened widget finds the audit, but unfinished results never replace the latest report.
         var latest = await client.GetFromJsonAsync<JsonElement>($"{Page}1?culture=en-US", ct);
@@ -114,6 +118,8 @@ public sealed class PageAuditTests
         var finished = await FinishedAsync(client, 1, run, ct);
         Assert.Equal("Completed", finished.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, finished.GetProperty("runningRunId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, finished.GetProperty("progress").ValueKind);
+        Assert.Equal(finished.GetProperty("results").GetArrayLength(), progress.GetProperty("planned").GetInt32());
         Assert.Equal(run, finished.GetProperty("history")[0].GetProperty("id").GetGuid());
         Assert.Subset(Outcomes(finished).ToHashSet(), early.ToHashSet());
 
@@ -141,6 +147,32 @@ public sealed class PageAuditTests
         Assert.Empty(cancelled.GetProperty("history").EnumerateArray());
         gate.SetResult();
         Assert.Equal("Completed", (await FinishedAsync(client, 2, second, ct)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task CancelledPageAuditKeepsTheFirstResultsAndReleasesTheSite()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = Gated(gate.Task, "/1");
+        using var client = host.CreateClient();
+        var run = await StartAsync(client, 1, ct);
+        var early = Outcomes(await client.GetFromJsonAsync<JsonElement>($"{Page}1?culture=en-US&runId={run}", ct));
+
+        using (var response = await client.PostAsync($"{TestHost.Api}/runs/{run}/cancel", null, ct))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.False((await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("canCancel").GetBoolean());
+        }
+        var cancelled = await FinishedAsync(client, 1, run, ct);
+        Assert.Equal("Cancelled", cancelled.GetProperty("status").GetString());
+        Assert.Equal(early, Outcomes(cancelled));
+        Assert.Equal(JsonValueKind.Null, cancelled.GetProperty("progress").ValueKind);
+
+        gate.SetResult();
+        var next = await StartAsync(client, 1, ct);
+        Assert.Equal("Completed", (await FinishedAsync(client, 1, next, ct)).GetProperty("status").GetString());
     }
 
     [Fact]

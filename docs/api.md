@@ -42,7 +42,7 @@ A page also requires `SeoGeoAudit.Document` for the document ID. Verify CMS perm
 | `GET /runs/{id}/progress` | Run | Owner only. Returns status, planned and processed pages and canCancel. Planned pages can grow during discovery. |
 | `POST /runs/{id}/cancel` | Run | Owner only. Request cancellation on the active process, then poll for final status. A finished or unavailable active run returns 409. |
 | `GET /runs/{runId}/results/{resultId}/score` | Read | Health and coverage for the result’s page variant. |
-| `GET /page/{documentId}?culture=en-US` | Read | Latest matching document results and up to 20 recent completed runs. Use runId to select an earlier report or to poll a page audit by `status`. Results of an unfinished audit are partial and have no score or coverage. `runningRunId` is the page audit in progress, if any. |
+| `GET /page/{documentId}?culture=en-US` | Read | Latest matching document results and up to 20 recent completed runs. Use runId to select an earlier report or to poll a page audit by `status`. Results of an unfinished audit are partial and have no score or coverage. `runningRunId` is the page audit in progress, if any. `progress` holds the finished and planned checks of the selected running audit and `canCancel` for its owner. It is null when the audit has ended or runs on another server. |
 | `GET /health` | Settings | Plugin health status and sanitized checks. Inspect status even on HTTP 200. |
 | `GET /settings/fields` | Settings | Eligible types, compatible property aliases and current mappings. |
 | `PUT /settings/fields?type=product&culture=en-US` | Settings | Save a mapping for this type and culture. A successful write returns 204. |

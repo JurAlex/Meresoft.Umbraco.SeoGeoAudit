@@ -141,6 +141,8 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
             var checks = registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).ToArray();
             var rows = new AuditRunCheckResult[checks.Length];
+            var progress = services.GetService<AuditDbContext>()?.Progress;
+            if (progress != null) progress.PlannedChecks = checks.Length;
 
             async Task<AuditRunCheckResult> ExecuteAsync(IAuditCheck check)
             {
@@ -177,7 +179,11 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 // Running that check last saves a second download of the sitemap. Rows keep the catalog order.
                 var stage = Enumerable.Range(0, checks.Length).Where(i => CheckScopes.Deferred(checks[i].Id) == deferred)
                     .OrderBy(i => checks[i].Id == "tech.sitemap.index-bloat").ToArray();
-                foreach (var i in stage) rows[i] = await ExecuteAsync(checks[i]);
+                foreach (var i in stage)
+                {
+                    rows[i] = await ExecuteAsync(checks[i]);
+                    if (progress != null) Interlocked.Increment(ref progress.ProcessedChecks);
+                }
                 deadline.Token.ThrowIfCancellationRequested();
                 if (services.GetService<AuditDbContext>() is { } db)
                 {

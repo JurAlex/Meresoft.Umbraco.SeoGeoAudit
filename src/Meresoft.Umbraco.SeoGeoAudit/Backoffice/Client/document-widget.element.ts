@@ -21,11 +21,14 @@ export default class DocumentWidgetElement extends UmbLitElement {
     private audits: { id: string; startedAtUtc: string }[] = [];
     private selectedRun = '';
     private request?: AbortController;
-    private score?: ScoreDto & { profile?: string | null };
+    private score?: ScoreDto & { profile?: string | null; status?: string | null };
     private priority = '';
     private rows: ResultDto[] = [];
     private busy = false;
     private pending = false;
+    private cancelling = false;
+    private running = '';
+    private progress?: { processed: number; planned: number; canCancel: boolean } | null;
     private error = '';
 
     constructor() {
@@ -62,6 +65,8 @@ export default class DocumentWidgetElement extends UmbLitElement {
         const response = await fetch(root + path, {
             method, signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + token }
         });
+        // The audit ended before the cancellation arrived. The next poll shows its result.
+        if (response.status === 409 && path.endsWith('/cancel')) return null;
         if (response.status === 409) throw new Error(t('Site audit already running.'));
         if (!response.ok) {
             if (response.status === 401) throw new Error(t('Session expired. Sign in again.'));
@@ -77,7 +82,8 @@ export default class DocumentWidgetElement extends UmbLitElement {
         this.request?.abort();
         const { signal } = this.request = new AbortController();
         this.error = '';
-        this.pending = false;
+        this.pending = this.cancelling = false;
+        this.progress = undefined;
         if (action === 'latest') { this.selectedRun = resultId; if (!resultId) this.audits = []; }
         if (action === 'latest') { this.rows = []; this.score = undefined; }
         this.busy = !!this.identity;
@@ -99,13 +105,15 @@ export default class DocumentWidgetElement extends UmbLitElement {
             }
             while (!signal.aborted) {
                 this.pending = result.status === 'Running';
+                this.progress = result.progress;
+                this.running = query.get('runId') ?? '';
                 this.score = result;
                 if (action === 'latest') this.priority = '';
                 this.rows = result.results;
                 this.audits = result.history;
                 this.selectedRun = this.rows[0]?.auditRunId ?? '';
-                if (result.status === 'Failed' || result.status === 'Cancelled')
-                    this.error = t('The audit did not finish. These results are incomplete.');
+                if (result.status === 'Failed') this.error = t('The audit did not finish. These results are incomplete.');
+                if (result.status === 'Cancelled') this.error = t('Audit cancelled. Partial results retained.');
                 if (!this.pending) break;
                 this.busy = false;
                 this.requestUpdate();
@@ -122,7 +130,36 @@ export default class DocumentWidgetElement extends UmbLitElement {
         }
     }
 
+    private async cancel() {
+        const signal = this.request?.signal;
+        if (!signal || !this.running) return;
+        this.cancelling = true;
+        this.error = '';
+        this.requestUpdate();
+        try {
+            await this.send('/seogeoaudit/runs/' + encodeURIComponent(this.running) + '/cancel', 'POST', signal);
+        } catch (error) {
+            if (signal.aborted) return;
+            this.cancelling = false;
+            this.error = (error as Error).message;
+            this.requestUpdate();
+        }
+    }
+
+    private renderProgress() {
+        const p = this.progress;
+        // Without numbers, for example when another server runs the audit, the bar only shows activity.
+        return html`<div class="progress">
+            ${p?.planned ? html`<progress aria-label=${t('Audit progress')} max=${p.planned} value=${p.processed}></progress>
+                <span>${t('{0} of {1} checks done', p.processed, p.planned)}</span>`
+                : html`<progress aria-label=${t('Audit progress')}></progress>`}
+            ${p?.canCancel || this.cancelling ? html`<button ?disabled=${this.cancelling} @click=${this.cancel}>
+                ${this.cancelling ? t('Cancelling…') : t('Cancel audit')}</button>` : nothing}
+        </div>`;
+    }
+
     override render() {
+        const complete = !this.pending && !['Failed', 'Cancelled'].includes(this.score?.status ?? '');
         const score = this.score?.hasScore ? this.score.healthScore : null;
         const issues = this.rows.filter(r => r.status === 'Failed' || r.status === 'Error').sort(compareIssues);
         return html`
@@ -135,14 +172,15 @@ export default class DocumentWidgetElement extends UmbLitElement {
                     <text x="40" y="46" text-anchor="middle">${score == null ? '—' : num(score)}</text>
                 </svg>`}
                 <h2>${t('Page health')}</h2>
-                ${this.score && !this.pending ? html`<span>${t('Coverage')} ${num(this.score.coverage)}%${this.score.profile ? ' · ' + t('Profile') + ' ' + this.score.profile : ''}</span>` : nothing}
-                <button ?disabled=${this.busy || !this.identity} @click=${() => this.load('audit')}>${t('Audit this page')}</button>
+                ${this.score && complete ? html`<span>${t('Coverage')} ${num(this.score.coverage)}%${this.score.profile ? ' · ' + t('Profile') + ' ' + this.score.profile : ''}</span>` : nothing}
+                <button ?disabled=${this.busy || this.pending || !this.identity} @click=${() => this.load('audit')}>${t('Audit this page')}</button>
             </header>
             ${this.audits.length ? html`<label>${t('Page history')} <select ?disabled=${this.busy} @change=${(e: Event) =>
                 this.load('latest', (e.target as HTMLSelectElement).value)}>
                 ${this.audits.map(a => html`<option value=${a.id} .selected=${a.id === this.selectedRun}>${localDate(a.startedAtUtc)}</option>`)}
             </select></label>` : nothing}
             ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
+            ${this.pending ? this.renderProgress() : nothing}
             ${this.busy ? html`<p role="status">${t('Working…')}</p>` : this.pending
                 ? html`<p role="status">${t('Page results are ready. Checks that read the whole sitemap or call PageSpeed Insights are still running. The score appears when they finish.')}</p>` : !issues.length
                 ? html`<p>${this.rows.length ? t('No issues found.') : t('No results for this page in the latest completed audit.')}</p>` : nothing}
@@ -167,6 +205,11 @@ export default class DocumentWidgetElement extends UmbLitElement {
         article{border-top:1px solid var(--uui-color-border,#ddd);padding:14px 0;overflow-wrap:anywhere}
         circle{fill:none;stroke-width:7}text{fill:currentColor;font-weight:bold}
         button{margin-left:auto;background:var(--uui-color-interactive,#3544b1);color:white;border:0;border-radius:4px;padding:10px 16px;cursor:pointer}
+        .progress{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+        .progress progress{flex:1 1 200px;height:12px;accent-color:#128253;animation:active 1.6s ease-in-out infinite}
+        .progress button{margin-left:0}
+        @keyframes active{50%{opacity:.55}}
+        @media (prefers-reduced-motion:reduce){.progress progress{animation:none}}
         button:disabled{opacity:.55;cursor:default}[role=alert]{color:#b32632}
     `;
 }
