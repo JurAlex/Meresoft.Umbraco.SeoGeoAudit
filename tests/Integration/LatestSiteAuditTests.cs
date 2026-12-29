@@ -33,8 +33,7 @@ public sealed class LatestSiteAuditTests
         var api = scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();
         foreach (var format in Enum.GetValues<ExportFormat>())
         {
-            using var reader = new StreamReader(await api.ExportAsync(id,format));
-            var text = await reader.ReadToEndAsync();
+            var text = await api.ExportTextAsync(id,format);
             foreach (var key in new[] {"P1","P2","P3"}) Assert.Contains(key,text);
             Assert.Contains("priority", text, StringComparison.OrdinalIgnoreCase);
         }
@@ -89,11 +88,9 @@ public sealed class LatestSiteAuditTests
         Assert.All(dev.Items, row => Assert.Equal("Developer",row.ResolutionTarget));
         Assert.Equal(3,ui.Items.Concat(dev.Items).Select(x => x.Id).Distinct().Count());
         var api = services.GetRequiredService<ISeoGeoAuditService>();
-        using var json = new StreamReader(await api.ExportAsync(id,ExportFormat.Json));
-        var exported = JsonDocument.Parse(await json.ReadToEndAsync()).RootElement.GetProperty("results");
+        var exported = JsonDocument.Parse(await api.ExportTextAsync(id,ExportFormat.Json)).RootElement.GetProperty("results");
         Assert.Equal(1,exported.EnumerateArray().Count(x => x.GetProperty("resolutionTarget").GetString() == "Umbraco"));
-        using var md = new StreamReader(await api.ExportAsync(id,ExportFormat.Markdown));
-        var report = await md.ReadToEndAsync();
+        var report = await api.ExportTextAsync(id,ExportFormat.Markdown);
         Assert.Contains("## Fix in Umbraco (1)",report);
         Assert.Contains("## Developer (2)",report);
         client.DefaultRequestHeaders.Authorization = new("Bearer","reader");

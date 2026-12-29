@@ -1,0 +1,78 @@
+using Meresoft.Umbraco.SeoGeoAudit.Composer;
+using Meresoft.Umbraco.SeoGeoAudit.Data;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using Umbraco.Cms.Infrastructure.Migrations;
+using Umbraco.Cms.Infrastructure.Persistence;
+using Xunit;
+
+namespace Meresoft.Umbraco.SeoGeoAudit.Integration;
+
+/// <summary>Runs only when SEOGEO_SQLSERVER holds a connection string for a disposable SQL Server.</summary>
+public sealed class SqlServerFactAttribute : FactAttribute
+{
+    public SqlServerFactAttribute()
+    {
+        if (SqlServerDatabase.Server == null) Skip = "SEOGEO_SQLSERVER is not set";
+    }
+}
+
+/// <summary>A temporary database with the schema of the plugin's own migrations. Only this database is dropped.</summary>
+public sealed class SqlServerDatabase : IAsyncDisposable
+{
+    public static string? Server => Environment.GetEnvironmentVariable("SEOGEO_SQLSERVER") is { Length: > 0 } value ? value : null;
+
+    private readonly string name = "SeoGeoTest_" + Guid.NewGuid().ToString("N");
+    private string Connect(string database) => new SqlConnectionStringBuilder(Server) { InitialCatalog = database }.ConnectionString;
+
+    public string Connection => Connect(name);
+
+    public AuditDbContext Context() => new(new DbContextOptionsBuilder<AuditDbContext>().UseSqlServer(Connection).Options);
+
+    public static async Task<SqlServerDatabase> CreateAsync()
+    {
+        var database = new SqlServerDatabase();
+        await ExecuteAsync(database.Connect("master"), $"CREATE DATABASE [{database.name}]; ALTER DATABASE [{database.name}] SET RECOVERY SIMPLE");
+        try
+        {
+            foreach (var statement in await MigrationSqlAsync()) await ExecuteAsync(database.Connection, statement);
+            return database;
+        }
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
+    }
+
+    // Collects the statements of the production migrations in their order.
+    private static async Task<List<string>> MigrationSqlAsync()
+    {
+        var statements = new List<string>();
+        var target = Substitute.For<IUmbracoDatabase>();
+        target.Execute(Arg.Do<string>(statements.Add), Arg.Any<object[]>()).Returns(0);
+        var context = Substitute.For<IMigrationContext>();
+        context.Database.Returns(target);
+        context.Logger.Returns(NullLogger<IMigrationContext>.Instance);
+        var plan = AuditMigrationHandler.Plan();
+        for (var state = plan.InitialState; plan.Transitions.TryGetValue(state, out var step) && step != null; state = step.TargetState)
+            await ((AsyncMigrationBase)Activator.CreateInstance(step.MigrationType, context)!).RunAsync();
+        return statements;
+    }
+
+    public static async Task ExecuteAsync(string connection, string sql)
+    {
+        await using var db = new SqlConnection(connection);
+        await db.OpenAsync();
+        await using var command = new SqlCommand(sql, db) { CommandTimeout = 300 };
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        SqlConnection.ClearPool(new SqlConnection(Connection));
+        await ExecuteAsync(Connect("master"), $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]");
+    }
+}

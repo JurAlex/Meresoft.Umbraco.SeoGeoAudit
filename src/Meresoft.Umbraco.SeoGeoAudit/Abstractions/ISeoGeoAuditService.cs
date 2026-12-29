@@ -9,5 +9,7 @@ public interface ISeoGeoAuditService
     Task<AuditDiff> DiffAsync(Guid fromRunId, Guid toRunId, CancellationToken ct = default);
     Task<PageAuditResult> AuditPageAsync(int documentId, string culture, CancellationToken ct = default);
     Task<AutoFixResult> ApplyFixAsync(Guid checkResultId, int userId, CancellationToken ct = default);
-    Task<Stream> ExportAsync(Guid runId, ExportFormat format, CancellationToken ct = default);
+
+    /// <summary>Writes the report to the destination in parts. An unknown run throws before anything is written.</summary>
+    Task ExportAsync(Guid runId, ExportFormat format, Stream destination, CancellationToken ct = default);
 }

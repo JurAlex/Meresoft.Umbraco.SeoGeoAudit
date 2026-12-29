@@ -34,8 +34,7 @@ public sealed class AuditPipelineTests
         Assert.Contains(retired, await response.Content.ReadAsStringAsync());
         db.AuditRunCheckResults.Add(new() { Id = Guid.NewGuid(), AuditRunId = run.Id, CheckId = retired, DetailsJson = "private-answer" });
         await db.SaveChangesAsync();
-        using var export = new StreamReader(await service.ExportAsync(run.Id, ExportFormat.Json));
-        var json = await export.ReadToEndAsync();
+        var json = await service.ExportTextAsync(run.Id, ExportFormat.Json);
         Assert.Contains(retired, json);
         Assert.DoesNotContain("private-answer", json);
     }

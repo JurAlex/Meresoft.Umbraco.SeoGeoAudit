@@ -66,13 +66,7 @@ public sealed class ResultsController(AuditDbContext db) : ControllerBase
         if (issues) query = query.Where(r => r.Status == AuditStatus.Failed || r.Status == AuditStatus.Error);
         if (target == "Recommendation")
             query = query.Where(r => r.Status == AuditStatus.Failed && r.Severity == AuditSeverity.Recommendation);
-        else if (target != null)
-        {
-            var editor = target == "Umbraco";
-            query = query.Where(r => r.Status == AuditStatus.Failed && r.Severity != AuditSeverity.Recommendation &&
-                (r.DocumentId != null && FindingClassification.EditorChecks.Contains(r.CheckId) &&
-                 scopes.Any(s => s.RunId == runId && s.ResultId == r.Id && !string.IsNullOrWhiteSpace(s.EditorField))) == editor);
-        }
+        else if (target != null) query = query.Fixes(db, runId, target == "Umbraco");
         if (checkId != null) query = query.Where(r => r.CheckId == checkId);
         if (url != null) query = exactUrl ? query.Where(r => r.PageUrl == url)
             : query.Where(r => r.PageUrl != null && r.PageUrl.Contains(url));

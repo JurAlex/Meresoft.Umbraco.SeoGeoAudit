@@ -3,7 +3,9 @@ using Meresoft.Umbraco.SeoGeoAudit.Security;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Reporting;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
@@ -28,11 +30,17 @@ public sealed class ExportController(IReportingService reports, Data.AuditDbCont
         };
         try
         {
-            var stream = await reports.ExportAsync(runId, type, ct);
-            return File(stream, mime + "; charset=utf-8", $"audit-{runId}.{extension}");
+            Response.ContentType = mime + "; charset=utf-8";
+            var disposition = new ContentDispositionHeaderValue("attachment");
+            disposition.SetHttpFileName($"audit-{runId}.{extension}");
+            Response.Headers.ContentDisposition = disposition.ToString();
+            // A failure after the first part aborts the connection, so the browser reports a broken download.
+            await reports.ExportAsync(runId, type, Response.Body, ct);
+            return new EmptyResult();
         }
-        catch (KeyNotFoundException)
+        catch (KeyNotFoundException) when (!Response.HasStarted)
         {
+            Response.Clear();
             return NotFound();
         }
     }

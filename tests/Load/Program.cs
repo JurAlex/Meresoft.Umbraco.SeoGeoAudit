@@ -138,7 +138,8 @@ foreach (var mode in new[] {"cold","warm"})
     Check(unexpected.Length == 0, $"{unexpected.Length} page request counts differ from one: " +
         string.Join(", ",unexpected.Take(20).Select(id => $"/{id}={calls.GetValueOrDefault("/"+id)}")));
     Require(host.PsiCalls.Count==10 && host.PsiCalls.Count(x=>x=="mobile")==5, "PSI limit");
-    using var report = await service.ExportAsync(run.Id,ExportFormat.Json,ct);
+    using var report = new MemoryStream();
+    await service.ExportAsync(run.Id,ExportFormat.Json,report,ct);
     var p95 = times.Order().ElementAt((int)Math.Ceiling(times.Count*.95)-1);
     Console.WriteLine(JsonSerializer.Serialize(new {pages,mode,seconds=watch.Elapsed.TotalSeconds,p95,
         peakBytes=highWater,peak,queries,bytes=report.Length,

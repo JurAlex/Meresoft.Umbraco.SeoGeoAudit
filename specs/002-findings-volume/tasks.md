@@ -5,15 +5,15 @@
 
 ## Phase 1: Основа
 
-- [ ] T001 Тестовая база на настоящем SQL Server по `SEOGEO_SQLSERVER` и настоящим миграциям в `tests/Integration/SqlServerTests.cs`
+- [x] T001 Тестовая база на настоящем SQL Server по `SEOGEO_SQLSERVER` и настоящим миграциям в `tests/Integration/SqlServerTests.cs`
 
 ## Phase 2: US3 — экспорт (P2, раньше US1: он снимает риск роста `DetailsJson`)
 
 Независимая проверка: выгрузка совпадает с прежней по полям, запись идёт частями.
 
-- [ ] T002 [US3] Тесты: форма JSON, CSV и Markdown прежняя, запись частями, обрыв при сбое — `tests/Integration/ExportTests.cs` и SQL Server
-- [ ] T003 [US3] `StreamByRunAsync` в `src/.../Abstractions/ICheckResultRepository.cs` и `src/.../Data/Repositories/CheckResultRepository.cs`
-- [ ] T004 [US3] Потоковая запись в `src/.../Reporting/ReportingService.cs`, `ExportController.cs`, `SeoGeoAuditService.cs`
+- [x] T002 [US3] Тесты: форма JSON, CSV и Markdown прежняя, запись частями, обрыв при сбое — `tests/Integration/ExportTests.cs` и SQL Server
+- [x] T003 [US3] Чтение результатов вместе с областью одним запросом в `src/.../Reporting/ReportingService.cs`; интерфейс хранилища не расширяется
+- [x] T004 [US3] Потоковая запись в `src/.../Reporting/ReportingService.cs`, `ExportController.cs`, `SeoGeoAuditService.cs`
 
 ## Phase 3: US1 — все нарушения (P1)
 

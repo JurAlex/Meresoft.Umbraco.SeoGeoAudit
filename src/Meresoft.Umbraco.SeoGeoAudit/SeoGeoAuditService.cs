@@ -31,8 +31,8 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
         ct.IsCancellationRequested ? Task.FromCanceled<AutoFixResult>(ct)
             : Task.FromResult(AutoFixResult.Fail("Automatic changes are unavailable. Review the recommendation.", "not_supported"));
 
-    public Task<Stream> ExportAsync(Guid runId, ExportFormat format, CancellationToken ct = default) =>
-        reports.ExportAsync(runId, format, ct);
+    public Task ExportAsync(Guid runId, ExportFormat format, Stream destination, CancellationToken ct = default) =>
+        reports.ExportAsync(runId, format, destination, ct);
 
     public async Task<AuditDiff> DiffAsync(Guid fromRunId, Guid toRunId, CancellationToken ct = default)
     {

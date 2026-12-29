@@ -14,7 +14,9 @@ internal static class CheckScopes
         string.Equals(id, "tech.robots.ai-crawlers", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>CMS housekeeping that says nothing about the public site.</summary>
-    internal static bool Diagnostic(string id) => id == "umbraco.media.unused";
+    internal const string DiagnosticId = "umbraco.media.unused";
+
+    internal static bool Diagnostic(string id) => id == DiagnosticId;
 
     /// <summary>Site checks that read a page of the site rather than the origin of its domain.</summary>
     internal static bool ReadsHomePage(string id) => id is "schema.organization" or "schema.website";

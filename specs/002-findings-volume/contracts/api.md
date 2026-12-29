@@ -11,4 +11,4 @@
   - CSV: в конец добавлены `ViolationCount` и `Violations` (через ` | `).
   - JSON: нарушения в `DetailsJson`; в `contexts` добавлены `DocumentType`, `TemplateId`.
   - Markdown: в конец таблиц добавлен столбец `Violations`.
-- C#: `ISeoGeoAuditService.ExportAsync` и `IReportingService.ExportAsync` пишут в переданный `Stream`; `DiffAsync` принимает `skip` и `take`; `ICheckResultRepository.StreamByRunAsync` возвращает `IAsyncEnumerable`.
+- C#: `ISeoGeoAuditService.ExportAsync` и `IReportingService.ExportAsync` пишут в переданный `Stream`; `DiffAsync` принимает `skip` и `take`; `ReportingService` читает `AuditDbContext` напрямую.
