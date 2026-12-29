@@ -4,14 +4,17 @@
 
 ### Features
 
-- 97 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
+- 96 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
 - Manual and scheduled runs, published page audits, history, comparisons and CSV, JSON and Markdown exports.
 - Priority trends, sortable findings and full-run export on Dashboard.
 - Separate editorial and developer findings in reports. Copy task uses catalog guidance without sending data to an external model.
 - Umbraco 17 dashboard, history, settings, diagnostics, integration analytics and document widget.
 - Search Console, PageSpeed Insights and Google Business Profile clients and an `llms.txt` generator.
 - Multi-root site discovery, language-aware result scopes and configurable domain mappings.
-- Weighted health v2, assessment coverage, category scores and separate SEO and GEO views.
+- Weighted health v3, assessment coverage, category scores and separate SEO and GEO views.
+- Audit profiles by document type, in the configuration file or in Settings. Checks without a meaning for the page are Not applicable and do not lower coverage.
+- The score is limited to 30% while a site is closed to search engines, with the reason next to it.
+- Nine debatable checks are recommendations without influence on the score. Unused media is a CMS diagnostic, also without influence.
 - Audit progress, cancellation, scheduled-run coordination, stale run recovery and retention.
 - Read-only diagnostics and protected provider credentials.
 
@@ -25,6 +28,16 @@
 - Diagnostics no longer require exactly 97 checks. The host health registration has the tag `seogeoaudit` and can be turned off with `HealthCheck:Enabled`.
 - Regular expressions over site content stop after two seconds. The affected check records an error instead of occupying a worker.
 - Sitemaps with a DTD are rejected and a sitemap index is limited to 500 files. Checks that need a larger sitemap record an error.
+
+- One cause gives one finding. A missing title, description or H1 no longer fails the length, uniqueness and keyword checks as well.
+- `tech.meta-robots.follow` reads the robots meta tag and X-Robots-Tag, as its description says. Both robots directive checks understand `none`.
+- `tech.robots.ai-crawlers` is merged into `geo.ai-crawlers.allowed`. Stored results stay readable.
+- Organization and WebSite markup is checked once per site and origin instead of on every page.
+
+### Upgrade notes
+
+- Scores change without any change to the site. Stored reports keep their version and value, trends break at the version change and comparisons show a warning.
+- The migration `ResultProfiles` adds one nullable column.
 
 ### Quality checks
 

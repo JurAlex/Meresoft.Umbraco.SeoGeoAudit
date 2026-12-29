@@ -9,7 +9,7 @@ public sealed class DescriptionLengthCheck : AuditCheckBase
     public override string Id => "onpage.description.length";
     public override string Title => "Description length";
     public override AuditCategory Category => AuditCategory.OnPage;
-    public override AuditSeverity Severity => AuditSeverity.Warning;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
     public override bool AutoFixable => false;
     public override string Description => "Checks that the description contains 120 to 160 characters";
@@ -19,6 +19,7 @@ public sealed class DescriptionLengthCheck : AuditCheckBase
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         var length = OnPageHelpers.GetMetaDescription(document).Length;
+        if (length == 0) return CheckResult.NotApplicable("No description on the page");
         var min = Performance.PerformanceHelpers.Threshold(ctx, "DescriptionLengthMin", 120);
         var max = Performance.PerformanceHelpers.Threshold(ctx, "DescriptionLengthMax", 160);
         return length >= min && length <= max

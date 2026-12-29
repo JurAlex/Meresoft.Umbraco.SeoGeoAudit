@@ -9,7 +9,7 @@ public sealed class TitleLengthCheck : AuditCheckBase
     public override string Id => "onpage.title.length";
     public override string Title => "Title length";
     public override AuditCategory Category => AuditCategory.OnPage;
-    public override AuditSeverity Severity => AuditSeverity.Warning;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
     public override bool AutoFixable => false;
     public override string Description => "Checks that the title contains 50 to 60 characters";
@@ -19,6 +19,7 @@ public sealed class TitleLengthCheck : AuditCheckBase
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         var title = OnPageHelpers.GetTitle(document);
+        if (title.Length == 0) return CheckResult.NotApplicable("No title on the page");
         var min = Performance.PerformanceHelpers.Threshold(ctx, "TitleLengthMin", 50);
         var max = Performance.PerformanceHelpers.Threshold(ctx, "TitleLengthMax", 60);
         return title.Length >= min && title.Length <= max

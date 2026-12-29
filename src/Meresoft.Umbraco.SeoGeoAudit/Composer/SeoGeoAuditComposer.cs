@@ -54,6 +54,9 @@ public sealed class SeoGeoAuditComposer : IComposer
         services.AddScoped<SeoGeoAuditService>();
         services.AddScoped<ISeoGeoAuditService>(sp => sp.GetRequiredService<SeoGeoAuditService>());
         services.Configure<PropertyMappingOptions>(builder.Config.GetSection("Meresoft:SeoGeoAudit:PropertyMapping"));
+        services.AddSingleton<IValidateOptions<ProfileOptions>, ProfileOptionsValidator>();
+        services.AddOptions<ProfileOptions>().Bind(builder.Config.GetSection("Meresoft:SeoGeoAudit:Profiles")).ValidateOnStart();
+        services.AddSingleton<DocumentProfiles>();
         services.AddSingleton(TimeProvider.System);
         Diagnostics.AuditHealthCheck.Register(services, builder.Config);
         services.AddSingleton<RunActivity>();
@@ -93,7 +96,8 @@ public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanE
             .To<AuditLifecycle>("Meresoft.SeoGeoAudit.AuditLifecycle")
             .To<AuditProgressColumns>("Meresoft.SeoGeoAudit.AuditProgressColumns")
             .To<SourceRoots>("Meresoft.SeoGeoAudit.SourceRoots")
-            .To<SiteAuditReports>("Meresoft.SeoGeoAudit.SiteAuditReports");
+            .To<SiteAuditReports>("Meresoft.SeoGeoAudit.SiteAuditReports")
+            .To<ResultProfiles>("Meresoft.SeoGeoAudit.ResultProfiles");
         await new Upgrader(plan).ExecuteAsync(executor, scopes, keys);
     }
 }

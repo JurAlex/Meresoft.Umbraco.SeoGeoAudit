@@ -54,6 +54,8 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             ct.ThrowIfCancellationRequested();
             var before = previous.GetValueOrDefault(key, AuditStatus.Skipped);
             var after = current.GetValueOrDefault(key, AuditStatus.Skipped);
+            // A check that lost its subject was not fixed.
+            if (after == AuditStatus.NotApplicable) continue;
             if (before == AuditStatus.Failed && after == AuditStatus.Failed) persistent++;
             else if (before == AuditStatus.Failed) resolved++;
             else if (after == AuditStatus.Failed) added++;
@@ -72,6 +74,15 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             FromRunId = fromRunId, ToRunId = toRunId, NewIssues = added,
             ResolvedIssues = resolved, PersistentIssues = persistent, Entries = entries
         };
+    }
+
+    // Site markup belongs to the home page of the document's site.
+    private async Task<string?> HomeUrlAsync(AuditContext ctx, IUmbracoContext umbraco)
+    {
+        if (ctx.Page == null || umbraco.Content == null ||
+            await umbraco.Content.GetByIdAsync(Security.AuditAccess.Root(ctx.Page)) is not { } root || !root.IsPublished(ctx.Culture)) return null;
+        var url = root.Url(services.GetRequiredService<IPublishedUrlProvider>(), ctx.Culture, UrlMode.Absolute);
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is ("http" or "https") ? url : null;
     }
 
     public async Task<PageAuditResult> AuditPageAsync(int documentId, string culture, CancellationToken ct = default)
@@ -98,6 +109,10 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
         try
         {
             var rows = new List<AuditRunCheckResult>();
+            var profile = (services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions()))
+                .For(ctx.Page?.ContentType.Alias);
+            ctx = ctx.With(ctx.Url, profile.Limits(ctx.Thresholds));
+            var home = ctx.With(await HomeUrlAsync(ctx, reference.UmbracoContext) ?? ctx.Url, ctx.Thresholds);
             var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
             foreach (var check in registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation))
             {
@@ -107,7 +122,8 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 CheckResult outcome;
                 try
                 {
-                    outcome = await check.ExecuteAsync(ctx, timeout.Token);
+                    outcome = profile.Exclude.Contains(check.Id) ? CheckResult.NotApplicable(profile.Reason)
+                        : await check.ExecuteAsync(CheckScopes.ReadsHomePage(check.Id) ? home : ctx, timeout.Token);
                 }
                 catch (OperationCanceledException) when (!deadline.IsCancellationRequested)
                 {
@@ -135,7 +151,10 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 {
                     var field = row.Status == AuditStatus.Failed
                         ? await FindingClassification.EditorFieldAsync(ctx, row.CheckId, deadline.Token) : null;
-                    db.Add(new ResultScope(row.Id, run.Id, site, culture) { SourceRootId = root, EditorField = field });
+                    db.Add(new ResultScope(row.Id, run.Id, site, culture)
+                    {
+                        SourceRootId = root, EditorField = field, Profile = CheckScopes.IsPage(row.CheckId) ? profile.Name : null
+                    });
                 }
             }
             await results.BulkInsertAsync(rows, ct);
@@ -161,6 +180,15 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             throw;
         }
     }
+}
+
+internal static class AuditContextExtensions
+{
+    internal static AuditContext With(this AuditContext ctx, string url, IReadOnlyDictionary<string, string> thresholds) => new()
+    {
+        Page = ctx.Page, Url = url, Culture = ctx.Culture, SiteDomain = ctx.SiteDomain, Http = ctx.Http,
+        Services = ctx.Services, Thresholds = thresholds
+    };
 }
 
 internal static class SinglePageCrawler

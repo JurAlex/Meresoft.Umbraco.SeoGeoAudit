@@ -4,6 +4,8 @@
 
 Use the ID from a finding to locate its rule. Priority and resolution target apply only to failures. A confirmed field requires a document and evidence that the template uses its value. Developer means that someone should investigate the implementation. Editors may still own the underlying content.
 
+Priority R marks a recommendation. It has no weight in the score. A document type's [audit profile](configuration.md#audit-profiles) can make a page check not applicable.
+
 The scope below describes a full crawl. Page means each published document and language, Domain means each distinct origin, Root means each site and origin pair, and Installation runs once in a global crawl. A single-document audit also runs shared domain and root checks. See [execution scopes](architecture.md#tree-traversal).
 
 Limits are fixed unless a setting is named. HTML checks inspect the server response before JavaScript executes. A check can stop at its first finding. A passing heuristic cannot guarantee ranking, indexing, rich results or citation by a search engine.
@@ -20,9 +22,8 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`tech.http.status-5xx`](#techhttpstatus-5xx) | HTTP 5xx responses | Technical | Critical | Both | P1 | Developer |
 | [`tech.https.final`](#techhttpsfinal) | Page served over HTTPS | Technical | Critical | Both | P1 | Developer |
 | [`tech.https.mixed-content`](#techhttpsmixed-content) | HTTPS mixed content | Technical | Critical | Both | P1 | Developer |
-| [`tech.meta-robots.follow`](#techmeta-robotsfollow) | Internal link follow directives | Technical | Warning | Seo | P2 | Developer |
+| [`tech.meta-robots.follow`](#techmeta-robotsfollow) | Page follow directive | Technical | Warning | Seo | P2 | Developer |
 | [`tech.meta-robots.noindex`](#techmeta-robotsnoindex) | Public page indexability | Technical | Critical | Both | P1 | Developer |
-| [`tech.robots.ai-crawlers`](#techrobotsai-crawlers) | AI crawler access | Technical | Info | Geo | P3 | Developer |
 | [`tech.robots.exists`](#techrobotsexists) | robots.txt accessibility | Technical | Critical | Both | P1 | Developer |
 | [`tech.robots.sitemap-link`](#techrobotssitemap-link) | Sitemap directive in robots.txt | Technical | Warning | Both | P2 | Developer |
 | [`tech.robots.valid`](#techrobotsvalid) | robots.txt syntax | Technical | Warning | Both | P2 | Developer |
@@ -33,7 +34,7 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`onpage.breadcrumbs`](#onpagebreadcrumbs) | Breadcrumb navigation | OnPage | Warning | Both | P2 | Developer |
 | [`onpage.charset`](#onpagecharset) | Early charset declaration | OnPage | Warning | Seo | P2 | Developer |
 | [`onpage.description.exists`](#onpagedescriptionexists) | Meta description | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
-| [`onpage.description.length`](#onpagedescriptionlength) | Description length | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.description.length`](#onpagedescriptionlength) | Description length | OnPage | Recommendation | Both | R | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.description.unique`](#onpagedescriptionunique) | Unique description | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.h1.exists`](#onpageh1exists) | Main heading | OnPage | Critical | Both | P1 | Developer |
 | [`onpage.h1.unique`](#onpageh1unique) | Single H1 | OnPage | Warning | Both | P2 | Developer |
@@ -48,7 +49,7 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`onpage.og.tags`](#onpageogtags) | Open Graph metadata | OnPage | Warning | Seo | P2 | Developer |
 | [`onpage.title.exists`](#onpagetitleexists) | Page title | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.title.keyword-position`](#onpagetitlekeyword-position) | Title keyword placement | OnPage | Info | Seo | P3 | Developer |
-| [`onpage.title.length`](#onpagetitlelength) | Title length | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.title.length`](#onpagetitlelength) | Title length | OnPage | Recommendation | Both | R | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.title.unique`](#onpagetitleunique) | Unique title | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.twitter.tags`](#onpagetwittertags) | Twitter Card metadata | OnPage | Info | Seo | P3 | Developer |
 | [`onpage.viewport`](#onpageviewport) | Responsive viewport | OnPage | Critical | Seo | P1 | Developer |
@@ -57,12 +58,12 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`content.chunkability`](#contentchunkability) | Paragraph structure | Content | Info | Geo | P3 | Developer |
 | [`content.citations`](#contentcitations) | External citations | Content | Info | Geo | P3 | Developer |
 | [`content.duplicate`](#contentduplicate) | Duplicate content | Content | Warning | Both | P2 | Developer |
-| [`content.faq.block`](#contentfaqblock) | Frequently asked questions | Content | Info | Geo | P3 | Developer |
+| [`content.faq.block`](#contentfaqblock) | Frequently asked questions | Content | Recommendation | Geo | R | Developer |
 | [`content.freshness`](#contentfreshness) | Content freshness | Content | Info | Both | P3 | Developer |
 | [`content.front-loading`](#contentfront-loading) | Opening paragraph | Content | Info | Geo | P3 | Developer |
 | [`content.nap-consistency`](#contentnap-consistency) | Contact information consistency | Content | Warning | Both | P2 | Developer |
 | [`content.published-date`](#contentpublished-date) | Publication date | Content | Info | Both | P3 | Developer |
-| [`content.question-headings`](#contentquestion-headings) | Question headings | Content | Info | Geo | P3 | Developer |
+| [`content.question-headings`](#contentquestion-headings) | Question headings | Content | Recommendation | Geo | R | Developer |
 | [`content.thin`](#contentthin) | Content length | Content | Warning | Both | P2 | Developer |
 | [`content.updated-date`](#contentupdated-date) | Update date | Content | Info | Both | P3 | Developer |
 | [`schema.article`](#schemaarticle) | Article markup | Schema | Warning | Both | P2 | Developer |
@@ -93,22 +94,22 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`geo.ai-crawlers.allowed`](#geoai-crawlersallowed) | AI crawler access | Geo | Warning | Geo | P2 | Developer |
 | [`geo.ai-visibility.gsc`](#geoai-visibilitygsc) | Generative search visibility | Geo | Info | Geo | P3 | Developer |
 | [`geo.entity.linking`](#geoentitylinking) | Organization identity links | Geo | Info | Geo | P3 | Developer |
-| [`geo.llms-txt.exists`](#geollms-txtexists) | llms.txt availability | Geo | Info | Geo | P3 | Developer |
-| [`geo.llms-txt.valid`](#geollms-txtvalid) | llms.txt structure | Geo | Info | Geo | P3 | Developer |
+| [`geo.llms-txt.exists`](#geollms-txtexists) | llms.txt availability | Geo | Recommendation | Geo | R | Developer |
+| [`geo.llms-txt.valid`](#geollms-txtvalid) | llms.txt structure | Geo | Recommendation | Geo | R | Developer |
 | [`geo.nap.gbp`](#geonapgbp) | Business profile consistency | Geo | Warning | Both | P2 | Developer |
-| [`geo.quotes.data-backed`](#geoquotesdata-backed) | Supporting facts and quotations | Geo | Info | Geo | P3 | Developer |
-| [`geo.structured-summary`](#geostructured-summary) | Structured summary | Geo | Info | Geo | P3 | Developer |
-| [`geo.topic-depth`](#geotopic-depth) | Topic depth | Geo | Info | Geo | P3 | Developer |
+| [`geo.quotes.data-backed`](#geoquotesdata-backed) | Supporting facts and quotations | Geo | Recommendation | Geo | R | Developer |
+| [`geo.structured-summary`](#geostructured-summary) | Structured summary | Geo | Recommendation | Geo | R | Developer |
+| [`geo.topic-depth`](#geotopic-depth) | Topic depth | Geo | Recommendation | Geo | R | Developer |
 | [`umbraco.content.seo-fields-empty`](#umbracocontentseo-fields-empty) | Empty SEO properties | Umbraco | Warning | Both | P2 | Developer |
 | [`umbraco.cultures.domains-map`](#umbracoculturesdomains-map) | Culture domain mapping | Umbraco | Critical | Both | P1 | Developer |
 | [`umbraco.doctype.no-template`](#umbracodoctypeno-template) | Published pages without templates | Umbraco | Info | Both | P3 | Developer |
 | [`umbraco.exclude-paths.applied`](#umbracoexclude-pathsapplied) | Excluded paths | Umbraco | Info | Both | P3 | Developer |
 | [`umbraco.media.alt-missing`](#umbracomediaalt-missing) | Media alternative text | Umbraco | Warning | Both | P2 | Developer |
-| [`umbraco.media.unused`](#umbracomediaunused) | Unused media | Umbraco | Info | Both | P3 | Developer |
+| [`umbraco.media.unused`](#umbracomediaunused) | Unused media | Umbraco | Recommendation | Both | R | Developer |
 | [`umbraco.published-state.consistency`](#umbracopublished-stateconsistency) | Publication across cultures | Umbraco | Warning | Both | P2 | Developer |
 | [`umbraco.templates.master-seo-blocks`](#umbracotemplatesmaster-seo-blocks) | Master template SEO blocks | Umbraco | Critical | Both | P1 | Developer |
 
-## Technical (20)
+## Technical (19)
 
 ### tech.canonical.conflict
 
@@ -192,27 +193,19 @@ On HTTPS pages fail on an explicit http:// source in img, script or iframe, or h
 
 ### tech.meta-robots.follow
 
-**Internal link follow directives** · Page · Technical · Warning · Seo · P2 · Developer
+**Page follow directive** · Page · Technical · Warning · Seo · P2 · Developer
 
-Fail when an anchor resolves to the same host and its rel tokens contain nofollow.
+Fail when a robots meta tag or an X-Robots-Tag response header contains nofollow or none. Links with rel="nofollow" belong to onpage.links.nofollow-internal.
 
-**Recommendation** — Remove nofollow from internal links that crawlers should follow
+**Recommendation** — Remove nofollow from pages whose links crawlers should follow
 
 ### tech.meta-robots.noindex
 
 **Public page indexability** · Page · Technical · Critical · Both · P1 · Developer
 
-Skip excluded paths. Fail on noindex in robots metadata or any X-Robots-Tag response header.
+Skip excluded paths. Fail on noindex or none in robots metadata or any X-Robots-Tag response header.
 
 **Recommendation** — Remove noindex directives from pages intended for indexing
-
-### tech.robots.ai-crawlers
-
-**AI crawler access** · Domain · Technical · Info · Geo · P3 · Developer
-
-Fail when robots.txt contains Disallow: / for * or GPTBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot or Bytespider. Review intentional restrictions before changing policy.
-
-**Recommendation** — Review root disallow rules for the named bot and wildcard groups
 
 ### tech.robots.exists
 
@@ -298,9 +291,9 @@ Require nonempty trimmed content in meta name="description".
 
 ### onpage.description.length
 
-**Description length** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
+**Description length** · Page · OnPage · Recommendation · Both · R · Umbraco UI if confirmed, otherwise Developer
 
-Trim the description and count UTF-16 code units. Accept `DescriptionLengthMin` through `DescriptionLengthMax` inclusive (120–160 by default). Missing text has length zero.
+Trim the description and count UTF-16 code units. Accept `DescriptionLengthMin` through `DescriptionLengthMax` inclusive (120–160 by default). Not applicable without a description.
 
 **Recommendation** — Edit the description to fit the 120–160 character range
 
@@ -308,7 +301,7 @@ Trim the description and count UTF-16 code units. Accept `DescriptionLengthMin` 
 
 **Unique description** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
-Fail if another same-host sitemap page has the same nonempty trimmed description, ignoring case. Empty descriptions pass this check and can fail existence.
+Fail if another same-host sitemap page has the same trimmed description, ignoring case. Not applicable without a description.
 
 **Recommendation** — Give each page a distinct summary
 
@@ -324,7 +317,7 @@ Require at least one H1 element. Empty text is tested separately.
 
 **Single H1** · Page · OnPage · Warning · Both · P2 · Developer
 
-Require exactly one H1 element. Zero also fails.
+Fail on more than one H1 element. Not applicable without an H1, which onpage.h1.exists reports.
 
 **Recommendation** — Use one H1 and lower levels for subsections
 
@@ -388,7 +381,7 @@ Require at least `MinInternalLinks` anchors (default 3) whose href resolves to t
 
 **Internal nofollow links** · Page · OnPage · Warning · Seo · P2 · Developer
 
-Fail on a same-host link with a nofollow rel token, ignoring case. This and the technical follow rule can both contribute to a report.
+Fail on a same-host link with a nofollow rel token, ignoring case.
 
 **Recommendation** — Remove nofollow from internal links
 
@@ -412,15 +405,15 @@ Require nonempty trimmed title text.
 
 **Title keyword placement** · Page · OnPage · Info · Seo · P3 · Developer
 
-Require the first whitespace-separated title token to occur in an H1 or meta description as a case-insensitive substring. Skip an empty title.
+Require the first whitespace-separated title token to occur in an H1 or meta description as a case-insensitive substring. Not applicable without a title, or when the page has neither an H1 nor a description.
 
 **Recommendation** — Include the main title keyword naturally in the description or H1
 
 ### onpage.title.length
 
-**Title length** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
+**Title length** · Page · OnPage · Recommendation · Both · R · Umbraco UI if confirmed, otherwise Developer
 
-Trim title text and count UTF-16 code units. Accept `TitleLengthMin` through `TitleLengthMax` inclusive (50–60 by default). Missing text has length zero.
+Trim title text and count UTF-16 code units. Accept `TitleLengthMin` through `TitleLengthMax` inclusive (50–60 by default). Not applicable without a title.
 
 **Recommendation** — Edit the title to fit the 50–60 character range
 
@@ -428,7 +421,7 @@ Trim title text and count UTF-16 code units. Accept `TitleLengthMin` through `Ti
 
 **Unique title** · Page · OnPage · Critical · Both · P1 · Umbraco UI if confirmed, otherwise Developer
 
-Fail when another same-host sitemap page has the same nonempty trimmed title, ignoring case. Distinct paths include query strings and ignore trailing slashes.
+Fail when another same-host sitemap page has the same trimmed title, ignoring case. Distinct paths include query strings and ignore trailing slashes. Not applicable without a title.
 
 **Recommendation** — Write a distinct title for each page
 
@@ -492,7 +485,7 @@ Skip below five tokens. Compare sets of consecutive five-word windows of lowerca
 
 ### content.faq.block
 
-**Frequently asked questions** · Page · Content · Info · Geo · P3 · Developer
+**Frequently asked questions** · Page · Content · Recommendation · Geo · R · Developer
 
 Require FAQPage markup, a question in a details summary or a section heading containing FAQ or Frequently asked questions. The question test uses the same English prefixes and question mark rule as question headings.
 
@@ -532,7 +525,7 @@ Require a parseable publication date. Prefer article:published_time, then JSON-L
 
 ### content.question-headings
 
-**Question headings** · Page · Content · Info · Geo · P3 · Developer
+**Question headings** · Page · Content · Recommendation · Geo · R · Developer
 
 Skip below three headings across H1–H6. Otherwise require an H2, H3 or H4 ending in ? or starting with How, What, Why, When, Where or Who as a word, ignoring case.
 
@@ -606,9 +599,9 @@ Require LocalBusiness if the type alias includes contact, location or branch, a 
 
 ### schema.organization
 
-**Organization markup** · Page · Schema · Warning · Both · P2 · Developer
+**Organization markup** · Root · Schema · Warning · Both · P2 · Developer
 
-Require an Organization node in the page JSON-LD.
+Require an Organization node in the JSON-LD of one page per site and origin: the first page of the crawl, normally the home page.
 
 **Recommendation** — Add Organization structured data
 
@@ -654,9 +647,9 @@ Check property presence by exact name. Organization and WebSite need name and ur
 
 ### schema.website
 
-**WebSite markup** · Page · Schema · Warning · Both · P2 · Developer
+**WebSite markup** · Root · Schema · Warning · Both · P2 · Developer
 
-Require a WebSite node in the page JSON-LD.
+Require a WebSite node in the JSON-LD of one page per site and origin: the first page of the crawl, normally the home page.
 
 **Recommendation** — Add WebSite structured data
 
@@ -786,7 +779,7 @@ Require at least two distinct absolute HTTP(S) Organization sameAs URLs, scalar 
 
 ### geo.llms-txt.exists
 
-**llms.txt availability** · Domain · Geo · Info · Geo · P3 · Developer
+**llms.txt availability** · Domain · Geo · Recommendation · Geo · R · Developer
 
 Require HTTP 200 from /llms.txt at the site origin.
 
@@ -794,7 +787,7 @@ Require HTTP 200 from /llms.txt at the site origin.
 
 ### geo.llms-txt.valid
 
-**llms.txt structure** · Domain · Geo · Info · Geo · P3 · Developer
+**llms.txt structure** · Domain · Geo · Recommendation · Geo · R · Developer
 
 Skip unless /llms.txt returns 200. Require at least one Markdown link under a level 1–6 heading. Each parsed link must be HTTP(S) or root-relative with a single leading slash and no backslash.
 
@@ -810,7 +803,7 @@ Compare the first LocalBusiness with the mapped Business Profile. Compare name a
 
 ### geo.quotes.data-backed
 
-**Supporting facts and quotations** · Page · Geo · Info · Geo · P3 · Developer
+**Supporting facts and quotations** · Page · Geo · Recommendation · Geo · R · Developer
 
 Skip below 500 words. Require at least three numeric occurrences in main text or a blockquote or cite element. The test does not verify the accuracy of claims.
 
@@ -818,7 +811,7 @@ Skip below 500 words. Require at least three numeric occurrences in main text or
 
 ### geo.structured-summary
 
-**Structured summary** · Page · Geo · Info · Geo · P3 · Developer
+**Structured summary** · Page · Geo · Recommendation · Geo · R · Developer
 
 Skip at 1,000 words or fewer. Longer pages need an aside, or a section or div with class summary, tldr or key-points.
 
@@ -826,9 +819,9 @@ Skip at 1,000 words or fewer. Longer pages need an aside, or a section or div wi
 
 ### geo.topic-depth
 
-**Topic depth** · Page · Geo · Info · Geo · P3 · Developer
+**Topic depth** · Page · Geo · Recommendation · Geo · R · Developer
 
-Require three other sitemap paths each sharing at least two distinct title words of two or more characters with this title. Comparison ignores case. A title with fewer than two keywords fails.
+Require three other sitemap paths each sharing at least two distinct title words of two or more characters with this title. Comparison ignores case. A title with fewer than two keywords fails. Not applicable without a title.
 
 **Recommendation** — Develop at least three related pages with descriptive titles
 
@@ -876,9 +869,9 @@ For each media type whose alias contains image, require a nonblank alt or umbrac
 
 ### umbraco.media.unused
 
-**Unused media** · Installation · Umbraco · Info · Both · P3 · Developer
+**Unused media** · Installation · Umbraco · Recommendation · Both · R · Developer
 
-Fail when more than 20% of media items lack a reference by key, numeric ID or file path in edited or published content values. Verify template and external uses manually before removing anything.
+CMS diagnostic without influence on the score. Fail when more than 20% of media items lack a reference by key, numeric ID or file path in edited or published content values. Verify template and external uses manually before removing anything.
 
 **Recommendation** — Review unreferenced media before removing files
 

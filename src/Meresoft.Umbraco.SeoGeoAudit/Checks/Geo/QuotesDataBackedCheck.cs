@@ -12,7 +12,7 @@ public sealed class QuotesDataBackedCheck : AuditCheckBase
     public override string Id => "geo.quotes.data-backed";
     public override string Title => "Supporting facts and quotations";
     public override AuditCategory Category => AuditCategory.Geo;
-    public override AuditSeverity Severity => AuditSeverity.Info;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
     public override bool AutoFixable => false;
     public override string Description => "Checks long content for numeric facts, quotations or citations";

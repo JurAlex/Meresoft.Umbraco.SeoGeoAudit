@@ -40,7 +40,7 @@ async function bundle(component: string) {
     return result.outputFiles[0].text;
 }
 
-type Mount = (component: 'analytics' | 'dashboard' | 'document-widget') => Promise<void>;
+type Mount = (component: 'analytics' | 'dashboard' | 'document-widget' | 'settings') => Promise<void>;
 export const test = base.extend<{ mount: Mount }>({
     channel: existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? 'chrome' : undefined,
     mount: async ({ page }, use) => {

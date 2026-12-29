@@ -6,7 +6,7 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Tests.Checks.Technical;
 
 public sealed class MetaRobotsFollowCheckTests() : AuditCheckTestBase(new MetaRobotsFollowCheck())
 {
-    protected override AuditContext Passing() => WithHtml("<a href='https://other.test' rel=nofollow>External</a>");
+    protected override AuditContext Passing() => WithHtml("<meta name=robots content=index><a href='/page' rel=nofollow>Internal</a>");
 
-    protected override AuditContext Failing() => WithHtml("<a href='/page' rel=nofollow>Internal</a>");
+    protected override AuditContext Failing() => WithHtml("<meta name=robots content=nofollow>");
 }

@@ -13,6 +13,8 @@ public sealed record RunResultDto(Guid Id, Guid AuditRunId, string CheckId, stri
     public Guid? DocumentKey { get; init; }
     public int? SiteId { get; init; }
     public string? Culture { get; init; }
+    public string? Profile { get; init; }
+    public bool Diagnostic => Engine.CheckScopes.Diagnostic(CheckId);
 
     internal static RunResultDto From(AuditRunCheckResult r, string? field = null, bool canOpen = false) => new(r.Id, r.AuditRunId, r.CheckId,
         r.Category.ToString(), r.Severity.ToString(), r.Status.ToString(), Engine.CheckScopes.Retired(r.CheckId) ? null : r.Message, r.PageUrl, r.DocumentId,

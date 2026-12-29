@@ -1,4 +1,4 @@
-import { t } from './localization.js';
+import { checkTitle, t } from './localization.js';
 import { AuditApi, localDate } from './audit-api.js';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth';
@@ -146,6 +146,61 @@ export default class SettingsElement extends UmbLitElement {
             <output aria-live="polite">${this.aliasStatus}</output>
         </fieldset></form>`;
     }
+
+    private profiles?: { types: string[]; profiles: { name: string; exclude: string[] }[]; file: Record<string,string>; saved: Record<string,string> };
+    private profileType = '';
+    private profileStatus = '';
+    private readonly profileUrl = '/umbraco/management/api/v1/seogeoaudit/settings/profiles';
+
+    private async saveProfile(event: SubmitEvent) {
+        event.preventDefault();
+        const type = this.profileType;
+        const profile = String(new FormData(event.currentTarget as HTMLFormElement).get('profile'));
+        const { signal } = this.request = new AbortController();
+        this.busy = true;
+        this.requestUpdate();
+        try {
+            const token = await (await this.getContext(UMB_AUTH_CONTEXT))?.getLatestToken();
+            const response = await fetch(this.profileUrl + '?' + new URLSearchParams({ type, profile }), {
+                method: 'PUT', signal, headers: { Authorization: 'Bearer ' + token }
+            });
+            if (signal.aborted) return;
+            if (!response.ok) throw new Error(t('Profile update failed (HTTP {0}).', response.status));
+            if (profile) this.profiles!.saved[type] = profile;
+            else delete this.profiles!.saved[type];
+            this.profileStatus = t('Profile saved. It applies to the next audit.');
+        } catch (e) {
+            if (!signal.aborted) this.profileStatus = (e as Error).message;
+        } finally {
+            if (!signal.aborted) { this.busy = false; this.requestUpdate(); }
+        }
+    }
+
+    private profileForm() {
+        if (!this.profiles?.types.length) return nothing;
+        const { types, profiles, file, saved } = this.profiles;
+        // Aliases are matched without regard to case on the server.
+        const find = (values: Record<string,string>) =>
+            Object.entries(values).find(([type]) => type.toLowerCase() === this.profileType.toLowerCase())?.[1];
+        const current = find(saved), base = find(file) ?? 'default';
+        const exclude = profiles.find(p => p.name.toLowerCase() === (current ?? base).toLowerCase())?.exclude ?? [];
+        return html`<form @submit=${this.saveProfile}><fieldset ?disabled=${this.busy}>
+            <legend>${t('Audit profiles')}</legend>
+            <label>${t('Document type')}<select @change=${(e: Event) => {
+                this.profileType = (e.target as HTMLSelectElement).value; this.profileStatus = ''; this.requestUpdate();
+            }}>${types.map(type => html`<option .selected=${type === this.profileType}>${type}</option>`)}</select></label>
+            <label>${t('Profile')}<select name="profile">
+                <option value="" .selected=${!current}>${t('From configuration · {0}', base)}</option>
+                ${profiles.map(p => html`<option value=${p.name} .selected=${p.name === current}>${p.name}</option>`)}
+            </select></label>
+            <button>${t('Save profile')}</button>
+            <output aria-live="polite">${this.profileStatus}</output>
+            ${exclude.length ? html`<details><summary>${t('Checks that do not apply')} · ${exclude.length}</summary>
+                <ul>${exclude.map(id => html`<li>${checkTitle(id)} <code>${id}</code></li>`)}</ul></details>`
+                : html`<p>${t('Every check applies to this type.')}</p>`}
+        </fieldset></form>`;
+    }
+
     private sites?: { siteId: number; domain: string }[];
     private connection = '';
     private readonly integrationsUrl = '/umbraco/management/api/v1/seogeoaudit/integrations';
@@ -241,9 +296,13 @@ export default class SettingsElement extends UmbLitElement {
                 const list = sites.ok ? await sites.json() : undefined;
                 const fields = await fetch(this.fieldUrl, { headers: { Authorization: 'Bearer ' + token }, signal });
                 const aliases = fields.ok ? await fields.json() : undefined;
+                const profiles = await fetch(this.profileUrl, { headers: { Authorization: 'Bearer ' + token }, signal, cache: 'no-store' });
+                const assigned = profiles.ok ? await profiles.json() : undefined;
                 if (signal.aborted) return;
                 this.sites = list;
                 this.aliases = aliases;
+                this.profiles = assigned;
+                this.profileType = assigned?.types[0] ?? '';
                 this.type = Object.keys(aliases?.types ?? {})[0] || '';
             }
             this.connection = '';
@@ -349,6 +408,7 @@ export default class SettingsElement extends UmbLitElement {
                 ` : nothing}
             </form>
             ${this.fieldForm()}
+            ${this.profileForm()}
             ${this.sites ? html`<form @submit=${this.testConnection}>
                 <fieldset ?disabled=${this.busy || this.dirty}><legend>${t('Test connection')}</legend>
                 ${this.sites.length ? html`

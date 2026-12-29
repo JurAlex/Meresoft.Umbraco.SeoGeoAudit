@@ -15,6 +15,7 @@ internal static class FindingClassification
             AuditSeverity.Critical => "P1",
             AuditSeverity.Warning => "P2",
             AuditSeverity.Info => "P3",
+            AuditSeverity.Recommendation => "R",
             _ => null
         };
 
@@ -104,7 +105,6 @@ internal static class FindingClassification
         ["tech.https.mixed-content"] = Field.Developer,
         ["tech.meta-robots.follow"] = Field.Developer,
         ["tech.meta-robots.noindex"] = Field.Developer,
-        ["tech.robots.ai-crawlers"] = Field.Developer,
         ["tech.robots.exists"] = Field.Developer,
         ["tech.robots.sitemap-link"] = Field.Developer,
         ["tech.robots.valid"] = Field.Developer,

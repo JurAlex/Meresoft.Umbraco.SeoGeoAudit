@@ -24,13 +24,14 @@ The Dashboard crawls published language variants together. To audit one language
 
 ## Scoring and coverage
 
-Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 97 registered checks can therefore produce thousands of results. An individual check may report only the first offending element.
+Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 96 registered checks can therefore produce thousands of results. An individual check may report only the first offending element.
 
 | Result | Meaning | Health calculation | Next action |
 |---|---|---|---|
 | Passed | The measured condition was satisfied | Earns the full weight | Keep the result as a baseline |
 | Failed | A measured condition was violated | Adds weight to the denominator only | Review the priority and recommendation |
 | Skipped | The check did not apply or lacked data | Excluded | Read the reason, for example missing schema context or disabled PageSpeed |
+| Not applicable | The check has no meaning for this page, for example title length without a title, or a check excluded by the [audit profile](configuration.md#audit-profiles) | Excluded, also from coverage | None. The missing title or H1 has its own finding |
 | Error | The check could not finish | Excluded | Check diagnostics, network access and timeouts, then retry |
 
 | Severity | Weight per assessed row | Failure priority | Suggested order |
@@ -38,8 +39,9 @@ Each executed check produces a result for a particular scope. Repeated failures 
 | Critical | 10 | P1 High | Investigate first, particularly indexing or access problems |
 | Warning | 3 | P2 Medium | Address recurring quality and implementation problems |
 | Info | 1 | P3 Low | Review opportunities in context |
+| Recommendation | 0 | R | Optional advice. It never changes the score |
 
-**Health v2** = 100 × sum of passed weights ÷ sum of passed and failed weights.
+**Health v3** = 100 × sum of passed weights ÷ sum of passed and failed weights, limited to 30% when the site is closed to search.
 
 **Coverage** = 100 × (passed + failed) ÷ (passed + failed + skipped + errors).
 
@@ -47,14 +49,24 @@ Both percentages round to two decimal places, with exact midpoint ties going to 
 
 **Worked example.** Suppose a report has two Critical passes, one Warning failure, one Info pass, one skip and one error. It earns 21 of 24 points. Health is **87.50%** and coverage is **66.67%** (four of six rows assessed). Resolving the warning raises health to 100% if everything else stays the same. Coverage remains 66.67% until more checks can be assessed.
 
+**Limit of 30%.** The overall, SEO and GEO scores cannot exceed 30% while a site is closed to search engines as a whole. The reason appears next to the score:
+
+- no audited page returned a successful response
+- robots.txt disallows the whole site for all crawlers on every domain of the site and admits no major search engine
+- every audited page that could be read has noindex
+
+Category scores are not limited. In a report on several sites the limit applies to each closed site, and to the combined score only when all of them are closed. The page conditions need at least one selected check that reads pages. Single-document audits have no limit.
+
+**Recommendations.** Title and description length, FAQ blocks, question headings, both llms.txt checks, data-backed quotes, structured summaries and topic depth are advice. They count in coverage, have their own section and total, and add nothing to the score. Unused media is a CMS diagnostic. It is labeled in the same section, has its own section in the Markdown export and also carries no weight.
+
 - With no assessed rows the interface shows **No data**. A measured 0% means every assessed row failed. An empty scope has zero coverage.
 - Overall health uses all selected rows. Each category and each topic uses its own subset and denominator. An **AppliesTo** value of **Both** contributes once overall and once in each topic. A Geo category filter and the GEO topic score are different. A Technical check tagged Geo can still contribute when the Geo category is disabled.
-- Score version 1 used an unweighted pass count over all results. Compare like versions. Duration, priority labels, assigned section, traffic volume, clicks and the number of items inside a failure message add no extra weight.
+- Score version 1 used an unweighted pass count over all results. Version 2 gave weight to the current recommendations, counted dependent checks as failures and had no 30% limit. Stored reports keep their version and value. The first v3 result can differ from v2 without any change to the site, so compare like versions. Duration, priority labels, assigned section, traffic volume, clicks and the number of items inside a failure message add no extra weight.
 - [Every check](checks.md) lists its scope, category, severity, applicability, failure priority, possible destination, decision rule and recommendation. [Thresholds](configuration.md#evaluation-thresholds) lists the adjustable limits. Other cutoffs are fixed.
 
 ## Reading charts and rankings
 
-**Health trend** shows scores over time. **Failed checks by priority** separates P1, P2 and P3. Read the number above a bar or expand **View counts by date** to inspect exact values and check errors. Zero means no failures at that priority in an assessed run. A dash indicates missing assessment. Check each site's chart before acting on a combined total.
+**Health trend** shows scores over time. **Failed checks by priority** separates P1, P2 and P3. Recommendations have no chart. Read the number above a bar or expand **View counts by date** to inspect exact values and check errors. Zero means no failures at that priority in an assessed run. A dash indicates missing assessment. Check each site's chart before acting on a combined total.
 
 The Dashboard uses up to 30 matching completed site audits. A displayed change uses an earlier comparable audit in that window. Different check selections, languages, site scopes or assessment counts can remove the comparison. Even equal counts can cover different URLs. Open History for the exact runs. Single-document audits do not replace the latest site audit.
 
@@ -68,6 +80,7 @@ The two rankings show up to ten most frequent failed checks and ten page URLs wi
 |---|---|---|
 | Fix in Umbraco | Editor with document access | Follow the document link when available. Choose the stated culture and field, edit, publish, and audit again. |
 | Developer | Developer or site owner | Inspect the supplied URL or installation, template, rendering, routing, metadata or provider configuration. Use **Copy task** to copy general instructions. |
+| Recommendations | Editor or developer | Apply where the advice suits the page. Rows labeled CMS diagnostic concern the CMS and not the public site. The score stays the same. |
 | Check errors | Site operator | Resolve the measurement problem before deciding whether the page needs changes. |
 
 Only title and description existence, length and uniqueness failures can be assigned to an editor. The audit needs evidence that the field drives the output. A missing binding sends even a short title to Developer. See [field mappings](configuration.md#editor-field-mappings). **Copy task** copies catalog text and priority to the clipboard. It omits original messages, URLs and document values. Supply any necessary context separately to authorized recipients.
@@ -78,7 +91,7 @@ Only title and description existence, length and uniqueness failures can be assi
 
 Open a published document in **Content**, select the correct language and open **SEO GEO Audit**. Choose **Audit this page**. Review **Page health**, priority totals and expanded findings. Select a priority to narrow the list. **Page history** lets you revisit recent results from both document and site audits for the current variant. The endpoint looks up to 20 recent matching runs. Newly edited unpublished text may differ from the public response.
 
-A document audit evaluates the 90 non-installation checks, including shared origin and language checks. It can therefore fetch robots.txt, a sitemap or other pages for duplicate detection. Its score can differ from a page-only breakdown within a full run. Use a full site audit to confirm a site-wide fix.
+A document audit evaluates the 89 non-installation checks, including shared origin and language checks. It can therefore fetch robots.txt, a sitemap or other pages for duplicate detection. Its score can differ from a page-only breakdown within a full run. Use a full site audit to confirm a site-wide fix.
 
 ## History and comparisons
 
@@ -91,5 +104,5 @@ A document audit evaluates the 90 non-installation checks, including shared orig
 ## Analytics and operations
 
 - Open **Integrations Analytics**, select a site and check the timestamp on each panel. Panels may come from different audits. See [provider metrics](integrations.md#integrations-analytics).
-- Open **Settings** for thresholds, scope, scheduling, storage, field mappings and Google connections. Use [the configuration guide](configuration.md) before changing global values.
+- Open **Settings** for thresholds, scope, scheduling, storage, field mappings, audit profiles and Google connections. Use [the configuration guide](configuration.md) before changing global values.
 - Use **Refresh diagnostics** to check plugin health independently of the website's SEO score. See [troubleshooting](configuration.md#diagnostics-and-troubleshooting).

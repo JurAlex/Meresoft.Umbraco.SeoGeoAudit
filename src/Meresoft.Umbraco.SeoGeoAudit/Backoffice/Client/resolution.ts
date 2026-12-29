@@ -4,7 +4,7 @@ import { checkTitle, t } from './localization.js';
 import { label } from './priorities.js';
 
 export function breakdown(counts?: number[]) {
-    return counts ? html`<p>P1 High · ${counts[0]} / P2 Medium · ${counts[1]} / P3 Low · ${counts[2]}</p>` : nothing;
+    return counts ? html`<p>P1 High · ${counts[0]} / P2 Medium · ${counts[1]} / P3 Low · ${counts[2]}${counts[4] ? ' / Recommendations · ' + counts[4] : ''}</p>` : nothing;
 }
 
 export function resolution(row: ResultDto) {

@@ -92,6 +92,31 @@ In **Settings → SEO field mappings**, choose the document type, language code 
 
 The audit first needs a document and a matching property. A nonempty published value matching the trimmed rendered title or description confirms the binding. For empty fields or template transformations, set RenderedFields only after verifying the view. A nonempty field with a missing rendered tag still needs developer investigation. An empty alias list disables lookup for that field. Mapping changes where a failure appears and leaves the score unchanged. The installation-wide empty SEO fields check has its own fixed aliases.
 
+## Audit profiles
+
+A profile names the page checks that have no meaning for a document type. Those checks return **Not applicable** and leave the score and coverage untouched. In **Settings → Audit profiles** choose a document type and a profile, then **Save profile**. The change applies to the next audit without a restart. A value saved in Settings takes precedence over the file. Other types use `default`.
+
+| Profile | Checks that do not apply |
+|---|---|
+| default, article | None |
+| product, home | content.author.present, content.author.schema, content.published-date, content.updated-date, content.freshness, content.faq.block, content.question-headings, content.citations, geo.quotes.data-backed, geo.topic-depth |
+| listing, contact | The same and content.thin |
+
+Define more profiles in the configuration file:
+
+```json
+{
+  "Profiles": {
+    "DocumentTypes": { "contactPage": "contact" },
+    "Definitions": {
+      "landing": { "Exclude": ["content.faq.block"], "Thresholds": { "MinContentWords": 150 } }
+    }
+  }
+}
+```
+
+`Exclude` accepts page checks only and replaces the whole list of a supplied profile. `Thresholds` accepts the names from [evaluation thresholds](#evaluation-thresholds). An unknown profile, check or threshold in the file stops startup with a message that names it. A saved value whose profile no longer exists is ignored with a warning in the log.
+
 ## Google integration keys
 
 All providers default to disabled. The following keys are relative to the plugin root. See [setup, data flow and troubleshooting](integrations.md) for credentials and expected results.

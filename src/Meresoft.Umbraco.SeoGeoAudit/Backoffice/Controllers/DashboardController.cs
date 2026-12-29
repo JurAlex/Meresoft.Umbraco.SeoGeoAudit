@@ -42,7 +42,9 @@ public sealed class DashboardController(AuditDbContext db, IAuditCheckRegistry r
         var groups = await scoped.Where(x => ids.Contains(x.row.AuditRunId))
             .GroupBy(x => new { x.row.AuditRunId, x.SiteId, x.Culture, x.row.CheckId, x.row.Category, x.row.Severity, x.row.Status })
             .Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
-        var scores = runs.ToDictionary(r => r.Id, _ => new AuditScoring(registry));
+        var scores = runs.ToDictionary(r => r.Id, r => Scoring(r.Id));
+        // Runs without stored metrics predate v2, but their parts have always been shown with v2 rules.
+        AuditScoring Scoring(Guid run) => new(registry, original.GetValueOrDefault(run)?.Version ?? 2);
         var bySite = new Dictionary<(int Site, Guid Run), AuditScoring>();
         foreach (var group in groups)
         {
@@ -56,15 +58,18 @@ public sealed class DashboardController(AuditDbContext db, IAuditCheckRegistry r
             {
                 var index = (site, key.AuditRunId);
                 if (!bySite.TryGetValue(index, out var score))
-                    bySite[index] = score = new AuditScoring(registry);
+                    bySite[index] = score = Scoring(key.AuditRunId);
                 score.Add(row, group.Count);
             }
         }
+        ScoreBlocker[] Blockers(Guid run, int site) => original.GetValueOrDefault(run)?.Blockers
+            .Where(b => b.SiteId == site || sitesByRoot.GetValueOrDefault(b.SiteId) == site).ToArray() ?? [];
         // Compare the same set of checks and assessed counts within each site and language.
         var signatures = groups.GroupBy(g => g.Key.AuditRunId).ToDictionary(g => g.Key, g => g
             .GroupBy(x => (x.Key.SiteId, x.Key.Culture, x.Key.CheckId, x.Key.Severity,
                 Assessed: x.Key.Status is AuditStatus.Passed or AuditStatus.Failed))
             .ToDictionary(x => x.Key, x => x.Sum(v => v.Count)));
+        int Version(Guid run) => original.GetValueOrDefault(run)?.Version ?? 1;
         Guid? Previous(AuditRun current, int? site)
         {
             if (current.ErrorMessage != null || !signatures.TryGetValue(current.Id, out var signature)) return null;
@@ -73,7 +78,7 @@ public sealed class DashboardController(AuditDbContext db, IAuditCheckRegistry r
             if (!expected.Any(p => p.Key.Assessed)) return null;
             foreach (var other in runs.SkipWhile(r => r.Id != current.Id).Skip(1))
             {
-                if (other.ErrorMessage != null || other.Culture != current.Culture ||
+                if (other.ErrorMessage != null || Version(other.Id) != Version(current.Id) || other.Culture != current.Culture ||
                     !signatures.TryGetValue(other.Id, out var candidate)) continue;
                 if (candidate.Keys.Count(k => Included(k.SiteId)) == expected.Length &&
                     expected.All(p => candidate.GetValueOrDefault(p.Key) == p.Value)) return other.Id;
@@ -85,16 +90,21 @@ public sealed class DashboardController(AuditDbContext db, IAuditCheckRegistry r
             siteId = site,
             items = runs.Where(r => bySite.ContainsKey((site, r.Id))).Select(r =>
             {
-                var metrics = bySite[(site, r.Id)].Finish();
+                var scoring = bySite[(site, r.Id)];
+                scoring.Limit(Blockers(r.Id, site), true);
+                var metrics = scoring.Finish();
                 var score = metrics.Overall;
-                return new { r.Id, r.StartedAtUtc, score.HealthScore, score.HasScore, scoreVersion = 2,
+                return new { r.Id, r.StartedAtUtc, score.HealthScore, score.HasScore, scoreVersion = metrics.Version, metrics.Blockers,
                     priorityCounts = RunDetailDto.Counts(metrics), score.Coverage, truncated = r.ErrorMessage != null,
                     comparableRunId = Previous(r,site) };
             })
         });
         var items = runs.Select(run =>
         {
-            var metrics = scores[run.Id].Finish();
+            var scoring = scores[run.Id];
+            if (siteId is int filter) scoring.Limit(Blockers(run.Id, filter), true);
+            else if (original.GetValueOrDefault(run.Id) is { } stored) scoring.Limit(stored.Blockers, stored.Capped);
+            var metrics = scoring.Finish();
             var score = metrics.Overall;
             var count = score.Passed + score.Failed + score.Skipped + score.Errors;
             if (count == run.TotalChecks) return RunDetailDto.From(run, original.GetValueOrDefault(run.Id)) with { ComparableRunId = Previous(run,null), PriorityCounts = RunDetailDto.Counts(metrics) };

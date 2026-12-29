@@ -23,9 +23,7 @@ public sealed class MetaRobotsNoindexCheck : AuditCheckBase
         using var response = await ctx.Http.GetAsync(ctx.Url, ct);
         response.EnsureSuccessStatusCode();
         using var document = TechnicalHelpers.ParseHtml(await response.Content.ReadAsStringAsync(ct));
-        var blocked = response.Headers.TryGetValues("X-Robots-Tag", out var tags) &&
-            tags.Any(value => value.Contains("noindex", StringComparison.OrdinalIgnoreCase));
-        return blocked || TechnicalHelpers.HasNoindex(document)
+        return TechnicalHelpers.HasDirective(response, "noindex") || TechnicalHelpers.HasNoindex(document)
             ? CheckResult.Fail("public page {0} has noindex", ctx.Url)
             : CheckResult.Pass();
     }

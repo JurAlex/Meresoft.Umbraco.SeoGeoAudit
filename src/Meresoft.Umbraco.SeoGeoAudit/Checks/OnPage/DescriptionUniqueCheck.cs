@@ -18,6 +18,7 @@ public sealed class DescriptionUniqueCheck : AuditCheckBase
     protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
+        if (OnPageHelpers.GetMetaDescription(document).Length == 0) return CheckResult.NotApplicable("No description on the page");
         var duplicate = await OnPageHelpers.FindDuplicateAsync(ctx, document, OnPageHelpers.GetMetaDescription, ct);
         return duplicate is null ? CheckResult.Pass() : CheckResult.Fail("Description duplicates page {0}", duplicate);
     }

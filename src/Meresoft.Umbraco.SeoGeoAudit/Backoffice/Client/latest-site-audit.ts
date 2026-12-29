@@ -1,14 +1,14 @@
-import { priorityBar, label } from './priorities.js';
+import { priorityBar, label, limits } from './priorities.js';
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit';
 import { AuditApi, localDate, type PageResponse, type ResultDto, type ResultsFilter, type RunDto } from './audit-api.js';
 import { resolution, breakdown } from './resolution.js';
 import { checkTitle } from './localization.js';
 
-type Group = 'Umbraco' | 'Developer' | 'Error' | 'Passed' | 'Skipped' | 'All';
+type Group = 'Umbraco' | 'Developer' | 'Recommendation' | 'NotApplicable' | 'Error' | 'Passed' | 'Skipped' | 'All';
 type Page = PageResponse<ResultDto>;
-const labels = { Umbraco: 'Fix in Umbraco', Developer: 'Developer', Error: 'Check errors',
-    Passed: 'Passed', Skipped: 'Skipped', All: 'All results' };
-const levels = { Critical: 'Critical', Warning: 'Warning', Info: 'Info' };
+const labels = { Umbraco: 'Fix in Umbraco', Developer: 'Developer', Recommendation: 'Recommendations', Error: 'Check errors',
+    Passed: 'Passed', Skipped: 'Skipped', NotApplicable: 'Not applicable', All: 'All results' };
+const levels = { Critical: 'Critical', Warning: 'Warning', Info: 'Info', Recommendation: 'Recommendation' };
 
 export class LatestSiteAudit {
     private request?: AbortController;
@@ -52,8 +52,8 @@ export class LatestSiteAudit {
     }
 
     private groups(): Group[] {
-        if (this.status === 'Issues') return ['Umbraco', 'Developer', 'Error'];
-        if (this.status === 'Failed') return ['Umbraco', 'Developer'];
+        if (this.status === 'Issues') return ['Umbraco', 'Developer', 'Recommendation', 'Error'];
+        if (this.status === 'Failed') return ['Umbraco', 'Developer', 'Recommendation'];
         return [this.status as Group];
     }
 
@@ -66,7 +66,7 @@ export class LatestSiteAudit {
         this.update();
         try {
             const data = await Promise.all((group ? [group] : this.groups()).map(async key => {
-                const criteria: ResultsFilter = key === 'Umbraco' || key === 'Developer'
+                const criteria: ResultsFilter = key === 'Umbraco' || key === 'Developer' || key === 'Recommendation'
                     ? { target: key } : key === 'All' ? {} : { status: key };
                 return [key, await this.api.results(this.run.id, {
                     ...this.scope, ...this.filters, ...criteria, sort: this.sort, descending: this.descending, page, pageSize: 20
@@ -111,9 +111,9 @@ export class LatestSiteAudit {
     private row(r: ResultDto) {
         return html`<details data-result=${r.id} ?open=${this.history}>
             <summary>
-                <span class="badge" data-level=${r.priority || r.status}>${label(r.priority)} ${r.severity}</span>
-                <strong>${checkTitle(r.checkId)}</strong> · ${r.category} · ${r.status}
-                <small>${r.scope} ${r.siteId ? this.siteName(r.siteId) : ''} ${r.culture} · ${r.pageUrl}</small>
+                <span class="badge" data-level=${r.priority || r.status}>${r.diagnostic ? 'CMS diagnostic' : r.priority === 'R' ? label('R') : label(r.priority) + ' ' + r.severity}</span>
+                <strong>${checkTitle(r.checkId)}</strong> · ${r.category} · ${r.status === 'NotApplicable' ? 'Not applicable' : r.status}
+                <small>${r.scope} ${r.siteId ? this.siteName(r.siteId) : ''} ${r.culture} · ${r.pageUrl}${r.profile && r.profile !== 'default' ? ' · Profile ' + r.profile : ''}</small>
                 ${r.message ? html`<span class="message">${r.message}</span>` : nothing}
             </summary>
             <code>${r.checkId}</code> · ${r.durationMs} ms
@@ -127,6 +127,7 @@ export class LatestSiteAudit {
         return html`<article data-group=${key}>
             <h3>${labels[key]} · ${data.total}</h3>
             ${breakdown(data.priorityCounts)}
+            ${key === 'Recommendation' && data.total ? html`<p>Optional advice and CMS diagnostics. They do not affect the score.</p>` : nothing}
             ${key === 'Developer' && data.total ? html`<p>Review code, configuration or field mappings. Some findings need diagnosis.</p>` : nothing}
             ${data.items.map(row => this.row(row))}
             ${data.total > 20 ? html`<footer>
@@ -151,6 +152,7 @@ export class LatestSiteAudit {
             ${this.exportError ? html`<aside role="alert">${this.exportError}</aside>` : nothing}
             ${previous ? html`<p>Showing the previous completed audit.</p>` : nothing}
             ${this.history ? nothing : html`<p>${this.site} · ${localDate(run.finishedAtUtc || run.startedAtUtc)} · ${this.pages} pages · ${run.failedChecks} failed · ${run.errorChecks ?? 0} errors</p>`}
+            ${this.history ? limits(run.metrics?.blockers, run.metrics?.capped, this.siteName) : nothing}
             ${run.errorMessage || run.coverage < 100 ? html`<p>Incomplete coverage · ${run.errorMessage || run.coverage + '%'}</p>` : nothing}
             ${run.priorityCounts ? priorityBar(run.priorityCounts,
                 this.filters.priority || (this.status === 'Error' ? 'Error' : ''), key =>
@@ -158,8 +160,8 @@ export class LatestSiteAudit {
             ${this.filters.siteId ? html`<p>Filtered to ${this.siteName(this.filters.siteId)}</p>` : nothing}
             <div class="filters">
                 <label>${this.history ? 'Check status' : 'Status'}<select @change=${(e: Event) => this.select((e.target as HTMLSelectElement).value, {...this.filters,priority:undefined})}>
-                    ${['Issues','Failed','Error','Passed','Skipped','All'].map(v => html`<option value=${v} .selected=${v === this.status}>
-                        ${v === 'Issues' ? 'Failed + Error' : v}</option>`)}
+                    ${['Issues','Failed','Error','Passed','Skipped','NotApplicable','All'].map(v => html`<option value=${v} .selected=${v === this.status}>
+                        ${v === 'Issues' ? 'Failed + Error' : v === 'NotApplicable' ? 'Not applicable' : v}</option>`)}
                 </select></label>
                 ${this.filter(this.history ? 'Check severity' : 'Severity', 'severity', Object.keys(levels))}
                 ${this.filter(this.history ? 'Check category' : 'Category', 'category', this.scope.categories)}
@@ -212,5 +214,6 @@ export const reportStyles = css`
     .badge{display:inline-block;font-size:.86em;font-weight:600;border-radius:5px;padding:2px 8px;margin-right:8px;background:#e6effc;color:#174979}
     .badge[data-level=P1],.badge[data-level=Error]{background:#ffe5e3;color:#932d22}
     .badge[data-level=P2]{background:#fff1cf;color:#704908}
+    .limits{margin:12px 0;padding:10px 14px 10px 30px;border-left:3px solid #ca3039;background:#d732381c}
     button.jump{background:transparent;color:inherit;text-decoration:underline;text-align:left;padding:4px 0}
 `;

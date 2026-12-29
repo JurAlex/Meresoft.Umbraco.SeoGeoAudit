@@ -19,6 +19,7 @@ public sealed class H1UniqueCheck : AuditCheckBase
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         var count = OnPageHelpers.GetH1s(document).Count;
+        if (count == 0) return CheckResult.NotApplicable("No H1 on the page");
         return count == 1 ? CheckResult.Pass() : CheckResult.Fail("{0} H1 tags on {1}, expected 1", count, ctx.Url);
     }
 }

@@ -11,7 +11,7 @@ public sealed class QuestionHeadingsCheck : AuditCheckBase
     public override string Id => "content.question-headings";
     public override string Title => "Question headings";
     public override AuditCategory Category => AuditCategory.Content;
-    public override AuditSeverity Severity => AuditSeverity.Info;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
     public override bool AutoFixable => false;
     public override string Description => "Checks pages with at least three headings for question-style subheadings";

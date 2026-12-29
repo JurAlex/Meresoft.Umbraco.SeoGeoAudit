@@ -28,7 +28,7 @@ public sealed class ScoreTests
         Assert.Equal(75, legacy.HealthScore);
         Assert.Equal(1, legacy.ScoreVersion);
         var summary = Assert.Single(history.Items, r => r.Id == run.Id);
-        Assert.Equal(2, summary.ScoreVersion);
+        Assert.Equal(3, summary.ScoreVersion);
         Assert.Equal(66.67m, summary.HealthScore);
         Assert.Equal(50m, summary.Coverage);
         Assert.Equal(3, summary.SkippedChecks);
@@ -37,12 +37,12 @@ public sealed class ScoreTests
         var diff = await client.GetFromJsonAsync<AuditDiffDto>($"{Runs}/{run.Id}/diff/{old.Id}");
         Assert.True(diff!.DifferentScoreVersions);
         Assert.Equal(1, diff.FromScoreVersion);
-        Assert.Equal(2, diff.ToScoreVersion);
+        Assert.Equal(3, diff.ToScoreVersion);
         var json = await client.GetFromJsonAsync<JsonElement>($"{Runs}/{run.Id}/export?format=json");
-        Assert.Equal(2, json.GetProperty("scoreVersion").GetInt32());
+        Assert.Equal(3, json.GetProperty("scoreVersion").GetInt32());
         Assert.Equal(50, json.GetProperty("metrics").GetProperty("Overall").GetProperty("Coverage").GetDecimal());
         Assert.Contains("Coverage 50%", await client.GetStringAsync($"{Runs}/{run.Id}/export?format=md"));
-        Assert.Contains(",2,66.67,True,50,3,0,", await client.GetStringAsync($"{Runs}/{run.Id}/export"));
+        Assert.Contains(",3,66.67,True,50,3,0,", await client.GetStringAsync($"{Runs}/{run.Id}/export"));
     }
 
     [Fact]

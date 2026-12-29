@@ -75,7 +75,7 @@ test('@T33c @T33d @T33e @T33f @T33g Latest site audit matches History and surviv
         expect(await group.locator('details').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-result'))))
             .toEqual(data.items.map((row:ResultDto) => row.id));
     }
-    expect(run.metrics.criticalCount + run.metrics.warningCount + run.metrics.infoCount).toBe(run.failedChecks);
+    expect(run.metrics.criticalCount + run.metrics.warningCount + run.metrics.infoCount + run.metrics.recommendationCount).toBe(run.failedChecks);
     await latest.getByRole('button',{name:/P1 High/}).click();
     await expect(latest).toContainText(run.metrics.criticalCount + ' matching results');
     await latest.getByText('Reset filters').click();

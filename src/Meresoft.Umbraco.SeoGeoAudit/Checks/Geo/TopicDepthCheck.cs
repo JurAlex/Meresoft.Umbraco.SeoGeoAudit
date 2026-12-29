@@ -12,7 +12,7 @@ public sealed class TopicDepthCheck : AuditCheckBase
     public override string Id => "geo.topic-depth";
     public override string Title => "Topic depth";
     public override AuditCategory Category => AuditCategory.Geo;
-    public override AuditSeverity Severity => AuditSeverity.Info;
+    public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
     public override bool AutoFixable => false;
     public override string Description => "Finds other sitemap pages sharing at least two title keywords";
@@ -22,6 +22,7 @@ public sealed class TopicDepthCheck : AuditCheckBase
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         var title = OnPageHelpers.GetTitle(document);
+        if (title.Length == 0) return CheckResult.NotApplicable("No title on the page");
         var keywords = ContentHelpers.Words(title).Where(w => w.Length >= 2).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var page = new Uri(ctx.Url);
         var count = keywords.Count < 2 ? 0 : (await DuplicateContentIndex.GetAsync(ctx, ct)).Related(page, keywords);

@@ -98,7 +98,7 @@ public sealed class ScopeTests
         Assert.All(rows, r => Assert.Equal("Passed", r.Status));
         host.HasTitle = false;
         var (after, _) = await Execute(host, new AuditOptions
-            { Full = true, SiteId = 1, OnlyChecks = ["onpage.title.length"] });
+            { Full = true, SiteId = 1, OnlyChecks = ["onpage.title.length", "onpage.title.exists"] });
         using var client = host.CreateClient();
         var diff = await client.GetFromJsonAsync<AuditDiffDto>($"{TestHost.Api}/runs/{after.Id}/diff/{before.Id}");
         Assert.Equal(2, diff!.NewIssues);

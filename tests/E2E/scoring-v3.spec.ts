@@ -1,0 +1,67 @@
+import { expect, test } from './host';
+
+const score = { healthScore: 30, hasScore: true, coverage: 100 };
+
+test('A closed site shows the reason next to its limited score', async ({ mount, page }) => {
+    await page.route('**/seogeoaudit/dashboard?*', route => route.fulfill({ json: {
+        items: [{ ...score, id: 'example', status: 'Completed', startedAtUtc: '2026-12-29T12:00:00Z', scoreVersion: 3,
+            passedChecks: 9, totalChecks: 12, failedChecks: 3, skippedChecks: 0, errorChecks: 0, priorityCounts: [0,1,0,0,2],
+            metrics: { capped: true, blockers: [{ siteId: 1, reason: 'RobotsDisallowAll', cap: 30 }], seo: score, geo: score, categories: {} } }],
+        problems: [], pages: [], sites: [], pageCount: 3
+    }}));
+    const row = (target: string) => ({ id: target, auditRunId: 'example', checkId: 'onpage.title.length', category: 'OnPage',
+        severity: 'Recommendation', status: 'Failed', priority: 'R', message: 'Title length 9', pageUrl: 'https://example.test/', durationMs: 1 });
+    await page.route('**/runs/example/results?*', route => {
+        const target = new URL(route.request().url()).searchParams.get('target');
+        const items = target === 'Recommendation' ? [row(target)] : [];
+        return route.fulfill({ json: { items, total: items.length, page: 1, pageSize: 20 } });
+    });
+    await mount('dashboard');
+    const view = page.locator('seogeoaudit-dashboard');
+    await expect(view.getByRole('alert')).toContainText('robots.txt blocks the whole site. Score limited to 30%.');
+    await expect(view.getByText('v3 · Coverage 100%')).toBeVisible();
+    await expect(view.getByRole('button', { name: 'Recommendation · 2' })).toBeVisible();
+    await expect(view.locator('[data-group=Recommendation]')).toContainText('Title length 9');
+    await expect(view.locator('[data-group=Developer]')).not.toContainText('Title length 9');
+});
+
+test('Settings assign a profile to a document type', async ({ mount, page }) => {
+    await page.route('**/seogeoaudit/settings', route => route.fulfill({ json: {
+        enabled: true, thresholds: {}, scope: {}, schedule: { enabled: true, cron: '0 3 * * *' }, engine: {}, storage: {}, integrations: {}
+    }}));
+    await page.route('**/integrations/sites', route => route.fulfill({ json: [] }));
+    await page.route('**/settings/fields', route => route.fulfill({ json: { types: {}, mappings: {} } }));
+    const saved: Record<string,string> = {};
+    let request = '';
+    await page.route('**/settings/profiles*', route => {
+        if (route.request().method() === 'PUT') {
+            request = new URL(route.request().url()).search;
+            return route.fulfill({ status: 204 });
+        }
+        return route.fulfill({ json: { types: ['article', 'contactPage'], file: { article: 'article' }, saved, profiles: [
+            { name: 'default', exclude: [], thresholds: {} }, { name: 'article', exclude: [], thresholds: {} },
+            { name: 'contact', exclude: ['content.thin'], thresholds: {} }] } });
+    });
+    await mount('settings');
+    const form = page.locator('seogeoaudit-settings form').filter({ hasText: 'Audit profiles' });
+    await expect(form.getByLabel('Profile')).toHaveValue('');
+    await expect(form.getByText('From configuration · article')).toBeAttached();
+    await form.getByLabel('Document type').selectOption('contactPage');
+    await expect(form.getByText('From configuration · default')).toBeAttached();
+    await form.getByLabel('Profile').selectOption('contact');
+    await form.getByRole('button', { name: 'Save profile' }).click();
+    await expect(form.getByText('Profile saved. It applies to the next audit.')).toBeVisible();
+    expect(request).toBe('?type=contactPage&profile=contact');
+    await expect(form.getByText('Checks that do not apply · 1')).toBeVisible();
+});
+
+test('The document widget names the applied profile', async ({ mount, page }) => {
+    await page.route('**/seogeoaudit/page/1?*', route => route.fulfill({ json: {
+        ...score, profile: 'contact', history: [], results: [{ id: 'a', auditRunId: 'r', checkId: 'umbraco.media.unused', category: 'Umbraco',
+            severity: 'Recommendation', status: 'Failed', priority: 'R', diagnostic: true, resolutionTarget: 'Developer', message: '40% unused' }]
+    }}));
+    await mount('document-widget');
+    const view = page.locator('seogeoaudit-document-widget');
+    await expect(view.getByText('Coverage 100% · Profile contact')).toBeVisible();
+    await expect(view.locator('[data-group=Recommendation]')).toContainText('CMS diagnostic');
+});
