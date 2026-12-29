@@ -177,6 +177,8 @@ export default class DocumentWidgetElement extends UmbLitElement {
             </header>
             ${this.audits.length ? html`<label>${t('Page history')} <select ?disabled=${this.busy} @change=${(e: Event) =>
                 this.load('latest', (e.target as HTMLSelectElement).value)}>
+                ${this.selectedRun && !this.audits.some(a => a.id === this.selectedRun)
+                    ? html`<option value=${this.selectedRun} .selected=${true}>${t('Unfinished audit')}</option>` : nothing}
                 ${this.audits.map(a => html`<option value=${a.id} .selected=${a.id === this.selectedRun}>${localDate(a.startedAtUtc)}</option>`)}
             </select></label>` : nothing}
             ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}

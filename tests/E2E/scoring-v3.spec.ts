@@ -117,8 +117,11 @@ test('A page audit shows its progress and can be cancelled', async ({ mount, pag
     });
     await page.route('**/seogeoaudit/page/1?*', route => {
         if (route.request().method() === 'POST') return route.fulfill({ status: 202, json: { runId: 'r' } });
-        if (!new URL(route.request().url()).searchParams.get('runId')) return route.fulfill({ json: empty });
-        return route.fulfill({ json: { ...empty, results: [early], status: cancelled ? 'Cancelled' : 'Running',
+        const run = new URL(route.request().url()).searchParams.get('runId');
+        const history = [{ id: 'old', startedAtUtc: '2026-12-28T12:00:00Z' }];
+        if (!run) return route.fulfill({ json: empty });
+        if (run === 'old') return route.fulfill({ json: { ...score, healthScore: 64, status: 'Completed', history, results: [{ ...early, auditRunId: 'old' }] } });
+        return route.fulfill({ json: { ...empty, history, results: [early], status: cancelled ? 'Cancelled' : 'Running',
             progress: cancelled ? null : { processed, planned: 89, canCancel: true } } });
     });
     await mount('document-widget');
@@ -144,4 +147,10 @@ test('A page audit shows its progress and can be cancelled', async ({ mount, pag
     await expect(view.locator('[data-group=Developer]')).toContainText('onpage.h1.exists');
     await expect(view.getByText('Coverage')).toHaveCount(0);
     await expect(start).toBeEnabled();
+    // The earlier report stays reachable: it must not look selected while the cancelled audit is shown.
+    const history = view.getByLabel('Page history');
+    await expect(history.locator('option:checked')).toHaveText('Unfinished audit');
+    await history.selectOption('old');
+    await expect(view.getByLabel('Health score')).toContainText('64');
+    await expect(history.locator('option')).toHaveCount(1);
 });

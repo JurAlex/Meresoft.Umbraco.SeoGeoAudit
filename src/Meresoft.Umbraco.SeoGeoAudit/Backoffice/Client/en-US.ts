@@ -131,6 +131,7 @@ export default {
     "Audit progress": "Audit progress",
     "{0} of {1} checks done": "{0} of {1} checks done",
     "Cancel audit": "Cancel audit",
+    "Unfinished audit": "Unfinished audit",
     "Cancelling…": "Cancelling…",
     "The audit did not finish. These results are incomplete.": "The audit did not finish. These results are incomplete.",
     "No issues found.": "No issues found.",
