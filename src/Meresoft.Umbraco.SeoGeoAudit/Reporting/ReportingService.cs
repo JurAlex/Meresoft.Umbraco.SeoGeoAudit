@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
@@ -13,15 +14,15 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Reporting;
 public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db) : IReportingService
 {
     private const int PartSize = 32 * 1024;
+    private const int BatchSize = 500;
 
     private sealed record Row(AuditRunCheckResult Result, ResultScope? Scope);
+    private sealed record Group(AuditSeverity Severity, string CheckId, int Count);
 
     public async Task ExportAsync(Guid runId, ExportFormat format, Stream destination, CancellationToken ct)
     {
         var run = await runs.GetAsync(runId, ct) ?? throw new KeyNotFoundException($"Audit run {runId} not found.");
         var metrics = await RunMetrics.GetAsync(db, runId, ct);
-        // The timeout covers the whole read, including a slow download.
-        if (db.Database.IsRelational()) db.Database.SetCommandTimeout(TimeSpan.FromMinutes(30));
         await (format switch
         {
             ExportFormat.Csv => CsvAsync(run, metrics, destination, ct),
@@ -38,11 +39,65 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
         return Encoding.UTF8.GetString(report.GetBuffer(), 0, (int)report.Length);
     }
 
-    private IAsyncEnumerable<Row> Read(IQueryable<AuditRunCheckResult> results) =>
-        (from result in results.OrderBy(r => r.Severity).ThenBy(r => r.CheckId).ThenBy(r => r.Id)
-         join scope in db.Set<ResultScope>().AsNoTracking() on result.Id equals scope.ResultId into scopes
-         from scope in scopes.DefaultIfEmpty()
-         select new Row(result, scope)).AsAsyncEnumerable();
+    private static async Task<Group[]> GroupsAsync(IQueryable<AuditRunCheckResult> results, CancellationToken ct) =>
+        [.. (await results.GroupBy(r => new { r.Severity, r.CheckId })
+            .Select(g => new { g.Key.Severity, g.Key.CheckId, Count = g.Count() }).ToListAsync(ct))
+            .Select(g => new Group(g.Severity, g.CheckId, g.Count))
+            .OrderBy(g => g.Severity).ThenBy(g => g.CheckId, StringComparer.Ordinal)];
+
+    // Batches follow the index on run, check and ID. No connection is held while a slow client receives them.
+    private async IAsyncEnumerable<Row> Read(IQueryable<AuditRunCheckResult> results, Group[] groups,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var check in groups)
+        {
+            var last = Guid.Empty;
+            var read = 0;
+            List<Row> batch;
+            do
+            {
+                var after = last;
+                batch = await (from result in results.Where(r => r.CheckId == check.CheckId && r.Severity == check.Severity &&
+                                   r.Id.CompareTo(after) > 0).OrderBy(r => r.Id).Take(BatchSize)
+                               join scope in db.Set<ResultScope>().AsNoTracking() on result.Id equals scope.ResultId into scopes
+                               from scope in scopes.DefaultIfEmpty()
+                               orderby result.Id
+                               select new Row(result, scope)).ToListAsync(ct);
+                foreach (var row in batch) yield return row;
+                read += batch.Count;
+                if (batch.Count > 0) last = batch[^1].Result.Id;
+            } while (batch.Count == BatchSize);
+            RequireAll(read, check.Count);
+        }
+    }
+
+    private async IAsyncEnumerable<ResultScope> ReadScopes(Guid runId, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var scopes = db.Set<ResultScope>().AsNoTracking().Where(s => s.RunId == runId);
+        foreach (var site in await scopes.GroupBy(s => new { s.SiteId, s.Culture })
+            .Select(g => new { g.Key.SiteId, g.Key.Culture, Count = g.Count() }).ToListAsync(ct))
+        {
+            var last = Guid.Empty;
+            var read = 0;
+            List<ResultScope> batch;
+            do
+            {
+                var after = last;
+                batch = await scopes.Where(s => s.SiteId == site.SiteId && s.Culture == site.Culture && s.ResultId.CompareTo(after) > 0)
+                    .OrderBy(s => s.ResultId).Take(BatchSize).ToListAsync(ct);
+                foreach (var scope in batch) yield return scope;
+                read += batch.Count;
+                if (batch.Count > 0) last = batch[^1].ResultId;
+            } while (batch.Count == BatchSize);
+            RequireAll(read, site.Count);
+        }
+    }
+
+    // Retention may delete the run between batches. A short report must not look complete.
+    private static void RequireAll(int read, int expected)
+    {
+        if (read < expected) throw new InvalidOperationException("The audit run was deleted during the export.");
+    }
 
     private IQueryable<AuditRunCheckResult> Results(Guid runId) =>
         db.AuditRunCheckResults.AsNoTracking().Where(r => r.AuditRunId == runId);
@@ -68,11 +123,12 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
             buffer.ResetWrittenCount();
         }
 
+        var results = Results(run.Id);
         json.WriteStartObject();
         json.WritePropertyName("run");
         JsonSerializer.Serialize(json, run);
         json.WriteStartArray("results");
-        await foreach (var (r, scope) in Read(Results(run.Id)).WithCancellation(ct))
+        await foreach (var (r, scope) in Read(results, await GroupsAsync(results, ct), ct))
         {
             JsonSerializer.Serialize(json, new
             {
@@ -84,7 +140,7 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
         }
         json.WriteEndArray();
         json.WriteStartObject("contexts");
-        await foreach (var scope in db.Set<ResultScope>().AsNoTracking().Where(s => s.RunId == run.Id).AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (var scope in ReadScopes(run.Id, ct))
         {
             json.WritePropertyName(scope.ResultId.ToString());
             JsonSerializer.Serialize(json, scope);
@@ -115,7 +171,8 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
         csv.Append(",Profile");
         if (metrics != null) csv.Append(",ScoreLimits");
         csv.Append("\r\n");
-        await foreach (var (r, scope) in Read(Results(run.Id)).WithCancellation(ct))
+        var results = Results(run.Id);
+        await foreach (var (r, scope) in Read(results, await GroupsAsync(results, ct), ct))
         {
             csv.AppendJoin(',', Cell(r.CheckId), r.Category, r.Severity, r.Status,
                 Cell(Text(r, r.Message)), Cell(r.PageUrl), r.DocumentId, r.DurationMs, scope?.SiteId, Cell(scope?.Culture),
@@ -169,14 +226,13 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
         ];
         foreach (var (name, priorities, rows) in sections)
         {
-            var counts = await rows.GroupBy(r => r.Severity).Select(g => new { g.Key, Count = g.Count() })
-                .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-            report.Append($"\n## {name} ({counts.Values.Sum()})");
+            var groups = await GroupsAsync(rows, ct);
+            report.Append($"\n## {name} ({groups.Sum(g => g.Count)})");
             if (priorities)
                 foreach (var severity in new[] { AuditSeverity.Critical, AuditSeverity.Warning, AuditSeverity.Info })
-                    report.Append($" · {FindingClassification.Priority(AuditStatus.Failed, severity)} {counts.GetValueOrDefault(severity)}");
+                    report.Append($" · {FindingClassification.Priority(AuditStatus.Failed, severity)} {groups.Where(g => g.Severity == severity).Sum(g => g.Count)}");
             report.Append("\n\n| Check | Category | Severity | Priority | Page | Site | Culture | Message |\n|---|---|---|---|---|---|---|---|\n");
-            await foreach (var (r, scope) in Read(rows).WithCancellation(ct))
+            await foreach (var (r, scope) in Read(rows, groups, ct))
             {
                 report.Append($"| {Cell(r.CheckId)} | {r.Category} | {r.Severity} | {FindingClassification.Priority(r.Status, r.Severity)} | {Cell(r.PageUrl)} | {scope?.SiteId} | {Cell(scope?.Culture)} | {Cell(Text(r, r.Message))} |\n");
                 if (report.Length >= PartSize) await SendAsync(report, destination, ct);

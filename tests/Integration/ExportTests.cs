@@ -141,6 +141,20 @@ public sealed class ExportTests
         Assert.Empty(parts.Sizes);
     }
 
+    [SqlServerFact]
+    public async Task NoConnectionIsHeldWhileThePartIsSent()
+    {
+        await using var database = await SqlServerDatabase.CreateAsync();
+        await using var db = database.Context();
+        var id = await SeedAsync(db, 3000);
+        var states = new List<System.Data.ConnectionState>();
+        var parts = new Parts { OnWrite = () => states.Add(db.Database.GetDbConnection().State) };
+        var service = new ReportingService(new Data.Repositories.AuditRunRepository(db), db);
+        foreach (var format in Enum.GetValues<ExportFormat>()) await service.ExportAsync(id, format, parts, default);
+        Assert.True(states.Count > 9);
+        Assert.All(states, state => Assert.Equal(System.Data.ConnectionState.Closed, state));
+    }
+
     private sealed class BrokenReport : IReportingService
     {
         public async Task ExportAsync(Guid runId, ExportFormat format, Stream destination, CancellationToken ct)
@@ -157,6 +171,7 @@ public sealed class ExportTests
     internal sealed class Parts : Stream
     {
         public List<int> Sizes { get; } = [];
+        public Action? OnWrite { get; init; }
         public override bool CanRead => false;
         public override bool CanSeek => false;
         public override bool CanWrite => true;
@@ -168,6 +183,7 @@ public sealed class ExportTests
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default)
         {
             Sizes.Add(buffer.Length);
+            OnWrite?.Invoke();
             return ValueTask.CompletedTask;
         }
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>

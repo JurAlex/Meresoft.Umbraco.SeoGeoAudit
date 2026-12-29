@@ -15,14 +15,13 @@ public sealed class ImagesAltEmptyCheck : AuditCheckBase
     public override string Description => "Detects empty alt attributes on non-decorative images";
     public override string Recommendation => "Describe the image in its alt attribute";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) => Violations.CollectAsync(async found =>
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         foreach (var image in OnPageHelpers.GetImages(document))
         {
             if (!image.isDecorative && image.alt == "")
-                return CheckResult.Fail("Image with empty alt: {0} on {1}", image.src, ctx.Url);
+                found.Add(image.src, null, "Image with empty alt: {0} on {1}", image.src, ctx.Url);
         }
-        return CheckResult.Pass();
-    }
+    });
 }

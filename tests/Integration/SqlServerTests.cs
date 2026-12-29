@@ -30,17 +30,18 @@ public sealed class SqlServerTests
         await using var host = Host(database);
         using var client = host.CreateClient();
         Guid id;
-        await using (var db = database.Context()) id = await ExportTests.SeedAsync(db, 500);
+        await using (var db = database.Context()) id = await ExportTests.SeedAsync(db, 3000);
 
         var report = await client.GetFromJsonAsync<JsonElement>($"{TestHost.Api}/runs/{id}/export?format=json");
         var rows = report.GetProperty("results").EnumerateArray().ToArray();
-        Assert.Equal(500, rows.Length);
-        Assert.Equal(450, report.GetProperty("contexts").EnumerateObject().Count());
+        Assert.Equal(3000, rows.Select(r => r.GetProperty("Id").GetGuid()).Distinct().Count());
+        Assert.Equal(3000, rows.Length);
+        Assert.Equal(2700, report.GetProperty("contexts").EnumerateObject().Count());
         var severities = rows.Select(r => r.GetProperty("Severity").GetInt32()).ToArray();
         Assert.Equal(severities.Order(), severities);
 
         var csv = await client.GetStringAsync($"{TestHost.Api}/runs/{id}/export");
-        Assert.Equal(501, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal(3001, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
 
         // The sections must agree with the filters of the report page.
         var markdown = await client.GetStringAsync($"{TestHost.Api}/runs/{id}/export?format=md");

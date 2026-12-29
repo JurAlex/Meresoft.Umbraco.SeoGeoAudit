@@ -17,16 +17,17 @@ public sealed class ImagesOversizedCheck : AuditCheckBase
     public override string Description => "Checks image response sizes against the configured limit and the 100 KB limit for other formats";
     public override string Recommendation => "Compress large images and serve WebP or AVIF where possible";
 
-    protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
+    protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) => Violations.CollectAsync(async found =>
     {
         using var document = await OnPageHelpers.LoadAsync(ctx, ct);
         var limit = PerformanceHelpers.Threshold(ctx, "MaxImageSizeKb", new SeoGeoAuditOptions.ThresholdsOptions().MaxImageSizeKb);
         var page = new Uri(ctx.Url);
+        var requested = new HashSet<Uri>();
         foreach (var image in document.QuerySelectorAll("img[src]"))
         {
             var src = image.GetAttribute("src");
             if (string.IsNullOrWhiteSpace(src) || !Uri.TryCreate(page, src, out var uri) ||
-                uri.Scheme is not ("http" or "https"))
+                uri.Scheme is not ("http" or "https") || !requested.Add(uri))
                 continue;
 
             using var request = new HttpRequestMessage(HttpMethod.Head, uri);
@@ -36,9 +37,12 @@ public sealed class ImagesOversizedCheck : AuditCheckBase
 
             var modern = uri.AbsolutePath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ||
                          uri.AbsolutePath.EndsWith(".avif", StringComparison.OrdinalIgnoreCase);
-            if (bytes > limit * 1024L || (!modern && bytes > 100 * 1024L))
-                return CheckResult.Fail("Image {0} is {1}KB on {2} (expected < {3}KB or WebP/AVIF)", src, Math.Ceiling(bytes / 1024m), ctx.Url, limit);
+            if (bytes <= limit * 1024L && (modern || bytes <= 100 * 1024L))
+                continue;
+
+            var size = Math.Ceiling(bytes / 1024m);
+            found.Add(src, $"{size} KB", "Image {0} is {1}KB on {2} (expected < {3}KB or WebP/AVIF)", src, size, ctx.Url, limit);
+            if (found.Full) return;
         }
-        return CheckResult.Pass();
-    }
+    }, stopsAtLimit: true);
 }
