@@ -138,7 +138,8 @@ foreach (var mode in new[] {"cold","warm"})
     }
     Check(queries > 0, "No SQL commands captured");
     Check(peak <= 4, $"Peak HTTP concurrency {peak}");
-    Check(calls.Count == pages + 1, $"Unexpected distinct resource count {calls.Count}");
+    // Every page, the sitemap and robots.txt, which decides whether the site is closed to search.
+    Check(calls.Count == pages + 2, $"Unexpected distinct resource count {calls.Count}");
     var map = calls.GetValueOrDefault("/sitemap.xml");
     Check(map == 1, $"Sitemap requested {map} times");
     var unexpected = Enumerable.Range(1,pages).Where(id => calls.GetValueOrDefault("/"+id)!=1).ToArray();

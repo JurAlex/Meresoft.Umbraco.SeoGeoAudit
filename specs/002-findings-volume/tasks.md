@@ -41,12 +41,12 @@
 
 ## Phase 6: US5 — измерения (P3)
 
-- [ ] T014 [US5] Режим `--report-rows` в `tests/Load`
+- [x] T014 [US5] Режим `--report-rows` в `tests/Load`
 - [ ] T015 [US5] Прогон на 10 000 страниц и 1 млн строк, запись в `docs/performance.md`; решение об индексе
 
 ## Phase 7: Завершение
 
-- [ ] T016 [P] `docs/`, `README.md`, `CHANGELOG.md`
+- [x] T016 [P] `docs/`, `README.md`, `CHANGELOG.md`
 - [ ] T017 Сборка без предупреждений, Unit, Integration, SQL Server, типы клиента, E2E
 
 Порядок: Phase 1 → 7. Минимальный полезный объём: Phase 1–3. T005 не зависит от Phase 2.

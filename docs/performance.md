@@ -1,6 +1,6 @@
 # Load measurements and limits
 
-[Testing instructions](testing.md#synthetic-load) · [Engine settings](configuration.md#scheduling-execution-and-storage) · [Latest measurements](#measurements-after-the-cache-fix-on-december-28-2026)
+[Testing instructions](testing.md#synthetic-load) · [Engine settings](configuration.md#scheduling-execution-and-storage) · [Large reports](#large-reports) · [Latest measurements](#measurements-with-streaming-reports-on-december-29-2026)
 
 Use these measurements to understand request counts and the cost of the five-check test workload. For capacity planning, time a representative audit of your own site with the intended categories, languages and provider settings. The p95 column measures local page handling time in milliseconds. It excludes time waiting for the audit request limiter. Peak RSS covers the test process including its local server and database.
 
@@ -52,3 +52,28 @@ The same load protocol was used. The plugin and backoffice built successfully. A
 | 10000 | warm | 255.19 | 0.1593 | 611.9 | 10001 | 1 | 1 | 60082 | 15737328 | 30002 | 0 |
 
 All six passes fetched each page once and the sitemap once. The cold 10,000-page pass used six fewer requests than on December 27, with the same result and SQL counts. The warm pass took 4.07 seconds longer than the new cold pass and had higher process RSS. Neither measurement establishes a speed improvement. No duplicate or missing result keys were detected. Page limits, cancellation, recovery and retention passed at all three sizes.
+
+## Large reports
+
+Measured on December 29, 2026 with SQL Server 2022 in a Docker container limited to 6 GB on Apple Silicon (x64 emulation), .NET 10, Release. Two generated runs of the same size are compared. Every tenth check fails and a finding holds from 1 to 50 affected elements. The client reads responses over loopback. Heap growth is the largest managed heap size seen during the request minus the size before it, sampled every 20 ms. Each step ran once, so treat differences of a few tens of percent as noise.
+
+```bash
+export SEOGEO_SQLSERVER="Server=...;User ID=...;Password=...;TrustServerCertificate=True"
+dotnet run --project tests/Load -c Release -- --report-rows 1000000
+```
+
+| Step | 100,000 rows per run | Heap growth MiB | 1,000,000 rows per run | Heap growth MiB |
+|---|---:|---:|---:|---:|
+| CSV export | 1.77 s, 19.9 MiB | 22.1 | 22.31 s, 201.2 MiB | 20.6 |
+| JSON export | 2.25 s, 80.4 MiB | 16.6 | 24.57 s, 805.9 MiB | 18.3 |
+| Markdown export | 1.13 s, 11.0 MiB | 11.8 | 15.53 s, 110.2 MiB | 44.6 |
+| Run comparison, first page | 0.92 s | | 11.97 s | 2.0 |
+| Run comparison, last page | 0.85 s | | 12.54 s | 0.6 |
+| Findings by problem | 0.22 s | | 0.55 s | 2.0 |
+| Pages of one problem | 0.04 s | | 0.14 s | 0.7 |
+
+A report ten times larger takes about ten times longer to export while memory stays under 50 MiB. No connection to the database is held while a part is being sent to a slow client.
+
+Comparison of two runs of one million rows takes about 12 seconds because the database has to match every result of both runs. No index was added for it: the existing index on run, check and ID already limits the read to the two runs, all their rows take part in the totals, and a wider index would slow down every audit write. An audit of 10,000 pages stores about 750,000 rows, so a comparison of such runs should stay within the default 30-second command timeout on similar hardware. A slower or busy server may need longer.
+
+These figures describe the reports only. The generated rows have uniform text lengths and no concurrent users.
