@@ -16,15 +16,19 @@ internal static class Seed
         var admin = Constants.Security.SuperUserKey;
         var groups = sp.GetRequiredService<IUserGroupService>();
         var administrators = await groups.GetAsync("admin") ?? throw new InvalidOperationException("No administrator group.");
-        if (!administrators.AllowedSections.Contains("SeoGeoAudit"))
+        var types = sp.GetRequiredService<IContentTypeService>();
+        const string alias = "auditPage";
+        if (types.Get(alias) != null) return;
+        // A new installation opens the section to administrators. An upgrade leaves the groups as they are.
+        var upgraded = Environment.GetEnvironmentVariable("SEOGEO_TEST_UPGRADE") == "1";
+        if (administrators.AllowedSections.Contains("SeoGeoAudit") == upgraded)
+            throw new InvalidOperationException($"Unexpected section access of administrators. Upgrade: {upgraded}.");
+        if (upgraded)
         {
             administrators.AddAllowedSection("SeoGeoAudit");
             var update = await groups.UpdateAsync(administrators, admin);
             if (!update.Success) throw new InvalidOperationException($"Section assignment failed: {update.Status}");
         }
-        var types = sp.GetRequiredService<IContentTypeService>();
-        const string alias = "auditPage";
-        if (types.Get(alias) != null) return;
         var languages = sp.GetRequiredService<ILanguageService>();
         if (!(await languages.CreateAsync(new Language("fr-FR", "French"), admin)).Success)
             throw new InvalidOperationException("Language creation failed.");

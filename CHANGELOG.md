@@ -24,6 +24,7 @@
 - Audit progress, cancellation, scheduled-run coordination, stale run recovery and retention.
 - Read-only diagnostics and protected provider credentials.
 - The package adds its settings to the `appsettings.json` schema of the site.
+- A new installation opens the section to administrators. Upgrades leave user groups unchanged.
 
 ### Fixes
 

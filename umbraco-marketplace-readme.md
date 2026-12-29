@@ -25,6 +25,6 @@ Requires Umbraco 17.8.1 or a later 17 release on .NET 10 with SQL Server.
 dotnet add package Meresoft.Umbraco.SeoGeoAudit
 ```
 
-Start the site. Under **Users → User groups** add the **SEO GEO Audit** section to a group, reload the backoffice, open the section and choose **Run audit**.
+Start the site. Sign in as an administrator, open the **SEO GEO Audit** section and choose **Run audit**. Other groups get the section under **Users → User groups**.
 
-The full documentation is in the [README on GitHub](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit#readme). Free and MIT licensed, made by [Meresoft](https://meresoft.com/). Bugs and ideas are welcome on the [issue tracker](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/issues).
+The full documentation is in the [README on GitHub](https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit#readme). Free and MIT licensed, made by [Meresoft](https://meresoft.com/). Bugs and ideas are welcome on the [issue tracker](https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/issues).
