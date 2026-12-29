@@ -11,7 +11,6 @@ public sealed class ReviewCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks review authors, ratings and aggregate counts";
     public override string Recommendation => "Supply the missing author, rating or review count";
 

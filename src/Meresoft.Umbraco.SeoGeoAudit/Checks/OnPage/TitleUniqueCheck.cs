@@ -11,7 +11,6 @@ public sealed class TitleUniqueCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Compares the title with other sitemap pages";
     public override string Recommendation => "Write a distinct title for each page";
 

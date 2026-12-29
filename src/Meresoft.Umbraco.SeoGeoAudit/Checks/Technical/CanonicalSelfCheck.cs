@@ -11,7 +11,6 @@ public sealed class CanonicalSelfCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Requires one canonical link pointing to the current page";
     public override string Recommendation => "Set one canonical link to the public page URL";
 

@@ -12,7 +12,6 @@ public sealed class GenerationFromPropertiesCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects unresolved templates and literal document property aliases";
     public override string Recommendation => "Render actual property values in structured data";
 

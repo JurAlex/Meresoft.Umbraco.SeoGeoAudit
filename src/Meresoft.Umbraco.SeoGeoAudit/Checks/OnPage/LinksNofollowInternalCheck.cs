@@ -11,7 +11,6 @@ public sealed class LinksNofollowInternalCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks internal links for the nofollow relationship";
     public override string Recommendation => "Remove nofollow from internal links";
 

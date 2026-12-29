@@ -69,7 +69,7 @@ public sealed class SeoGeoAuditOptions
         /// <summary>Number of months to retain audit data.</summary>
         public int RetentionMonths { get; set; } = 12;
 
-        /// <summary>Number of days a fix can be rolled back.</summary>
+        /// <summary>Number of days that records of fixes made by earlier versions are kept regardless of RetentionMonths.</summary>
         public int FixRollbackDays { get; set; } = 30;
     }
 
@@ -84,9 +84,6 @@ public sealed class SeoGeoAuditOptions
 
         /// <summary>Google Business Profile settings.</summary>
         public GoogleBusinessProfileOptions GoogleBusinessProfile { get; set; } = new();
-
-        /// <summary>AI visibility settings.</summary>
-        public AiVisibilityOptions AiVisibility { get; set; } = new();
     }
 
     /// <summary>Google Search Console connection settings.</summary>
@@ -123,28 +120,6 @@ public sealed class SeoGeoAuditOptions
     {
         /// <summary>Whether to use Google Business Profile.</summary>
         public bool Enabled { get; set; } = false;
-    }
-
-    /// <summary>AI visibility query settings.</summary>
-    public sealed class AiVisibilityOptions
-    {
-        /// <summary>API key for OpenAI visibility queries.</summary>
-        public string OpenAiApiKey { get; set; } = "";
-
-        /// <summary>API key for Perplexity visibility queries.</summary>
-        public string PerplexityApiKey { get; set; } = "";
-
-        /// <summary>Whether to run AI visibility queries.</summary>
-        public bool Enabled { get; set; } = false;
-
-        /// <summary>Providers to query.</summary>
-        public string[] Providers { get; set; } = [];
-
-        /// <summary>Queries to submit.</summary>
-        public string[] Queries { get; set; } = [];
-
-        /// <summary>Monthly spending limit in US dollars.</summary>
-        public decimal MonthlyBudgetUsd { get; set; } = 0;
     }
 
     /// <summary>Default limits used by page checks.</summary>

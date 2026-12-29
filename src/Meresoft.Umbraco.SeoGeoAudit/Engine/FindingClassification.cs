@@ -152,7 +152,7 @@ internal static class FindingClassification
         var title = rule == Field.Title;
         try
         {
-            var fields = (ctx.Services.GetService<IOptions<PropertyMappingOptions>>()?.Value ?? new PropertyMappingOptions())
+            var fields = ctx.Services.GetRequiredService<IOptions<PropertyMappingOptions>>().Value
                 .Resolve(page.ContentType.Alias, ctx.Culture);
             foreach (var alias in title ? fields.Title : fields.Description)
             {
@@ -160,7 +160,7 @@ internal static class FindingClassification
                 var value = field.GetValue(ctx.Culture) as string;
                 // Empty values and template fallbacks need an explicit site-owner mapping.
                 var key = $"Meresoft:SeoGeoAudit:RenderedFields:{page.ContentType.Alias}:{alias}";
-                if (ctx.Services.GetService<IConfiguration>()?.GetValue<bool>(key) == true &&
+                if (ctx.Services.GetRequiredService<IConfiguration>().GetValue<bool>(key) &&
                     (string.IsNullOrWhiteSpace(value) || !id.EndsWith(".exists", StringComparison.Ordinal))) return alias;
                 if (string.IsNullOrWhiteSpace(value)) continue;
                 using var html = await OnPageHelpers.LoadAsync(ctx, ct);

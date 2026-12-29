@@ -13,7 +13,6 @@ public sealed class QuestionHeadingsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks pages with at least three headings for question-style subheadings";
     public override string Recommendation => "Phrase a relevant H2, H3 or H4 as a reader question";
 

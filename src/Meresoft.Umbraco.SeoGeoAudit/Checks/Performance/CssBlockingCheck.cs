@@ -12,7 +12,6 @@ public sealed class CssBlockingCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Detects more than three stylesheets in the head without media attributes";
     public override string Recommendation => "Consolidate stylesheets and use media attributes for conditional styles";
 

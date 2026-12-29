@@ -1,10 +1,15 @@
 using FluentAssertions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
+using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
+using Meresoft.Umbraco.SeoGeoAudit.Security;
 using Meresoft.Umbraco.SeoGeoAudit.Tests.Helpers;
-using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
+using Umbraco.Cms.Core.Web;
 using Xunit;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Tests;
@@ -21,8 +26,16 @@ public sealed class EngineTests
     {
         var http = Substitute.For<IHttpClientFactory>();
         http.CreateClient("SeoGeoAudit").Returns(_ => new HttpClient { BaseAddress = new Uri("https://example.org") });
-        return new AuditRunner(new AuditCheckRegistry(checks), _runs, _results, http,
-            Options.Create(new SeoGeoAuditOptions()), _log);
+        // The context only tracks the run. The substituted repositories never open a connection.
+        var services = new ServiceCollection()
+            .AddSingleton(_runs).AddSingleton(_results).AddSingleton(http).AddSingleton<ILogger<AuditRunner>>(_log).AddLogging()
+            .AddSingleton(new AuditCheckRegistry(checks))
+            .AddSingleton<IAuditCheckRegistry>(sp => sp.GetRequiredService<AuditCheckRegistry>())
+            .AddDbContext<AuditDbContext>(o => o.UseSqlServer("Server=unused"))
+            .AddScoped<RunState>().AddSingleton<SiteRunGate>().AddSingleton<DocumentProfiles>().AddScoped<Crawler>()
+            .AddSingleton(Substitute.For<IUmbracoContextFactory>())
+            .AddOptions().BuildServiceProvider();
+        return ActivatorUtilities.CreateInstance<AuditRunner>(services.CreateScope().ServiceProvider);
     }
 
     [Fact]
@@ -107,7 +120,6 @@ public sealed class EngineTests
         public override AuditApplicability AppliesTo => AuditApplicability.Both;
         public override string Description => id;
         public override string Recommendation => id;
-        public override bool AutoFixable => false;
 
         protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) =>
             Task.FromResult(execute(ctx));

@@ -14,7 +14,6 @@ public sealed class SitemapConsistencyCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks sitemap URLs against published Umbraco routes and scope exclusions";
     public override string Recommendation => "Remove excluded or unpublished pages from the sitemap";
 

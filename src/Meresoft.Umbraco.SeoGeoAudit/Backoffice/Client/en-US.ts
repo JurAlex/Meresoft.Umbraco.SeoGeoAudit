@@ -239,7 +239,7 @@ export default {
     "PSI page limit": "PSI page limit",
     "Minimum title length must be less than the maximum.": "Minimum title length must be less than the maximum.",
     "Minimum description length must be less than the maximum.": "Minimum description length must be less than the maximum.",
-    "Minimum content words must be at least 50.": "Minimum content words must be at least 50.",
+    "Excluded paths must start with a slash and name a part of the site, such as /private.": "Excluded paths must start with a slash and name a part of the site, such as /private.",
     "Field update failed · HTTP": "Field update failed · HTTP",
     "Connection test failed (HTTP": "Connection test failed (HTTP",
     "Connection test unavailable.": "Connection test unavailable.",

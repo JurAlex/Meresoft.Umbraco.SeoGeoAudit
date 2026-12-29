@@ -11,7 +11,6 @@ public sealed class TitleLengthCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that the title contains 50 to 60 characters";
     public override string Recommendation => "Edit the title to fit the 50–60 character range";
 

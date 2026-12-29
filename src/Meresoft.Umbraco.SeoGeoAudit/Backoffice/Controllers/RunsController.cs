@@ -15,11 +15,9 @@ using Umbraco.Cms.Core.Web;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Backoffice endpoints for runs.</summary>
-[ApiController]
-[Authorize(Policy = "BackOfficeAccess")]
 [Route("umbraco/management/api/v1/seogeoaudit/runs")]
 public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService service,
-    IServiceScopeFactory scopes, IHostApplicationLifetime lifetime, ILogger<RunsController> logger) : ControllerBase
+    IServiceScopeFactory scopes, IHostApplicationLifetime lifetime, ILogger<RunsController> logger) : AuditControllerBase
 {
     [HttpGet]
     [Authorize(Policy = SeoGeoAuditPermissions.Read)]
@@ -204,7 +202,7 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
         try
         {
             await using var scope = factory.CreateAsyncScope();
-            scope.ServiceProvider.GetRequiredService<AuditDbContext>().Progress = progress;
+            scope.ServiceProvider.GetRequiredService<RunState>().Progress = progress;
             active = scope.ServiceProvider.GetRequiredService<ActiveAudits>();
             var audit = (SeoGeoAuditService)scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();
             await audit.AuditPageAsync(target, run => active[id = run] = progress, run => ready.TrySetResult(run), progress.Stop.Token);
@@ -273,7 +271,7 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
         {
             await using var scope = factory.CreateAsyncScope();
             var database = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
-            database.Progress = progress;
+            scope.ServiceProvider.GetRequiredService<RunState>().Progress = progress;
             active = scope.ServiceProvider.GetRequiredService<ActiveAudits>();
             var audit = scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();
 

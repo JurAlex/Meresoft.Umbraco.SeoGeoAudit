@@ -12,7 +12,6 @@ public sealed class PublishedDateCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for a valid publication date";
     public override string Recommendation => "Provide the datePublished property in article metadata";
 

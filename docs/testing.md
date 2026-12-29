@@ -20,6 +20,18 @@ EF InMemory accepts queries that SQL Server may reject. To run the report, compa
 SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet test tests/Integration
 ```
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs for every pull request and for `main`. It restores the exact versions from the lock files, fails on known vulnerabilities, builds the solution without warnings, runs the unit, integration (with a disposable SQL Server) and browser tests, compares the check catalog with the code and keeps the built package for seven days. It uses no secrets. `tests/RealHost`, `tests/E2E/real` and `tests/Load` are only compiled there.
+
+After changing a NuGet reference run `dotnet restore` and commit the changed `packages.lock.json` files. Dependabot proposes updates once a week. The lowest supported versions of Umbraco and AngleSharp are raised by hand only.
+
+## Publish a release
+
+`.github/workflows/release.yml` publishes the package to nuget.org when a tag such as `v1.0.0` arrives. The tag must be on `main`, match `Version` in the project file and point to a commit whose CI run succeeded. Publishing uses NuGet Trusted Publishing, so the repository stores no key.
+
+Before the first release create the GitHub environment `nuget` with a required reviewer and allow only `v*` tags in it. Name the same environment in the Trusted Publishing policy on nuget.org. Without this protection anyone who can write to the repository could publish a package. Add a ruleset that limits who can create `v*` tags.
+
 ## Verify the documentation
 
 Run from the repository root. The generator resolves the production registry and checks the assembly for unexpected handlers, missing evaluation rules, duplicate IDs, priorities and routing coverage. It prints Markdown to standard output. Review the diff before replacing the catalog when a rule changes.

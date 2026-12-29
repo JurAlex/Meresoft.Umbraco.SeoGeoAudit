@@ -12,7 +12,6 @@ public sealed class SitemapValidCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Validates the sitemap root and URL set namespace";
     public override string Recommendation => "Use a sitemapindex or a urlset with the standard sitemap namespace";
 

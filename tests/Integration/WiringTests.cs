@@ -14,6 +14,8 @@ using Meresoft.Umbraco.SeoGeoAudit.Integrations.GoogleSearchConsole;
 using Meresoft.Umbraco.SeoGeoAudit.Integrations.PageSpeedInsights;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Umbraco.Cms.Core;
+using Umbraco.Cms.Core.Web;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
@@ -373,7 +375,13 @@ public sealed class WiringTests
         var calls = server.LogEntries.Count();
         var controller = new Backoffice.Controllers.AnalyticsController(db,
             services.GetRequiredService<IDataProtectionProvider>());
-        var httpContext = new DefaultHttpContext();
+        var content = Substitute.For<IUmbracoContextFactory>();
+        var umbraco = Substitute.For<IUmbracoContext>();
+        umbraco.Content.Returns((global::Umbraco.Cms.Core.PublishedCache.IPublishedContentCache?)null);
+        content.EnsureUmbracoContext().Returns(_ => new UmbracoContextReference(umbraco, false, Substitute.For<IUmbracoContextAccessor>()));
+        await using var site = new ServiceCollection().AddSingleton(content)
+            .AddSingleton(Substitute.For<global::Umbraco.Cms.Core.Services.Navigation.IDocumentNavigationQueryService>()).BuildServiceProvider();
+        var httpContext = new DefaultHttpContext { RequestServices = site };
         controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
         var identity = new ClaimsIdentity([new Claim("SeoGeoAudit.Site","1")],"tests");
         httpContext.User = new ClaimsPrincipal(identity);
@@ -398,12 +406,7 @@ public sealed class WiringTests
     [Fact]
     public async Task ConnectionTestRequiresIntegrationPermissionAndRejectsLegacyProviders()
     {
-        await using var host = new TestHost { OptionsSetup = o =>
-        {
-            o.Integrations.AiVisibility.Enabled = true;
-            o.Integrations.AiVisibility.Providers = ["OpenAI"];
-            o.Integrations.AiVisibility.MonthlyBudgetUsd = 1;
-        }};
+        await using var host = new TestHost();
         using var client = host.CreateClient();
         var sites = host.Services.GetRequiredService<IOptions<ExternalServicesOptions>>().Value.Sites;
         sites[1] = new SiteIntegration { Domain = "example.test", BusinessLocation = "locations/123" };

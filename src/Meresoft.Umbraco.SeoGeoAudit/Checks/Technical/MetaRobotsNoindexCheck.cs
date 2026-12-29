@@ -11,7 +11,6 @@ public sealed class MetaRobotsNoindexCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects noindex in robots metadata and response headers";
     public override string Recommendation => "Remove noindex directives from pages intended for indexing";
 

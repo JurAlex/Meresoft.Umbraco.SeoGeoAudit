@@ -11,7 +11,6 @@ public sealed class HttpsFinalCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Final URL after redirects must be HTTPS";
     public override string Recommendation => "Configure HTTPS redirect in web.config or reverse proxy";
 

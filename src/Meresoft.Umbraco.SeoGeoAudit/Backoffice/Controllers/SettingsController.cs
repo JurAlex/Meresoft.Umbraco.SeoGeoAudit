@@ -19,12 +19,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Backoffice endpoints for settings.</summary>
-[ApiController]
-[Authorize(Policy = "BackOfficeAccess")]
 [Route("umbraco/management/api/v1/seogeoaudit/settings")]
 public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> options,
     IValidateOptions<SeoGeoAuditOptions> validator, SettingsOverrides overrides, AuditDbContext db,
-    IBackOfficeSecurityAccessor security, ILogger<SettingsController> logger) : ControllerBase
+    IBackOfficeSecurityAccessor security, ILogger<SettingsController> logger) : AuditControllerBase
 {
     [HttpGet]
     [Authorize(Policy = SeoGeoAuditPermissions.Settings)]
@@ -44,7 +42,6 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
         var integrations = copy.Integrations;
         integrations.GoogleSearchConsole.ClientSecret = "";
         integrations.PageSpeedInsights.ApiKey = "";
-        integrations.AiVisibility = new();
         return copy;
     }
 
@@ -61,7 +58,6 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
 
         var current = options.CurrentValue.Integrations;
         var next = input.Integrations;
-        next.AiVisibility = new();
         // Unreadable settings cannot be compared, and saving replaces any provider credentials they hold.
         if ((overrides.Unreadable || JsonSerializer.Serialize(Sanitized().Integrations) != JsonSerializer.Serialize(next))
             && !(await authorization.AuthorizeAsync(User, HttpContext, SeoGeoAuditPermissions.Integrations)).Succeeded)
@@ -110,7 +106,12 @@ public sealed class SettingsOverrides(IDataProtectionProvider protection,
         if (await FindAsync(db, ct) is not { } row) return;
         try
         {
-            _snapshot = _protector.Unprotect(JsonSerializer.Deserialize<string>(row.ValueJson)!);
+            var saved = JsonSerializer.Deserialize<SeoGeoAuditOptions>(_protector.Unprotect(JsonSerializer.Deserialize<string>(row.ValueJson)!))!;
+            var corrected = Configuration.SeoGeoAuditOptionsValidator.Correct(saved);
+            if (corrected.Count > 0)
+                logger.LogWarning("Saved SEO/GEO settings outside the supported bounds were corrected: {Settings}. Review and save them in Settings",
+                    string.Join(", ", corrected));
+            _snapshot = JsonSerializer.Serialize(saved);
             Unreadable = false;
         }
         catch (CryptographicException ex)
@@ -143,12 +144,12 @@ public sealed class SettingsOverrides(IDataProtectionProvider protection,
 }
 
 /// <summary>Loads overrides after audit migrations have run.</summary>
-public sealed class SettingsStartup(IServiceScopeFactory factory, SettingsOverrides settings, IRuntimeState runtime)
+public sealed class SettingsStartup(IServiceScopeFactory factory, SettingsOverrides settings, AuditDatabase database)
     : INotificationAsyncHandler<UmbracoApplicationStartedNotification>
 {
     public async Task HandleAsync(UmbracoApplicationStartedNotification notification, CancellationToken cancellationToken)
     {
-        if (runtime.Level != RuntimeLevel.Run) return;
+        if (!database.Ready) return;
         await using var scope = factory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
         await settings.LoadAsync(db, cancellationToken);

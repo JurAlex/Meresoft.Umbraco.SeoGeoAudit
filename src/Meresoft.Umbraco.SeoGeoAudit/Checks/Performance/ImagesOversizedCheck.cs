@@ -13,7 +13,6 @@ public sealed class ImagesOversizedCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks image response sizes against the configured limit and the 100 KB limit for other formats";
     public override string Recommendation => "Compress large images and serve WebP or AVIF where possible";
 

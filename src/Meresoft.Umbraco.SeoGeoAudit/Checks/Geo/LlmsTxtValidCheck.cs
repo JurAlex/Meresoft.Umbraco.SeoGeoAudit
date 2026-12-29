@@ -11,7 +11,6 @@ public sealed class LlmsTxtValidCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Geo;
     public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks sections and link destinations in llms.txt";
     public override string Recommendation => "Use Markdown headings and absolute or root-relative links";
 

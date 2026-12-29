@@ -1,0 +1,38 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        update-types: [minor, patch]
+    ignore:
+      # The lowest versions the package supports. Raising them locks out older sites, so it is a manual decision.
+      - dependency-name: Umbraco.Cms.Core
+      - dependency-name: Umbraco.Cms.Infrastructure
+      - dependency-name: AngleSharp
+      - dependency-name: Umbraco.Cms
+        update-types: ["version-update:semver-major"]
+      # Later major versions require a paid license.
+      - dependency-name: FluentAssertions
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@umbraco-cms/backoffice"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

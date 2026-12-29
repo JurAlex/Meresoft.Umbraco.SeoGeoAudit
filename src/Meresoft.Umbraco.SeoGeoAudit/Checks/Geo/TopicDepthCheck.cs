@@ -14,7 +14,6 @@ public sealed class TopicDepthCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Geo;
     public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Finds other sitemap pages sharing at least two title keywords";
     public override string Recommendation => "Develop at least three related pages with descriptive titles";
 

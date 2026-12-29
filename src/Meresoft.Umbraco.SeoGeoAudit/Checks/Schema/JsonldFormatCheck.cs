@@ -11,7 +11,6 @@ public sealed class JsonldFormatCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that structured data uses JSON-LD";
     public override string Recommendation => "Publish structured data in a JSON-LD script";
 

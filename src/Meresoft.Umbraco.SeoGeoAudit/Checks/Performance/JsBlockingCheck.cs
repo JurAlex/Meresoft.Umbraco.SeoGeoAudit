@@ -12,7 +12,6 @@ public sealed class JsBlockingCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Identifies external scripts in the head that can block parsing";
     public override string Recommendation => "Use defer, async or module scripts where appropriate";
 

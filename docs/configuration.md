@@ -8,20 +8,22 @@ Use **SEO GEO Audit → Settings** for shared options. Enter list items one per 
 
 The configuration root is `Meresoft:SeoGeoAudit`. Start with [the example](../README.md#configuration) in appsettings.json. Use double underscores instead of colons in environment variables. Saved database options override the corresponding application defaults. After a change to the host configuration, restart the application and verify the effective values in Settings. Site discovery, rendered field confirmations and external site mappings belong in host configuration. Preserve ASP.NET Core Data Protection keys across restarts and share the key ring across application instances.
 
+A value outside its range stops startup when it comes from the host configuration and is rejected when it is saved in Settings. A value saved by an earlier version is moved to the nearest limit at startup, invalid excluded paths are dropped and the log names the changed keys.
+
 ## Evaluation thresholds
 
-All eight integer settings below belong under `Thresholds`. A limit itself passes. The minimum must be strictly lower than the maximum in each length pair. Use nonnegative limits and check the published response before adjusting a rule to match a template.
+All eight integer settings below belong under `Thresholds`. A limit itself passes. The minimum must be strictly lower than the maximum in each length pair. Check the published response before adjusting a rule to match a template.
 
-| Key | Default | Unit and effect |
-|---|---:|---|
-| TitleLengthMin | 50 | Shorter trimmed title fails [title length](checks.md#onpagetitlelength). |
-| TitleLengthMax | 60 | Longer trimmed title fails. Count the brand suffix if rendered. |
-| DescriptionLengthMin | 120 | Shorter trimmed description fails [description length](checks.md#onpagedescriptionlength). |
-| DescriptionLengthMax | 160 | Longer trimmed description fails. |
-| MinContentWords | 300 | Minimum main-text words for [thin content](checks.md#contentthin). Configuration requires at least 50. |
-| MinInternalLinks | 3 | Minimum same-host anchor count for [internal links](checks.md#onpagelinksinternal-count). |
-| MaxImageSizeKb | 200 | Maximum image size in units of 1,024 bytes. [Oversized images](checks.md#perfimagesoversized) also applies a fixed 100 KB cap outside WebP and AVIF. |
-| MaxDomSize | 1500 | Maximum parsed HTML element count for [DOM size](checks.md#perfdom-size). Text nodes are excluded. |
+| Key | Default | Range | Unit and effect |
+|---|---:|---:|---|
+| TitleLengthMin | 50 | 0–1,000 | Shorter trimmed title fails [title length](checks.md#onpagetitlelength). |
+| TitleLengthMax | 60 | 1–1,000 | Longer trimmed title fails. Count the brand suffix if rendered. |
+| DescriptionLengthMin | 120 | 0–5,000 | Shorter trimmed description fails [description length](checks.md#onpagedescriptionlength). |
+| DescriptionLengthMax | 160 | 1–5,000 | Longer trimmed description fails. |
+| MinContentWords | 300 | 50–10,000 | Minimum main-text words for [thin content](checks.md#contentthin). |
+| MinInternalLinks | 3 | 0–1,000 | Minimum same-host anchor count for [internal links](checks.md#onpagelinksinternal-count). |
+| MaxImageSizeKb | 200 | 1–102,400 | Maximum image size in units of 1,024 bytes. [Oversized images](checks.md#perfimagesoversized) also applies a fixed 100 KB cap outside WebP and AVIF. |
+| MaxDomSize | 1500 | 1–100,000 | Maximum parsed HTML element count for [DOM size](checks.md#perfdom-size). Text nodes are excluded. |
 
 Length checks count UTF-16 code units, so a displayed character can span multiple units. Changing MinContentWords affects only the thin content check. Citation, summary and data-backed content tests have separate fixed gates. Weights, P1–P3 mapping, PageSpeed limits for individual metrics, similarity and other rule cutoffs are fixed in the [catalog](checks.md). See [scoring](user-guide.md#scoring-and-coverage) for the calculation.
 
@@ -35,7 +37,7 @@ Length checks count UTF-16 code units, so a displayed character can span multipl
 | Engine.MaxDegreeOfParallelism | 4 | Concurrent work items, 1–16. Start low on a shared server. HTTP limits still apply. |
 | Engine.AuditTimeoutMinutes | 60 | Whole-run deadline in minutes, 5–720. Exceeding it fails the run. Link checks stop requesting new addresses after three quarters of it. |
 | Engine.CheckTimeoutMinutes | 5 | Deadline for one check in minutes, 1–60. An individual timeout records Error. |
-| Engine.MaxPagesPerRun | 10000 | Positive cap on eligible page variants in a full crawl. A truncated run can finish with partial results. |
+| Engine.MaxPagesPerRun | 10000 | Cap on eligible page variants in a full crawl, 1–100,000. A truncated run can finish with partial results. |
 | Storage.RetentionMonths | 12 | Keep history for 1–60 months. Expired reports, results, snapshots and eligible legacy logs are cleaned in batches. Export records you need before shortening retention. |
 | Storage.FixRollbackDays | 30 | Legacy log protection period, 0–365 days. Hidden from Settings and preserved on save. Zero removes the additional time protection. No rollback operation is available. |
 
@@ -45,7 +47,7 @@ For a Monday 02:15 UTC run use `15 2 * * 1`. Scheduled runs crawl all eligible s
 
 | Key | Default | Behavior |
 |---|---|---|
-| Scope.ExcludePaths | `["/umbraco", "/api", "/health"]` | Exclude the path and its descendants. Use paths without hostname or query. For example, /api matches /api/orders but leaves /apiary eligible. |
+| Scope.ExcludePaths | `["/umbraco", "/api", "/health"]` | Exclude the path and its descendants. Each path starts with a slash and has no hostname, query or spaces. An empty path or a single slash is rejected, because it would exclude the whole site. For example, /api matches /api/orders but leaves /apiary eligible. |
 | Scope.ExcludeDocumentTypes | `[]` | Exclude matching document type aliases, case-insensitive. Use aliases rather than display names. |
 | Scope.IncludeDrafts | false | If true, relax the draft-state exclusion on published variants. Unpublished-only nodes still fail the publication requirement. Public HTML is fetched without a preview session. |
 | SiteDiscovery.RoutedDocumentTypes | `[]` | Aliases rendered by a controller without a template. The page still needs a resolvable public URL. |
@@ -128,14 +130,14 @@ All providers default to disabled. The following keys are relative to the plugin
 | Integrations.GoogleSearchConsole.ClientSecret | empty string | Confidential OAuth credential. |
 | Integrations.PageSpeedInsights.Enabled | false | Allow PageSpeed measurements for eligible pages. |
 | Integrations.PageSpeedInsights.ApiKey | empty string | Credential for PageSpeed requests. |
-| Integrations.PageSpeedInsights.MaxPagesPerRun | 50 | Positive page budget per full run for remote measurements. Desktop and mobile share a slot. Local performance rules remain eligible beyond the cap. |
-| Integrations.PageSpeedInsights.CacheHours | 24 | Process cache lifetime in hours per URL and strategy. Use 0 to disable reuse across runs. |
+| Integrations.PageSpeedInsights.MaxPagesPerRun | 50 | Page budget per full run for remote measurements, 1–10,000. Desktop and mobile share a slot. Local performance rules remain eligible beyond the cap. |
+| Integrations.PageSpeedInsights.CacheHours | 24 | Process cache lifetime in hours per URL and strategy, 0–720. Use 0 to disable reuse across runs. |
 | Integrations.GoogleBusinessProfile.Enabled | false | Allow location comparisons with LocalBusiness markup. |
 | ExternalServices.Sites.{siteId}.Domain | unset | Exact hostname identifying one configured site. |
 | ExternalServices.Sites.{siteId}.SearchConsoleProperty | unset | Verified property for this site, such as sc-domain:example.org. |
 | ExternalServices.Sites.{siteId}.BusinessLocation | unset | Business Profile location resource, such as locations/123456. |
 
-Use a secret store for keys. Blank secret inputs preserve saved credentials. Disable a provider before revoking its access. Legacy AiVisibility options are inactive. No AI provider credentials, queries or budgets are required.
+Use a secret store for keys. Blank secret inputs preserve saved credentials. Disable a provider before revoking its access. Keys of the former AiVisibility section are ignored and can be deleted.
 
 ## Permissions
 
@@ -147,7 +149,7 @@ Give users backoffice access and the appropriate section access. The default pol
 | SeoGeoAudit.Run | Start audits and monitor or stop owned runs. The page action also needs Read. |
 | SeoGeoAudit.Export | Download the full authorized report. |
 | SeoGeoAudit.Settings | View and save global settings and field mappings, read diagnostics. |
-| SeoGeoAudit.Integrations | Authorize providers, test connections and manage credentials. Analytics also needs Read. Editing integrations in Settings also needs Settings. |
+| SeoGeoAudit.Integrations | Test connections and manage credentials. Connecting Search Console also needs the admin role, because the connection is shared by all sites. Analytics also needs Read. Editing integrations in Settings also needs Settings. |
 
 For a non-admin reviewer, issue Read and `SeoGeoAudit.Site` claims for permitted numeric root IDs. For a grouped crawl grant every contributing root. To audit a document add Run and a `SeoGeoAudit.Document` claim for its numeric ID. Verify underlying CMS access before issuing claims. Reserve global runs and reports for administrators. Test both an allowed document and a denied document after changing permissions.
 
@@ -161,6 +163,7 @@ The same check is registered in the host's ASP.NET Core health report as `Mereso
 |---|---|
 | Degraded | Look for a failed or stopped scheduler and overdue runs. A disabled schedule is intentional when configured. |
 | Settings unreadable | The Data Protection keys that encrypted the saved settings are missing. The plugin runs on the application configuration with scheduled audits off, and the stored settings are left untouched. Restore the key ring and restart. Alternatively, save Settings again to replace them (this requires the Integrations permission), then re-enter provider secrets and enable the schedule. |
+| Database Unsupported | The site does not use SQL Server. The plugin stays off, writes one warning to the log and explains the reason in its section. The site itself is not affected. Move the site to SQL Server to use the plugin. |
 | Unhealthy | Validate settings, SQL connectivity, seven table mappings and the check registry. Inspect application logs for startup errors. |
 | No data or missing chart bars | Verify selected sites and categories, completed site audits and assessed rows. Check skips, errors and publication state. |
 | Audit already running | Wait for the competing site or global run. Only the owner on the active process can cancel it. Stale runs are eligible for recovery after five minutes without activity. |

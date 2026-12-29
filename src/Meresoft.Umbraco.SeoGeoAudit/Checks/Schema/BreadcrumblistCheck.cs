@@ -11,7 +11,6 @@ public sealed class BreadcrumblistCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for a BreadcrumbList node in JSON-LD";
     public override string Recommendation => "Add BreadcrumbList structured data";
 

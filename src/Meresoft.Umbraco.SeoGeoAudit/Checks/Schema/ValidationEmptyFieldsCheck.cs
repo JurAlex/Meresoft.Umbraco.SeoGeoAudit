@@ -11,7 +11,6 @@ public sealed class ValidationEmptyFieldsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Finds empty values on JSON-LD nodes";
     public override string Recommendation => "Populate empty values or omit optional fields";
 

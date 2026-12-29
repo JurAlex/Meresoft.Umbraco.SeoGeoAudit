@@ -12,7 +12,6 @@ public sealed class RobotsValidCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks each nonempty line for a comment or supported directive";
     public override string Recommendation => "Correct the first invalid directive and provide a value";
 

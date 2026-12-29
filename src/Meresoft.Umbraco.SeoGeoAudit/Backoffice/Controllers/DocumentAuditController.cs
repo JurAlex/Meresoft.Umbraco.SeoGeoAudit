@@ -13,9 +13,9 @@ using Umbraco.Cms.Core.Web;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Retrieves a document variant's recent audits without loading other pages.</summary>
-[ApiController, Authorize(Policy = "BackOfficeAccess"), Authorize(Policy = SeoGeoAuditPermissions.Read)]
+[Authorize(Policy = SeoGeoAuditPermissions.Read)]
 [Route("umbraco/management/api/v1/seogeoaudit/page")]
-public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFactory contexts, IAuditCheckRegistry checks) : ControllerBase
+public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFactory contexts, IAuditCheckRegistry checks) : AuditControllerBase
 {
     [HttpGet("{documentId}")]
     public async Task<IActionResult> Latest(string documentId, string? culture, Guid? runId, CancellationToken ct)
@@ -45,8 +45,8 @@ public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFa
         // Known only to the server that runs the audit. Another server reports the status without progress.
         AuditProgress? active = null;
         if (status == AuditRunStatus.Running && selected is { } current)
-            HttpContext.RequestServices.GetService<ActiveAudits>()?.TryGetValue(current, out active);
-        var user = HttpContext.RequestServices.GetService<IBackOfficeSecurityAccessor>()?.BackOfficeSecurity?.CurrentUser;
+            HttpContext.RequestServices.GetRequiredService<ActiveAudits>().TryGetValue(current, out active);
+        var user = HttpContext.RequestServices.GetRequiredService<IBackOfficeSecurityAccessor>().BackOfficeSecurity?.CurrentUser;
         var version = selected is { } id2 ? (await RunMetrics.GetAsync(db, id2, ct))?.Version ?? 2 : AuditScoring.CurrentVersion;
         var score = new AuditScoring(checks, version);
         if (status == AuditRunStatus.Completed) score.Add(rows.Select(x => x.row));

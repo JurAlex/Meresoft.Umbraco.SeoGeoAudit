@@ -47,7 +47,7 @@ Save settings and choose a site and provider in **Settings → Test connection**
 
 1. Create a web OAuth client with Search Console access. Set the exact callback, for example `https://cms.example.org/umbraco/backoffice/seogeoaudit/gsc/callback`. Behind a reverse proxy verify the public host and HTTPS scheme.
 2. Set `Enabled = true`, enter `ClientId` and `ClientSecret` and save.
-3. Sign into the backoffice, open `/umbraco/backoffice/seogeoaudit/gsc/authorize` over HTTPS and grant read access. Complete the callback as the same user within ten minutes. Expect `Search Console connected.`
+3. Sign into the backoffice as an administrator, open `/umbraco/backoffice/seogeoaudit/gsc/authorize` over HTTPS and grant read access. Complete the callback as the same user within ten minutes. Expect `Search Console connected.`
 4. Use `IGscIntegration.ListSitesAsync` to verify the URL or domain property. The client excludes unverified resources and checks that the selected property covers the URL. It refreshes credentials on expiry or the first 401. The protected global record is `GoogleSearchConsole.OAuth.v1`.
 
 `geo.ai-visibility.gsc` covers 28 days ending yesterday UTC. Missing generative scope, property or rows give `Skipped`. Network or parsing failures give `Error`. A report with zero impressions and mentions gives `Failed`. OAuth success alone does not ensure report availability.
@@ -63,7 +63,7 @@ The process cache uses URL and strategy. Transient errors allow three retries re
 ## Google Business Profile
 
 1. Configure `Domain` and `BusinessLocation` for the root and enable `GoogleBusinessProfile.Enabled`.
-2. With Integrations and site access, send an OAuth access token as a JSON string over HTTPS to `PUT /umbraco/management/api/v1/seogeoaudit/integrations/{siteId}/business-profile`. Data Protection binds it to the site, domain and location. Replace it after expiry or remapping.
+2. With Integrations and site access, send an OAuth access token as a JSON string over HTTPS to `PUT /umbraco/management/api/v1/seogeoaudit/integrations/{siteId}/business-profile`. The token can have up to 4,096 characters. Data Protection binds it to the site, domain and location. Replace it after expiry or remapping.
 3. Test the connection and a page with `LocalBusiness` JSON-LD. The check compares name, phone and address ignoring case and formatting. A missing profile or schema gives `Skipped`. Mismatches identify the fields.
 
 ## Publish llms.txt

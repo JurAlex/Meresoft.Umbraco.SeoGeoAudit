@@ -11,7 +11,6 @@ public sealed class RobotsExistsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that robots.txt returns HTTP 200 with a text content type";
     public override string Recommendation => "Serve /robots.txt with the correct MIME type";
 

@@ -31,10 +31,14 @@ public sealed class BusinessProfileClient(AuditDbContext db, IDataProtectionProv
         Regex.IsMatch(target.BusinessLocation, @"\Alocations/[0-9]+\z") &&
         Uri.CheckHostName(target.Domain) == UriHostNameType.Dns;
 
+    // Google access tokens are at most 2048 bytes long.
+    internal static bool ValidToken(string? token) =>
+        !string.IsNullOrWhiteSpace(token) && token.Length <= 4096 && !token.Any(char.IsWhiteSpace);
+
     internal async Task StoreAsync(int site, string token, int user, CancellationToken ct)
     {
         var target = resources.Value.Sites[site];
-        if (!Valid(target) || string.IsNullOrWhiteSpace(token) || token.Any(char.IsWhiteSpace))
+        if (!Valid(target) || !ValidToken(token))
             throw new ArgumentException("Invalid location or access token.");
         var row = await GrantAsync(site, ct);
         if (row == null)

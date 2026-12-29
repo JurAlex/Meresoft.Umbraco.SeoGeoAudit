@@ -11,10 +11,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Backoffice endpoints for results.</summary>
-[ApiController]
-[Authorize(Policy = "BackOfficeAccess")]
 [Route("umbraco/management/api/v1/seogeoaudit/runs/{runId:guid}/results")]
-public sealed class ResultsController(AuditDbContext db) : ControllerBase
+public sealed class ResultsController(AuditDbContext db) : AuditControllerBase
 {
     [HttpGet("{resultId:guid}/score")]
     [Authorize(Policy = SeoGeoAuditPermissions.Read)]

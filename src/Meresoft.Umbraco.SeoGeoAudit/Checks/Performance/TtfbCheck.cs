@@ -11,7 +11,6 @@ public sealed class TtfbCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks Time to First Byte against the 0.8 s limit";
     public override string Recommendation => "Cache page responses and reduce server processing time";
 

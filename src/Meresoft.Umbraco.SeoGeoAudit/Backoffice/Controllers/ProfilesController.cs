@@ -13,10 +13,10 @@ using Umbraco.Cms.Core.Services;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Assigns audit profiles to document types. Profiles themselves are defined in configuration.</summary>
-[ApiController, Authorize(Policy = "BackOfficeAccess"), Authorize(Policy = SeoGeoAuditPermissions.Settings)]
+[Authorize(Policy = SeoGeoAuditPermissions.Settings)]
 [Route("umbraco/management/api/v1/seogeoaudit/settings/profiles")]
 public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profiles, IOptions<ProfileOptions> file,
-    IContentTypeService documents, IBackOfficeSecurityAccessor security) : ControllerBase
+    IContentTypeService documents, IBackOfficeSecurityAccessor security) : AuditControllerBase
 {
     [HttpGet]
     public IActionResult Get() => Ok(new

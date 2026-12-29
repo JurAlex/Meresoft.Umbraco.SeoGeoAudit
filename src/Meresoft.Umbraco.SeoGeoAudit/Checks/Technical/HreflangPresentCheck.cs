@@ -11,7 +11,6 @@ public sealed class HreflangPresentCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks multilingual pages for hreflang links";
     public override string Recommendation => "Include alternate links with hreflang for translated pages";
 

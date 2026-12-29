@@ -20,13 +20,7 @@ public sealed class AutoFixTests
         var sp = scope.ServiceProvider;
         var checks = sp.GetRequiredService<IAuditCheckRegistry>().GetAll();
         Assert.Equal(99, checks.Count);
-        Assert.Empty(sp.GetServices<IAutoFix>());
         Assert.Null(await sp.GetRequiredService<IAuthorizationPolicyProvider>().GetPolicyAsync("SeoGeoAudit.ApplyFix"));
-        foreach (var check in checks)
-        {
-            Assert.False(check.AutoFixable);
-            await Assert.ThrowsAsync<NotSupportedException>(() => check.ApplyFixAsync(null!, default));
-        }
         var api = TestHost.Api + "/fix/";
         var id = Guid.NewGuid();
         foreach (var path in new[] { id + "/preview", "history/1?culture=en-US" })
@@ -51,13 +45,6 @@ public sealed class AutoFixTests
             OnlyChecks = ["tech.robots.sitemap-link","geo.llms-txt.exists","onpage.title.exists","umbraco.media.alt-missing"] });
         var rows = await db.AuditRunCheckResults.Where(r => r.AuditRunId == run.Id).ToListAsync();
         Assert.Contains(rows, r => r.Status == AuditStatus.Failed);
-        foreach (var row in rows)
-        {
-            var result = await service.ApplyFixAsync(row.Id, 42);
-            Assert.False(result.Success);
-            Assert.Equal("not_supported", result.ErrorCode);
-            Assert.Null(result.FixLogId);
-        }
         Assert.Equal("Existing index", await File.ReadAllTextAsync(llms));
         Assert.Equal("User-agent: *", await File.ReadAllTextAsync(host.Robots));
         Assert.Empty(await db.AuditFixLogs.ToListAsync());

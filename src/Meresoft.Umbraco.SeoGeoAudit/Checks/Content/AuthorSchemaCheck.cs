@@ -12,7 +12,6 @@ public sealed class AuthorSchemaCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks the article author relationship in JSON-LD";
     public override string Recommendation => "Link the article author to a Person or Organization node";
 

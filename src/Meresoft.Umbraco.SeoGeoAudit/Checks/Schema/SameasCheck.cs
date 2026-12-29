@@ -12,7 +12,6 @@ public sealed class SameasCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Looks for at least one absolute URL in a sameAs array";
     public override string Recommendation => "Add a sameAs array with a verified profile URL";
 

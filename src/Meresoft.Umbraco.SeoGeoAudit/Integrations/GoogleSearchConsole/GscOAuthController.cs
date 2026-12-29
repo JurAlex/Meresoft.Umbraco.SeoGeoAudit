@@ -3,24 +3,24 @@ using System.Text;
 using System.Text.Json;
 using Google.Apis.SearchConsole.v1;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
+using Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
+using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Security;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Integrations.GoogleSearchConsole;
 
-/// <summary>Connects an authenticated Umbraco backoffice user to Search Console.</summary>
-[ApiController]
+/// <summary>Connects Search Console. Administrators only: one Google grant serves every site of the installation.</summary>
 [Authorize(Policy = Backoffice.SeoGeoAuditPermissions.Integrations)]
-[Authorize(Policy = "BackOfficeAccess")]
+[Authorize(Roles = Constants.Security.AdminGroupAlias)]
 [Route("umbraco/backoffice/seogeoaudit/gsc")]
-[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class GscOAuthController(IOptions<SeoGeoAuditOptions> options, GoogleSearchConsoleClient client,
-    IDataProtectionProvider protection, IBackOfficeSecurityAccessor security) : ControllerBase
+    IDataProtectionProvider protection, IBackOfficeSecurityAccessor security) : AuditControllerBase
 {
     private const string Cookie = "__Host-SeoGeoGsc";
     private readonly ITimeLimitedDataProtector _protector =

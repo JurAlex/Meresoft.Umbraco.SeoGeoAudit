@@ -12,7 +12,6 @@ public sealed class DuplicateCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Compares five-word shingles with other sitemap pages";
     public override string Recommendation => "Consolidate overlapping pages or provide distinct content";
 

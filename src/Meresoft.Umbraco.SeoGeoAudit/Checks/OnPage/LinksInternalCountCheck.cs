@@ -11,7 +11,6 @@ public sealed class LinksInternalCountCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for at least three same-host links";
     public override string Recommendation => "Link to at least three relevant internal resources";
 

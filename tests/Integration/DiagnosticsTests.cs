@@ -169,9 +169,7 @@ public sealed class UnreadableSettingsTests
         db.Add(new AuditSetting { Id = Guid.NewGuid(), Key = "AutoFix.Fields.landing", Culture = "en-US", ValueJson = """{"Title":["seoTitle"]}""" });
         await db.SaveChangesAsync();
 
-        var runtime = Substitute.For<IRuntimeState>();
-        runtime.Level.Returns(RuntimeLevel.Run);
-        await ActivatorUtilities.CreateInstance<SettingsStartup>(host.Services, runtime)
+        await ActivatorUtilities.CreateInstance<SettingsStartup>(host.Services)
             .HandleAsync(new UmbracoApplicationStartedNotification(false), default);
 
         var clock = new StepClock(new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));

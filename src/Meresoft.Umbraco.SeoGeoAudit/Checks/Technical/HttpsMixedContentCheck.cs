@@ -11,7 +11,6 @@ public sealed class HttpsMixedContentCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects insecure resource references on HTTPS pages";
     public override string Recommendation => "Load all resources over HTTPS";
 

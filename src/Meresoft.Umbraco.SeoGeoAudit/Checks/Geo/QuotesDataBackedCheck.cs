@@ -14,7 +14,6 @@ public sealed class QuotesDataBackedCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Geo;
     public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks long content for numeric facts, quotations or citations";
     public override string Recommendation => "Support key claims with figures, quotations or citations";
 

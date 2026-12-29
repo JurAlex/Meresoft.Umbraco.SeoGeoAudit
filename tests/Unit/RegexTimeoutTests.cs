@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
@@ -30,8 +29,8 @@ public sealed class RegexTimeoutTests
     public async Task CheckDeadlineStopsManySlowLines()
     {
         // Each line stays below the limit of a single search, together they would take far longer than the deadline.
-        var line = new string('[', 100_000) + "\n";
-        var ctx = AuditContextBuilder.WithHtml("# Guide\n" + string.Concat(Enumerable.Repeat(line, 80)));
+        var line = new string('[', 50_000) + "\n";
+        var ctx = AuditContextBuilder.WithHtml("# Guide\n" + string.Concat(Enumerable.Repeat(line, 160)));
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(1));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             Task.Run(() => new LlmsTxtValidCheck().ExecuteAsync(ctx, deadline.Token)).WaitAsync(TimeSpan.FromSeconds(30)));
@@ -40,14 +39,16 @@ public sealed class RegexTimeoutTests
     [Fact]
     public void ChecksUseOnlyRegularExpressionsWithTimeout()
     {
-        var folder = Path.Combine(Path.GetDirectoryName(Source())!, "../../src/Meresoft.Umbraco.SeoGeoAudit/Checks");
+        // A CI build replaces source paths in the assembly, so the repository is found from the output directory.
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "global.json"))) root = root.Parent;
+        root.Should().NotBeNull();
+        var folder = Path.Combine(root!.FullName, "src/Meresoft.Umbraco.SeoGeoAudit/Checks");
         var files = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories);
         files.Should().NotBeEmpty();
         files.Where(f => Path.GetFileName(f) != "SafeRegex.cs")
             .SelectMany(f => File.ReadLines(f).Where(line => Regex.IsMatch(line, @"(?<!\w)(Regex\.\w+\(|new Regex\(|GeneratedRegex)"))
                 .Select(line => $"{Path.GetFileName(f)}: {line.Trim()}"))
             .Should().BeEmpty("SafeRegex applies the timeout");
-
-        static string Source([CallerFilePath] string path = "") => path;
     }
 }

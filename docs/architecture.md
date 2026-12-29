@@ -34,6 +34,8 @@ flowchart TB
 
 `SeoGeoAuditComposer` registers services, checks, HTTP clients, storage, migrations and the scheduler. `SectionEntryPoint` registers the manifest, permission policies and saved settings. The scheduler uses UTC and a shared database lease to coordinate instances.
 
+`AuditDatabase` reads the connection string and provider when they are needed, so a database chosen in the Umbraco installer works without a restart. Background work waits until the migrations finish. With a provider other than SQL Server no tables are created, background work stays off and the API answers 503 with the reason.
+
 ## Data flow
 
 ```mermaid
@@ -57,6 +59,8 @@ sequenceDiagram
     UI->>API: GET /runs/{id}/results
     API-->>UI: Results page
 ```
+
+The state of one run (progress and site scores) lives in the scoped `RunState`. `AuditDbContext` holds only stored data.
 
 `AuditCheckBase` measures duration and converts ordinary exceptions to `Error`. Individual timeouts also give `Error`. On a run failure, the engine attempts to persist `Failed`.
 

@@ -13,7 +13,6 @@ public sealed class NoJsContentAccessibleCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for at least 200 characters of main content on pages with an application mount";
     public override string Recommendation => "Render the main content on the server or pre-render the page";
 

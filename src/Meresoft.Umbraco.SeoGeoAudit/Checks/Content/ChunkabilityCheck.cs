@@ -12,7 +12,6 @@ public sealed class ChunkabilityCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks average paragraph length and list usage";
     public override string Recommendation => "Split long paragraphs or organize related items into lists";
 

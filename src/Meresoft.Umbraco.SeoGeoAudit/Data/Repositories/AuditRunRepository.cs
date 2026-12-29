@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Meresoft.Umbraco.SeoGeoAudit.Data.Repositories;
 
 /// <summary>Persists audit runs and retrieves site history.</summary>
-public sealed class AuditRunRepository(AuditDbContext db, RunActivity? activity = null, TimeProvider? clock = null)
+public sealed class AuditRunRepository(AuditDbContext db, RunState state, RunActivity activity, TimeProvider clock)
     : IAuditRunRepository, IDisposable
 {
     private readonly HashSet<Guid> owned = [];
@@ -14,9 +14,9 @@ public sealed class AuditRunRepository(AuditDbContext db, RunActivity? activity 
     {
         db.AuditRuns.Add(run);
         db.Entry(run).Property<DateTime?>("LastActivityUtc").CurrentValue =
-            (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+            clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
-        if (run.Status == AuditRunStatus.Running && activity != null)
+        if (run.Status == AuditRunStatus.Running)
         {
             owned.Add(run.Id);
             activity.Active.TryAdd(run.Id, 0);
@@ -38,8 +38,8 @@ public sealed class AuditRunRepository(AuditDbContext db, RunActivity? activity 
         if (run.Status == AuditRunStatus.Completed &&
             !await db.AuditSnapshots.AnyAsync(s => EF.Property<Guid?>(s, "RunId") == run.Id, ct))
         {
-            if (db.SiteScores.Count > 0)
-                foreach (var (key, score) in db.SiteScores)
+            if (state.SiteScores.Count > 0)
+                foreach (var (key, score) in state.SiteScores)
                     AddSnapshot(run, key.Site, key.Culture, score.Finish());
             else if (run.SiteId is int site &&
                      db.Entry(run).Property<string?>(RunMetrics.Column).CurrentValue is { } json)
@@ -57,8 +57,8 @@ public sealed class AuditRunRepository(AuditDbContext db, RunActivity? activity 
         }
         if (run.Status != AuditRunStatus.Running)
         {
-            db.SiteScores.Clear();
-            if (owned.Remove(run.Id)) activity?.Active.TryRemove(run.Id, out _);
+            state.SiteScores.Clear();
+            if (owned.Remove(run.Id)) activity.Active.TryRemove(run.Id, out _);
         }
     }
 
@@ -73,7 +73,7 @@ public sealed class AuditRunRepository(AuditDbContext db, RunActivity? activity 
 
     public void Dispose()
     {
-        foreach (var id in owned) activity?.Active.TryRemove(id, out _);
+        foreach (var id in owned) activity.Active.TryRemove(id, out _);
     }
 
     public async Task<AuditRun?> GetAsync(Guid id, CancellationToken ct) =>

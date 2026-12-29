@@ -11,7 +11,6 @@ public sealed class SitemapExistsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that sitemap.xml returns HTTP 200 with a XML content type";
     public override string Recommendation => "Serve /sitemap.xml with the correct MIME type";
 

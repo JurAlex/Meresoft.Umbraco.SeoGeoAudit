@@ -13,10 +13,6 @@ public abstract class AuditCheckBase : IAuditCheck
     public abstract AuditApplicability AppliesTo { get; }
     public abstract string Description { get; }
     public abstract string Recommendation { get; }
-    public abstract bool AutoFixable { get; }
-
-    public virtual Task<AutoFixResult> ApplyFixAsync(AuditContext ctx, CancellationToken ct) =>
-        throw new NotSupportedException($"Check '{Id}' does not support automatic fixes.");
 
     public async Task<CheckResult> ExecuteAsync(AuditContext ctx, CancellationToken ct)
     {

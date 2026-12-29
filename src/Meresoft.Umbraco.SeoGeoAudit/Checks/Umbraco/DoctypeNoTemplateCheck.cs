@@ -11,7 +11,6 @@ public sealed class DoctypeNoTemplateCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Umbraco;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Counts published pages without a template outside excluded document types";
     public override string Recommendation => "Assign a template or exclude intentionally headless document types";
 

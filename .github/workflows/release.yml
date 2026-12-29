@@ -1,0 +1,82 @@
+name: Release
+
+# Publishes the package to nuget.org with Trusted Publishing (no stored API key) when a version tag (v1.2.3) arrives.
+# Guards: the tag must be on main, it must match <Version> in the project, and CI must have passed on that commit.
+# A tag brings its own copy of this file, so the real gate is the "nuget" environment: it requires an approval,
+# and the policy on nuget.org accepts only that environment.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs the project's build and its npm and NuGet dependencies, so it cannot get a publishing token.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          case "$TAG" in v[0-9]*) ;; *) echo "Not a version tag: $TAG"; exit 1 ;; esac
+          sha=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$sha" origin/main || { echo "The tag $TAG is not on main"; exit 1; }
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Meresoft.Umbraco.SeoGeoAudit/Meresoft.Umbraco.SeoGeoAudit.csproj)
+          [ "v$version" = "$TAG" ] || { echo "Tag $TAG does not match project version $version"; exit 1; }
+          runs=$(gh run list --workflow ci.yml --commit "$sha" --status success --json databaseId --jq 'length')
+          [ "$runs" -gt 0 ] || { echo "No successful CI run for $sha; wait for CI on main before releasing"; exit 1; }
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Pack
+        run: dotnet pack src/Meresoft.Umbraco.SeoGeoAudit --configuration Release --output artifacts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+
+  # Has the publishing token, so it runs nothing from the repository.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: artifacts
+
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: AlexeyShturman
+
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

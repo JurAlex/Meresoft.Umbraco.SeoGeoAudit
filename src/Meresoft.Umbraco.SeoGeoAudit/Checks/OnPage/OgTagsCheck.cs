@@ -11,7 +11,6 @@ public sealed class OgTagsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for an Open Graph title, description and image";
     public override string Recommendation => "Populate the missing Open Graph properties";
 

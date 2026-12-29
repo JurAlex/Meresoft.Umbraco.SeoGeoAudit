@@ -13,7 +13,6 @@ public sealed class DomainsMultisiteCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that every site culture has an assigned domain";
     public override string Recommendation => "Assign a domain to each site culture in Umbraco";
 

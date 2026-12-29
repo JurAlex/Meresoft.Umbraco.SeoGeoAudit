@@ -10,10 +10,8 @@ using Microsoft.Net.Http.Headers;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Backoffice endpoints for export.</summary>
-[ApiController]
-[Authorize(Policy = "BackOfficeAccess")]
 [Route("umbraco/management/api/v1/seogeoaudit/runs/{runId:guid}/export")]
-public sealed class ExportController(IReportingService reports, Data.AuditDbContext db) : ControllerBase
+public sealed class ExportController(IReportingService reports, Data.AuditDbContext db) : AuditControllerBase
 {
     [HttpGet]
     [Authorize(Policy = SeoGeoAuditPermissions.Export)]

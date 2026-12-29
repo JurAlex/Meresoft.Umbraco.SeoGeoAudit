@@ -174,7 +174,7 @@ public sealed class ExportTests
         var id = await SeedAsync(db, 3000);
         var states = new List<System.Data.ConnectionState>();
         var parts = new Parts { OnWrite = () => states.Add(db.Database.GetDbConnection().State) };
-        var service = new ReportingService(new Data.Repositories.AuditRunRepository(db), db);
+        var service = new ReportingService(new Data.Repositories.AuditRunRepository(db, new(), new(), TimeProvider.System), db);
         foreach (var format in Enum.GetValues<ExportFormat>()) await service.ExportAsync(id, format, parts, default);
         Assert.True(states.Count > 9);
         Assert.All(states, state => Assert.Equal(System.Data.ConnectionState.Closed, state));

@@ -1,0 +1,6 @@
+<Project>
+  <!-- Umbraco copies the schema next to appsettings.json, where editors use it to complete and validate the settings. -->
+  <ItemGroup>
+    <UmbracoJsonSchemaFiles Include="$(MSBuildThisFileDirectory)../appsettings-schema.Meresoft.Umbraco.SeoGeoAudit.json" Weight="0" />
+  </ItemGroup>
+</Project>

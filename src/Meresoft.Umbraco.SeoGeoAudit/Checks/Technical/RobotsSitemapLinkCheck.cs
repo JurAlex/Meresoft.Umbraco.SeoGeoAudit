@@ -11,7 +11,6 @@ public sealed class RobotsSitemapLinkCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that robots.txt advertises a sitemap URL";
     public override string Recommendation => "Add a Sitemap directive with an absolute HTTP or HTTPS URL";
 

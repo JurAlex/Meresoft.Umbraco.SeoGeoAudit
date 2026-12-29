@@ -11,7 +11,6 @@ public sealed class HreflangReciprocalCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that each translated page links back to the original culture";
     public override string Recommendation => "Add a reverse hreflang link on the alternate page";
 

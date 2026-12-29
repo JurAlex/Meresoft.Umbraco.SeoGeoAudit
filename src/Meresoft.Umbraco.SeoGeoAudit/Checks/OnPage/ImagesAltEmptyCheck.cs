@@ -11,7 +11,6 @@ public sealed class ImagesAltEmptyCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects empty alt attributes on non-decorative images";
     public override string Recommendation => "Describe the image in its alt attribute";
 

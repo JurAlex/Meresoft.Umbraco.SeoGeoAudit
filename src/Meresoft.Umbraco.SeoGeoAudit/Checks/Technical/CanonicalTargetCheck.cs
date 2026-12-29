@@ -11,7 +11,6 @@ public sealed class CanonicalTargetCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Requires the canonical URL to open directly and to be indexable";
     public override string Recommendation => "Point the canonical link to a working, indexable page";
 

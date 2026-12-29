@@ -13,7 +13,6 @@ Resolve `Meresoft.Umbraco.SeoGeoAudit.Abstractions.ISeoGeoAuditService` in the r
 | `GetRecentRunsAsync(int siteId, int limit = 20)` | `IReadOnlyList<AuditRun>` | List site runs, newest first. |
 | `DiffAsync(Guid fromRunId, Guid toRunId, int skip = 0, int take = 200)` | `AuditDiff` | Compare the earlier run with the later one. Counts cover all changes, `Entries` holds the requested part and `TotalEntries` their number. |
 | `AuditPageAsync(int documentId, string culture)` | `PageAuditResult` | Audit a published variant and save a separate run. |
-| `ApplyFixAsync(Guid checkResultId, int userId)` | `AutoFixResult` | Compatibility only. Returns a failed result with code `not_supported` without writing. |
 | `ExportAsync(Guid runId, ExportFormat format, Stream destination)` | `Task` | Use `Csv`, `Json` or `Markdown`. The report is written in parts with asynchronous calls only. An unknown run throws `KeyNotFoundException` before the first write. |
 
 For a published page, pass its numeric ID and culture to the injected service.
@@ -29,11 +28,13 @@ var issues = report.Results.Where(r => r.Status == AuditStatus.Failed).ToArray()
 
 The base path is `/umbraco/management/api/v1/seogeoaudit`. Send a backoffice token in `Authorization: Bearer <token>` and use `Content-Type: application/json` for JSON bodies. Every controller requires `BackOfficeAccess`.
 
-Policy names below use the `SeoGeoAudit.` prefix. Unless the application supplies custom policies, an authenticated user needs the `admin` role or a `permission` claim matching the full policy name. Both OAuth routes and changes to integration settings require `SeoGeoAudit.Integrations`.
+Policy names below use the `SeoGeoAudit.` prefix. Unless the application supplies custom policies, an authenticated user needs the `admin` role or a `permission` claim matching the full policy name. Changes to integration settings require `SeoGeoAudit.Integrations`. Both OAuth routes accept only the `admin` role, because the connection is shared by all sites.
 
 For other users, the trusted authentication server must issue the following claims with numeric IDs as strings. Each `SeoGeoAudit.Site` grants access to the entire root report within the assigned policies. Specify `full: true` and that `siteId`. Administrators can access global reports and start unscoped runs. Inaccessible runs are omitted from history and return HTTP 404 by ID.
 
 A page also requires `SeoGeoAudit.Document` for the document ID. Verify CMS permissions before issuing claims. Missing grants return HTTP 403. Trusted internal service calls bypass REST filters.
+
+Responses carry `Cache-Control: no-store`. When the site uses a database other than SQL Server, or the migrations have not finished, every route except `GET /health` returns 503 with the reason in `detail`.
 
 | Method and path | Policy | Result |
 |---|---|---|
@@ -50,7 +51,7 @@ A page also requires `SeoGeoAudit.Document` for the document ID. Verify CMS perm
 | `PUT /settings/profiles?type=contactPage&profile=contact` | Settings | Save the audit profile of a type. An empty profile removes the saved value. Returns 204, or 400 for an unknown type or profile. |
 | `GET /integrations/sites` | Integrations | Configured provider sites visible to the caller. |
 | `POST /integrations/{siteId}/test/{provider}` | Integrations | Test one saved connection. Inspect the returned status. |
-| `PUT /integrations/{siteId}/business-profile` | Integrations | Supply the OAuth access token as a JSON string over HTTPS. Success returns 204. |
+| `PUT /integrations/{siteId}/business-profile` | Integrations | Supply the OAuth access token as a JSON string over HTTPS, up to 4,096 characters. Success returns 204. |
 | `GET /analytics/{siteId}?page=1` | Read and Integrations | Stored provider evidence. PageSpeed results use 20 entries per page. |
 | `POST /runs` | Run | Returns `202 Accepted` and `runId` after persistence, `409` for a busy site or `503` for startup failure. |
 | `GET /runs` | Read | History filtered by `siteId`, `status`, `from`, `to`, `page` and `pageSize`. |

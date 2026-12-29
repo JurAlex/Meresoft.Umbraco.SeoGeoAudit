@@ -232,7 +232,7 @@ public sealed class ScoringV3Tests
         var scoring = new AuditScoring(registry, 2);
         scoring.Add(rows);
         db.Add(run);
-        RunMetrics.Apply(db, run, scoring.Finish());
+        RunMetrics.Apply(db, new RunState(), run, scoring.Finish());
         RunMetrics.MarkScope(db, run, true);
         db.AddRange(rows);
         db.AddRange(rows.Select(r => new ResultScope(r.Id, run.Id, 1, "en-US") { SourceRootId = 1 }));

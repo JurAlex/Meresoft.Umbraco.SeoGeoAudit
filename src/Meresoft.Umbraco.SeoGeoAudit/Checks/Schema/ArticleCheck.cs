@@ -11,7 +11,6 @@ public sealed class ArticleCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks article and blog pages for article metadata";
     public override string Recommendation => "Add an Article or BlogPosting node";
 

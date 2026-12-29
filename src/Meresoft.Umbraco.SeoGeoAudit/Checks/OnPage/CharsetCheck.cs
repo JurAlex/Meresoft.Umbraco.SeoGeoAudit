@@ -14,7 +14,6 @@ public sealed class CharsetCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks the first 1024 bytes for a character encoding declaration";
     public override string Recommendation => "Place a charset meta tag at the start of the document head";
 

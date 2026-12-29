@@ -12,7 +12,6 @@ public sealed class ProductCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks product pages and pages displaying a price";
     public override string Recommendation => "Add Product markup with name and offers";
 

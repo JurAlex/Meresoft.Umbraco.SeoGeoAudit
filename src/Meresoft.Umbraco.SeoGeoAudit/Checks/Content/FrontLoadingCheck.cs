@@ -12,7 +12,6 @@ public sealed class FrontLoadingCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that the first paragraph introduces key information";
     public override string Recommendation => "Start with at least 20 characters including a title term, number or link";
 
