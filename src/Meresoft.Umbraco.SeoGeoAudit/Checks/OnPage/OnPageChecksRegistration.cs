@@ -21,6 +21,7 @@ public static class OnPageChecksRegistration
         s.AddTransient<IAuditCheck, HeadingsHierarchyCheck>();
         s.AddTransient<IAuditCheck, HeadingsEmptyCheck>();
         s.AddTransient<IAuditCheck, LinksInternalCountCheck>();
+        s.AddTransient<IAuditCheck, LinksBrokenInternalCheck>();
         s.AddTransient<IAuditCheck, LinksAnchorsCheck>();
         s.AddTransient<IAuditCheck, LinksNofollowInternalCheck>();
         s.AddTransient<IAuditCheck, ImagesAltMissingCheck>();

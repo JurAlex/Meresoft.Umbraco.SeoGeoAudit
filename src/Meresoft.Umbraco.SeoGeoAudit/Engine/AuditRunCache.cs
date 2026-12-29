@@ -3,9 +3,23 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Meresoft.Umbraco.SeoGeoAudit.Engine;
 
 /// <summary>One audit owns the transport and derived indexes. Disposable response objects never enter the cache.</summary>
-public sealed class AuditRunCache(HttpClient transport) : IDisposable
+public sealed class AuditRunCache : IDisposable
 {
-    internal PageContentCache Pages { get; } = new(transport);
+    private readonly HttpClient transport;
+
+    public AuditRunCache(HttpClient transport)
+    {
+        this.transport = transport;
+        Pages = new(transport);
+        Links = new(Pages);
+    }
+
+    internal PageContentCache Pages { get; }
+    internal LinkProbes Links { get; }
+    internal BoundedCache<Checks.Technical.CanonicalTarget> Canonicals { get; } = new(8 << 20);
+
+    /// <summary>Null outside an audit run.</summary>
+    internal RunScope? Scope { get; set; }
     internal BoundedCache<Checks.Performance.PsiResult> Metrics { get; } = new(4 << 20);
     internal BoundedCache<string[]> Maps { get; } = new(8 << 20);
     internal BoundedCache<DuplicateContentIndex> Indexes { get; } = new(128 << 20);
@@ -20,6 +34,9 @@ public sealed class AuditRunCache(HttpClient transport) : IDisposable
         Metrics.Dispose();
         Indexes.Dispose();
         Maps.Dispose();
+        Canonicals.Dispose();
+        Links.Dispose();
+        Scope?.Dispose();
         Pages.Dispose();
         transport.Dispose();
     }

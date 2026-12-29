@@ -73,6 +73,12 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             var profile = (services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions()))
                 .For(ctx.Page?.ContentType.Alias);
             ctx = ctx.With(ctx.Url, profile.Limits(ctx.Thresholds));
+            cache.Links.Limit(TimeSpan.FromMinutes(options.Engine.AuditTimeoutMinutes), TimeSpan.FromMinutes(options.Engine.CheckTimeoutMinutes));
+            cache.Scope = new RunScope(_ => true, _ => profile, (add, _) =>
+            {
+                add(ctx.Page, ctx.Url);
+                return Task.CompletedTask;
+            });
             var home = ctx.With(await HomeUrlAsync(ctx, reference.UmbracoContext) ?? ctx.Url, ctx.Thresholds);
             var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
             foreach (var check in registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation))

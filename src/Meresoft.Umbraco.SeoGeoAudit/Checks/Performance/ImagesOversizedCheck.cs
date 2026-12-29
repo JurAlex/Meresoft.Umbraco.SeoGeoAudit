@@ -32,7 +32,8 @@ public sealed class ImagesOversizedCheck : AuditCheckBase
 
             using var request = new HttpRequestMessage(HttpMethod.Head, uri);
             using var response = await ctx.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (response.Content.Headers.ContentLength is not { } bytes)
+            // A broken image belongs to the broken link check. The size would be that of an error page.
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is not { } bytes)
                 continue;
 
             var modern = uri.AbsolutePath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ||

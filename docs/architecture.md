@@ -107,12 +107,12 @@ var run = await service.RunAsync(new AuditOptions
 
 | Scope | Checks | Row identity |
 |---|---:|---|
-| Page | 72 | DocumentId and absolute PageUrl |
+| Page | 75 | DocumentId and absolute PageUrl |
 | Domain | 13 | URL with scheme, host and port |
 | Root and domain | 4 | Domain URL with a root ID fragment |
 | Installation | 7 | Empty DocumentId and PageUrl |
 
-Shared checks leave DocumentId empty. All checks on three pages under one root and domain produce 240 results in a global full crawl (3 × 72 + 13 + 4 + 7) or 233 when a site ID is selected (3 × 72 + 13 + 4). An empty tree produces zero. Domain checks can share cached resources within a run.
+Shared checks leave DocumentId empty. All checks on three pages under one root and domain produce 249 results in a global full crawl (3 × 75 + 13 + 4 + 7) or 242 when a site ID is selected (3 × 75 + 13 + 4). An empty tree produces zero. Domain checks can share cached resources within a run.
 
 The queue holds up to 500 work items. Parallel workers receive separate scopes and a single writer persists batches. Manual cancellation of a full run records `Cancelled`. The overall timeout records `Failed`. Previously saved batches remain available.
 
@@ -122,7 +122,13 @@ With `Full = false` the engine executes each selected check once using the appli
 
 A run allows up to four active HTTP requests per host bucket and spaces starts by at least 25 ms. The response cache keys include URL, language, method and redirect behavior. Concurrent readers share a pending load even when the response cannot enter the bounded cache. Later requests may reload an evicted resource. A cancelled waiter leaves other readers active. If the initiating caller cancels, waiting callers can retry. Failed loads do not poison a subsequent request.
 
-Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 MiB for duplicate indexes and 4 MiB for PageSpeed measurements. These are cache budgets rather than a process memory cap. The duplicate index can reject a site that exceeds its budget. The separate PageSpeed process cache uses the configured lifetime. See [load measurements](performance.md).
+Per-run size budgets are 32 MiB for responses, 8 MiB for sitemap entries, 128 MiB for duplicate indexes, 4 MiB for PageSpeed measurements, 64 MiB for link statuses and 8 MiB for canonical targets. These are cache budgets rather than a process memory cap. The duplicate index can reject a site that exceeds its budget. The separate PageSpeed process cache uses the configured lifetime. See [load measurements](performance.md).
+
+### One cause, one finding
+
+`RunScope` knows which checks a run evaluates and for which pages. When an address fails, the sitemap, link and canonical checks ask it whether `tech.http.page-status` already reports that page and then return `NotApplicable`. The list of audited pages is read from the published tree only when the first failure is met. If the page check is not selected or the profile excludes it, the other checks report the failure themselves.
+
+Link statuses are kept apart from page responses so that links cannot push pages out of the cache. No new address is requested after three quarters of the audit time or of the time of one check.
 
 ## Storage and recovery
 

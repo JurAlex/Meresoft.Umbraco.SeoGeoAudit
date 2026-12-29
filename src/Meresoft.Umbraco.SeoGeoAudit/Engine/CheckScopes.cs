@@ -94,6 +94,7 @@ internal static class CheckScopes
         "onpage.images.alt-missing" or
         "onpage.lang.attribute" or
         "onpage.links.anchors" or
+        "onpage.links.broken-internal" or
         "onpage.links.internal-count" or
         "onpage.links.nofollow-internal" or
         "onpage.og.tags" or
@@ -128,8 +129,10 @@ internal static class CheckScopes
         "schema.validation.required-fields" or
         "tech.canonical.conflict" or
         "tech.canonical.self" or
+        "tech.canonical.target" or
         "tech.hreflang.present" or
         "tech.hreflang.reciprocal" or
+        "tech.http.page-status" or
         "tech.http.redirect-chain" or
         "tech.https.final" or
         "tech.https.mixed-content" or

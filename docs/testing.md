@@ -29,7 +29,7 @@ set -euo pipefail
 dotnet build tools/GenerateChecksDoc
 out="$(mktemp -d)"
 dotnet run --project tools/GenerateChecksDoc --no-build > "$out/checks.md"
-test "$(grep -cE '^### [a-z]' "$out/checks.md")" -eq 96
+test "$(grep -cE '^### [a-z]' "$out/checks.md")" -eq 99
 diff -u docs/checks.md "$out/checks.md"
 test "$(grep -cE '^[0-9]+\. \[ \]' README.md)" -ge 12
 ```
@@ -65,7 +65,7 @@ Wait for SQL Server. Both temporary accounts use the test password. Never use pr
 dotnet test tests/RealHost -l "console;verbosity=detailed"
 ```
 
-Use the existing running fixture. Set `SEOGEO_REAL_RUNNING=1`, `SEOGEO_TEST_KEEP=1`, the saved `SEOGEO_TEST_HOME`, `SEOGEO_TEST_URL`, `SEOGEO_TEST_CATALOG` and `SEOGEO_TEST_LAUNCH_AGENT` alongside SQL and login variables. RealHost verifies the previous schema's control report, migrations, 96 checks, three documents, two roots, English and French variants, templates and media. Playwright signs in, checks title results, CSV, role restrictions and all five modules. A restart must preserve the report and six rows.
+Use the existing running fixture. Set `SEOGEO_REAL_RUNNING=1`, `SEOGEO_TEST_KEEP=1`, the saved `SEOGEO_TEST_HOME`, `SEOGEO_TEST_URL`, `SEOGEO_TEST_CATALOG` and `SEOGEO_TEST_LAUNCH_AGENT` alongside SQL and login variables. RealHost verifies the previous schema's control report, migrations, 99 checks, three documents, two roots, English and French variants, templates and media. Playwright signs in, checks title results, CSV, role restrictions and all five modules. A restart must preserve the report and six rows.
 
 Missing SQL configuration, an empty crawl or an unavailable browser fails verification. For a separate browser run, use the same running fixture URL.
 

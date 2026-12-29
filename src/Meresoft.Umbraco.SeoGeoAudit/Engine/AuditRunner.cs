@@ -77,6 +77,17 @@ public sealed class AuditRunner(
             var thresholds = BuildThresholds(seo);
             var profiles = services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions());
             using var cache = observed = new AuditRunCache(httpFactory.CreateClient("SeoGeoAudit"));
+            cache.Links.Limit(TimeSpan.FromMinutes(seo.Engine.AuditTimeoutMinutes), timeout);
+            var evaluated = checks.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+            cache.Scope = new RunScope(evaluated.Contains, profiles.For, async (add, visit) =>
+            {
+                if (!options.Full) return;
+                await services.GetRequiredService<Crawler>().CrawlAsync(options, target =>
+                {
+                    add(target.Page, target.Url);
+                    return Task.CompletedTask;
+                }, visit);
+            });
             var blockers = new SiteBlockers(cache, timeout);
             var batch = new List<Work>(500);
             var parallel = new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = token };

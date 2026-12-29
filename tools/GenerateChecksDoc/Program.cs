@@ -10,9 +10,9 @@ var registry = new AuditCheckRegistry(services.GetServices<IAuditCheck>());
 var checks = registry.GetAll().OrderBy(c => c.Category).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
 var assembly = typeof(AuditCheckRegistry).Assembly;
 var concrete = assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract).ToArray();
-if (checks.Count != 96 || !concrete.Where(typeof(IAuditCheck).IsAssignableFrom).ToHashSet()
+if (checks.Count != 99 || !concrete.Where(typeof(IAuditCheck).IsAssignableFrom).ToHashSet()
     .SetEquals(checks.Select(c => c.GetType())))
-    throw new InvalidOperationException("The assembly and registry must contain the same 96 checks.");
+    throw new InvalidOperationException("The assembly and registry must contain the same 99 checks.");
 if (checks.Any(c => c.AutoFixable) || concrete.Any(typeof(IAutoFix).IsAssignableFrom))
     throw new InvalidOperationException("Unexpected automatic fix handler.");
 
@@ -94,7 +94,7 @@ perf.dom-size Count all elements in the parsed document. Pass at or below `MaxDo
 perf.fcp First Contentful Paint measures time to the first visible content. Pass at or below 1.8 seconds. Skip if unavailable from PageSpeed.
 perf.images.dimensions Every image needs both width and height attributes or a nonempty inline aspect-ratio declaration. External stylesheets are not evaluated.
 perf.images.lazy Require loading="lazy" from the fourth image onward and on every footer image, including images among the first three. Document order approximates visibility.
-perf.images.oversized Use HEAD Content-Length for HTTP(S) image sources. Ignore missing lengths. Fail above `MaxImageSizeKb` (200 by default, 1 KB = 1,024 bytes). Paths other than .webp and .avif also fail above 100 KB, even with a higher configured limit.
+perf.images.oversized Use HEAD Content-Length for HTTP(S) image sources. Ignore missing lengths and error responses. Fail above `MaxImageSizeKb` (200 by default, 1 KB = 1,024 bytes). Paths other than .webp and .avif also fail above 100 KB, even with a higher configured limit.
 perf.inp Interaction to Next Paint measures responsiveness. Pass at or below 200 milliseconds. Skip if unavailable from PageSpeed.
 perf.js.blocking Fail on an external script in the head unless it has defer, async or type="module".
 perf.lcp Largest Contentful Paint measures when the largest content element renders. Pass at or below 2.5 seconds. Skip if unavailable from PageSpeed.
@@ -110,13 +110,15 @@ geo.quotes.data-backed Skip below 500 words. Require at least three numeric occu
 geo.structured-summary Skip at 1,000 words or fewer. Longer pages need an aside, or a section or div with class summary, tldr or key-points.
 geo.topic-depth Require three other sitemap paths each sharing at least two distinct title words of two or more characters with this title. Comparison ignores case. A title with fewer than two keywords fails. Not applicable without a title.
 tech.canonical.conflict Fail on multiple canonical links or when a single canonical href differs literally from any og:url content. The separate self check catches an absent canonical.
-tech.canonical.self Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate.
+tech.canonical.self Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate. Not applicable when tech.canonical.target reports the same URL.
+tech.canonical.target Take the single canonical URL on the same host. One equal to the final page URL passes without a request. Otherwise read it once per run without following redirects and fail on HTTP 400 or above, a redirect or noindex. Not applicable to a missing, repeated or external canonical and to an audited page whose failure tech.http.page-status reports. Skip on HTTP 429 or no answer.
 tech.domains.multisite With two or more cultures, require an assigned non-wildcard domain for each culture. Use root cultures when available, otherwise configured languages. Skip a single culture.
 tech.hreflang.present With two or more cultures require at least one alternate link with a hreflang attribute. Skip a single culture.
 tech.hreflang.reciprocal Each declared alternate language link must resolve to HTTP(S), return a successful GET and have an alternate language link back to this page. No alternates means no reciprocity failure.
-tech.http.redirect-chain Follow HEAD redirects with Location (301, 302, 303, 307 and 308). Fail above one hop. Stop on a repeated URL or after 50 hops.
-tech.http.status-4xx Send HEAD requests to sitemap locations. Fail on the first status from 400 through 499, even if a browser GET succeeds.
-tech.http.status-5xx Send HEAD requests to sitemap locations. Fail on the first status from 500 through 599.
+tech.http.page-status Open every audited page with GET. Fail on HTTP 400 or above, a redirect loop or a redirect from HTTPS to HTTP and show the redirects. Skip on HTTP 429. A network failure is an execution error. Other checks do not report the same failure again.
+tech.http.redirect-chain Follow HEAD redirects with Location (301, 302, 303, 307 and 308). Fail above one hop. Stop on a repeated URL or after 50 hops. Not applicable to a loop or a redirect to HTTP that tech.http.page-status reports.
+tech.http.status-4xx Send HEAD requests to sitemap locations. Fail on the first status from 400 through 499, even if a browser GET succeeds. Audited pages are left to tech.http.page-status.
+tech.http.status-5xx Send HEAD requests to sitemap locations. Fail on the first status from 500 through 599. Audited pages are left to tech.http.page-status.
 tech.https.final Require a final HTTPS request URI after following HEAD redirects. This checks the scheme separately from the response status.
 tech.https.mixed-content On HTTPS pages fail on an explicit http:// source in img, script or iframe, or href in link. Skip HTTP pages.
 tech.meta-robots.follow Fail when a robots meta tag or an X-Robots-Tag response header contains nofollow or none. Links with rel="nofollow" belong to onpage.links.nofollow-internal.
@@ -141,6 +143,7 @@ onpage.images.alt-empty Fail on an empty alt string unless role="presentation" o
 onpage.images.alt-missing Fail on an absent alt attribute unless role="presentation". The header and footer exception applies only to explicitly empty alt text.
 onpage.lang.attribute Compare the part before the first hyphen of HTML lang and the page culture, ignoring case. Use the site default when culture is blank. Skip if neither culture is available.
 onpage.links.anchors Require trimmed internal anchor text of at least three characters. Reject click here, read more, here, this, link and more, ignoring case.
+onpage.links.broken-internal Request every link and image on the same host and port, except excluded paths, with HEAD. Confirm HTTP 400 or above with GET. Each address is requested once per run, and pages already read are not requested. HTTP 401 and 403 count as existing. Skip when some addresses did not answer, answered HTTP 429 or were left out for lack of time and no broken one was found. Links to audited pages that report their own failure are left out. Other hosts are never requested.
 onpage.links.internal-count Require at least `MinInternalLinks` anchors (default 3) whose href resolves to the same host. Repeated destinations count separately.
 onpage.links.nofollow-internal Fail on a same-host link with a nofollow rel token, ignoring case.
 onpage.og.tags Require nonblank content for all three Open Graph properties og:title, og:description and og:image.

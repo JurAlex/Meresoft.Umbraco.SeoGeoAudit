@@ -24,7 +24,7 @@ The Dashboard crawls published language variants together. To audit one language
 
 ## Scoring and coverage
 
-Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 96 registered checks can therefore produce thousands of results. A check that finds several bad images, links or headings on a page reports them in one result with a list of up to 50 elements.
+Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 99 registered checks can therefore produce thousands of results. A check that finds several bad images, links or headings on a page reports them in one result with a list of up to 50 elements.
 
 | Result | Meaning | Health calculation | Next action |
 |---|---|---|---|
@@ -97,11 +97,13 @@ Only title and description existence, length and uniqueness failures can be assi
 
 **Example.** A title of 43 characters fails the default 50–60 range. If the reported alias is metaTitle, edit that field in the indicated language, publish and check the rendered title. A template may add a brand suffix. Confirm the final title length and uniqueness, then repeat the site crawl to update the Dashboard.
 
+**Broken pages and links.** A page that does not open is reported once, by its own **Page response** finding. Links, sitemap entries and canonical URLs that lead to it do not repeat the problem. **Broken internal links** lists other addresses on the same host that fail, up to 50 per page. The audit requests every such address once, so a site with many different links takes longer: about 25 seconds for each 1,000 addresses. When three quarters of the [audit time](configuration.md#scheduling-execution-and-storage) have passed, no new addresses are requested and the remaining pages show the check as Skipped. Increase the audit time for such a site.
+
 ## Checking one document
 
 Open a published document in **Content**, select the correct language and open **SEO GEO Audit**. Choose **Audit this page**. Review **Page health**, priority totals and expanded findings. Select a priority to narrow the list. **Page history** lets you revisit recent results from both document and site audits for the current variant. The endpoint looks up to 20 recent matching runs. Newly edited unpublished text may differ from the public response.
 
-A document audit evaluates the 89 non-installation checks, including shared origin and language checks. It can therefore fetch robots.txt, a sitemap or other pages for duplicate detection. Its score can differ from a page-only breakdown within a full run. Use a full site audit to confirm a site-wide fix.
+A document audit evaluates the 92 non-installation checks, including shared origin and language checks. It can therefore fetch robots.txt, a sitemap or other pages for duplicate detection. Its score can differ from a page-only breakdown within a full run. Use a full site audit to confirm a site-wide fix.
 
 ## History and comparisons
 

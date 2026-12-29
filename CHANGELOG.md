@@ -4,10 +4,13 @@
 
 ### Features
 
-- 96 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
+- 99 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
 - Manual and scheduled runs, published page audits, history, comparisons and CSV, JSON and Markdown exports.
 - Findings grouped by problem with the likely cause: a template, the shared layout or individual pages.
 - Checks of images, links, headings, sitemap URLs and language links list every affected element, up to 50 per page.
+- Every audited page must open: HTTP errors, redirect loops and redirects to HTTP are found even without a sitemap.
+- Broken internal links and images, each address requested once per audit. Other hosts are never requested.
+- The canonical URL must open directly and be indexable.
 - Priority trends, sortable findings and full-run export on Dashboard.
 - Separate editorial and developer findings in reports. Copy task uses catalog guidance without sending data to an external model.
 - Umbraco 17 dashboard, history, settings, diagnostics, integration analytics and document widget.
@@ -33,6 +36,7 @@
 - Sitemaps with a DTD are rejected and a sitemap index is limited to 500 files. Checks that need a larger sitemap record an error.
 
 - One cause gives one finding. A missing title, description or H1 no longer fails the length, uniqueness and keyword checks as well.
+- A page that does not open is reported once and not again by the sitemap, link, redirect and canonical checks.
 - `tech.meta-robots.follow` reads the robots meta tag and X-Robots-Tag, as its description says. Both robots directive checks understand `none`.
 - `tech.robots.ai-crawlers` is merged into `geo.ai-crawlers.allowed`. Stored results stay readable.
 - Organization and WebSite markup is checked once per site and origin instead of on every page.
