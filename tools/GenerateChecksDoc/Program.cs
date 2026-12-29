@@ -13,8 +13,6 @@ var concrete = assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract).ToArra
 if (checks.Count != 99 || !concrete.Where(typeof(IAuditCheck).IsAssignableFrom).ToHashSet()
     .SetEquals(checks.Select(c => c.GetType())))
     throw new InvalidOperationException("The assembly and registry must contain the same 99 checks.");
-if (checks.Any(c => c.AutoFixable) || concrete.Any(typeof(IAutoFix).IsAssignableFrom))
-    throw new InvalidOperationException("Unexpected automatic fix handler.");
 
 const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
 var classifier = assembly.GetType(typeof(AuditRunner).Namespace + ".FindingClassification", true)!;

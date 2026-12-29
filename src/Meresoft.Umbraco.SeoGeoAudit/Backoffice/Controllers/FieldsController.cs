@@ -34,10 +34,10 @@ public sealed class FieldOverrides(IOptionsMonitor<PropertyMappingOptions> defau
 }
 
 /// <summary>Lists compatible properties and updates SEO field mappings by type and language.</summary>
-[ApiController, Authorize(Policy = "BackOfficeAccess"), Authorize(Policy = SeoGeoAuditPermissions.Settings)]
+[Authorize(Policy = SeoGeoAuditPermissions.Settings)]
 [Route("umbraco/management/api/v1/seogeoaudit/settings/fields")]
 public sealed class FieldsController(AuditDbContext db, FieldOverrides fields, IContentTypeService documents,
-    IBackOfficeSecurityAccessor security) : ControllerBase
+    IBackOfficeSecurityAccessor security) : AuditControllerBase
 {
     private Task<Dictionary<string, string[]>> TypesAsync(CancellationToken ct) => Task.Run(() =>
         documents.GetAll()

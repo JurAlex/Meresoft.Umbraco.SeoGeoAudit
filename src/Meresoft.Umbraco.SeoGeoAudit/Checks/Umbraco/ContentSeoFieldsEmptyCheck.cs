@@ -12,7 +12,6 @@ public sealed class ContentSeoFieldsEmptyCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Umbraco;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Counts published nodes with empty metadata in a published culture";
     public override string Recommendation => "Populate the metaTitle and metaDescription fields and publish the changes";
 

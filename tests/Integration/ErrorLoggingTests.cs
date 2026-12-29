@@ -99,7 +99,7 @@ public sealed class ErrorLoggingTests
         using var client = host.CreateClient();
         var scopes = Substitute.For<IServiceScopeFactory>();
         scopes.CreateScope().Returns(_ => throw new InvalidOperationException(Detail));
-        using var maintenance = new AuditMaintenance(scopes, new RunActivity(), TimeProvider.System,
+        using var maintenance = new AuditMaintenance(scopes, new RunActivity(), host.Services.GetRequiredService<AuditDatabase>(), TimeProvider.System,
             host.Services.GetRequiredService<ILogger<AuditMaintenance>>());
         await maintenance.StartAsync(default);
         Assert.Contains("   at ", await EntryAsync(host, "maintenance", Detail));
@@ -150,7 +150,6 @@ public sealed class ErrorLoggingTests
         public override AuditApplicability AppliesTo => AuditApplicability.Both;
         public override string Description => id;
         public override string Recommendation => id;
-        public override bool AutoFixable => false;
         protected override Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct) =>
             throw new NullReferenceException(Detail);
     }

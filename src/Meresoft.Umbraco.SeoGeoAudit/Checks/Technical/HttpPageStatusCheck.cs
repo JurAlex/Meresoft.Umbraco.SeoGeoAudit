@@ -11,7 +11,6 @@ public sealed class HttpPageStatusCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Requires every published page to open without an HTTP error or a redirect loop";
     public override string Recommendation => "Restore the page, correct its redirects or unpublish it";
 

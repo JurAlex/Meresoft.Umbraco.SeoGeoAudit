@@ -18,7 +18,6 @@ public sealed class TechnicalChecksTests
         using var provider = services.BuildServiceProvider();
         var checks = provider.GetServices<IAuditCheck>().ToList();
         checks.Should().OnlyHaveUniqueItems(c => c.Id);
-        checks.Should().OnlyContain(c => !c.AutoFixable);
     }
 
     [Theory]

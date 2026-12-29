@@ -113,6 +113,11 @@ export function localDate(utc: string): string {
     return new Date(/(Z|[+-]\d\d:\d\d)$/i.test(utc) ? utc : utc + 'Z').toLocaleString(locale);
 }
 
+// The server explains why the whole plugin is off, for example on an unsupported database.
+export async function unavailable(response: Response): Promise<string | undefined> {
+    return response.status === 503 ? (await response.json().catch(() => undefined))?.detail : undefined;
+}
+
 export class AuditApi {
     constructor(private readonly token: () => Promise<string>) {}
 
@@ -128,7 +133,7 @@ export class AuditApi {
         if (!response.ok) {
             if (response.status === 401) throw new Error(t('Session expired. Sign in again.'));
             if (response.status === 403) throw new Error(t('You do not have permission for this action.'));
-            throw new Error(t('Audit request failed (HTTP {0}).', response.status));
+            throw new Error(await unavailable(response) ?? t('Audit request failed (HTTP {0}).', response.status));
         }
         return response.json();
     }

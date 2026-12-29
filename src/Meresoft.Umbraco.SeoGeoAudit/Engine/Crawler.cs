@@ -53,7 +53,7 @@ public sealed class Crawler(
         if (reference.UmbracoContext.Content is not { } content) return false;
         var navigation = services.GetRequiredService<IDocumentNavigationQueryService>();
         var urls = services.GetRequiredService<IPublishedUrlProvider>();
-        var discovery = services.GetService<IOptions<SiteDiscoveryOptions>>()?.Value ?? new SiteDiscoveryOptions();
+        var discovery = services.GetRequiredService<IOptions<SiteDiscoveryOptions>>().Value;
         var seen = new HashSet<(int, int, string, string)>();
         bool truncated = false;
 

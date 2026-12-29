@@ -14,7 +14,6 @@ public sealed class TemplatesMasterSeoBlocksCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Umbraco;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks layouts for viewport, charset, title and description blocks";
     public override string Recommendation => "Add the missing metadata block to the shared layout";
 

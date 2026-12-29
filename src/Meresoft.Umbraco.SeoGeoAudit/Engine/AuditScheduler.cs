@@ -1,5 +1,4 @@
 using Meresoft.Umbraco.SeoGeoAudit.Data;
-using Microsoft.EntityFrameworkCore;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,30 +13,25 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Engine;
 public sealed class AuditScheduler(
     IServiceScopeFactory scopeFactory,
     IOptionsMonitor<SeoGeoAuditOptions> options,
-    ILogger<AuditScheduler> logger, TimeProvider? timeProvider = null) : BackgroundService
+    ILogger<AuditScheduler> logger, AuditDatabase database, TimeProvider clock) : BackgroundService
 {
     /// <summary>Executes one scheduled full audit in an independent service scope.</summary>
     public async Task<AuditRun> RunOnceAsync(CancellationToken ct) =>
-        await TickAsync(Clock.GetUtcNow().UtcDateTime, ct) ?? throw new InvalidOperationException("Schedule lease unavailable.");
+        await TickAsync(clock.GetUtcNow().UtcDateTime, ct) ?? throw new InvalidOperationException("Schedule lease unavailable.");
 
     internal volatile bool LastTickFailed;
-
-    private TimeProvider Clock { get; } = timeProvider ?? TimeProvider.System;
 
     private async Task<AuditRun?> TickAsync(DateTime occurrence, CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var sp = scope.ServiceProvider;
-        var db = sp.GetRequiredService<AuditDbContext>();
         var service = sp.GetRequiredService<ISeoGeoAuditService>();
         var request = new AuditOptions { Full = true, Trigger = AuditTrigger.Scheduled };
-        if (!db.Database.IsRelational()) return await service.RunAsync(request, ct);
-
-        var store = new LeaseStore(db.Database.GetConnectionString()!, Clock);
+        var store = sp.GetRequiredService<ILeaseStore>();
         var owner = Guid.NewGuid();
         if (!await store.AcquireAsync(owner, occurrence, ct)) return null;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        using var watchdog = new CancellationTokenSource(LeaseStore.Duration, Clock);
+        using var watchdog = new CancellationTokenSource(LeaseStore.Duration, clock);
         using var run = CancellationTokenSource.CreateLinkedTokenSource(ct, watchdog.Token);
         var renewal = RenewAsync();
         try
@@ -57,7 +51,7 @@ public sealed class AuditScheduler(
             {
                 while (true)
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(30), Clock, lifetime.Token);
+                    await Task.Delay(TimeSpan.FromSeconds(30), clock, lifetime.Token);
                     if (!await store.RenewAsync(owner, lifetime.Token)) break;
                     watchdog.CancelAfter(LeaseStore.Duration);
                 }
@@ -78,9 +72,9 @@ public sealed class AuditScheduler(
         {
             var current = options.CurrentValue;
             if (!current.Enabled || !current.Schedule.Enabled || current.Schedule.Cron != cron) return false;
-            var delay = occurrence - Clock.GetUtcNow().UtcDateTime;
+            var delay = occurrence - clock.GetUtcNow().UtcDateTime;
             if (delay <= TimeSpan.Zero) return true;
-            await Task.Delay(delay < MaxWait ? delay : MaxWait, Clock, ct);
+            await Task.Delay(delay < MaxWait ? delay : MaxWait, clock, ct);
         }
     }
 
@@ -90,14 +84,20 @@ public sealed class AuditScheduler(
         {
             try
             {
-                var seo = options.CurrentValue;
-                if (!seo.Enabled || !seo.Schedule.Enabled)
+                if (!database.Ready)
                 {
-                    await Task.Delay(TimeSpan.FromMinutes(5), Clock, stoppingToken);
+                    await Task.Delay(TimeSpan.FromSeconds(5), clock, stoppingToken);
                     continue;
                 }
 
-                var next = CrontabSchedule.Parse(seo.Schedule.Cron).GetNextOccurrence(Clock.GetUtcNow().UtcDateTime);
+                var seo = options.CurrentValue;
+                if (!seo.Enabled || !seo.Schedule.Enabled)
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(5), clock, stoppingToken);
+                    continue;
+                }
+
+                var next = CrontabSchedule.Parse(seo.Schedule.Cron).GetNextOccurrence(clock.GetUtcNow().UtcDateTime);
                 if (!await WaitAsync(next, seo.Schedule.Cron, stoppingToken)) continue;
                 await TickAsync(next, stoppingToken);
                 LastTickFailed = false;
@@ -110,7 +110,7 @@ public sealed class AuditScheduler(
             {
                 LastTickFailed = true;
                 logger.LogError(ex, "Scheduled audit failed");
-                await Task.Delay(TimeSpan.FromMinutes(1), Clock, stoppingToken);
+                await Task.Delay(TimeSpan.FromMinutes(1), clock, stoppingToken);
             }
         }
     }

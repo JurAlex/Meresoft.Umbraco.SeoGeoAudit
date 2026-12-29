@@ -6,7 +6,7 @@ import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth';
 import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document';
 import { UMB_VARIANT_CONTEXT } from '@umbraco-cms/backoffice/variant';
 import { css, customElement, html, nothing, property, state } from '@umbraco-cms/backoffice/external/lit';
-import { localDate, type ResultDto, type ScoreDto } from './audit-api.js';
+import { localDate, unavailable, type ResultDto, type ScoreDto } from './audit-api.js';
 
 const root = '/umbraco/management/api/v1';
 
@@ -73,7 +73,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
             if (response.status === 403) throw new Error(t('Access to this document is restricted.'));
             if (path.startsWith('/seogeoaudit/page/') && [404, 405].includes(response.status))
                 throw new Error(t('Page audit is unavailable for this document on this server.'));
-            throw new Error('Request failed (HTTP ' + response.status + ').');
+            throw new Error(await unavailable(response) ?? 'Request failed (HTTP ' + response.status + ').');
         }
         return response.json();
     }

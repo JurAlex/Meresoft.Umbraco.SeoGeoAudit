@@ -13,7 +13,6 @@ public sealed class LangAttributeCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Compares the HTML language prefix with the page culture";
     public override string Recommendation => "Set the html lang attribute to the page language";
 

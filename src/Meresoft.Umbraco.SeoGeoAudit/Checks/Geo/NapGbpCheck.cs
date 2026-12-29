@@ -14,7 +14,6 @@ public sealed class NapGbpCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Geo;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Compares a Google Business Profile with LocalBusiness name, phone and address";
     public override string Recommendation => "Align the business profile and structured contact details";
 

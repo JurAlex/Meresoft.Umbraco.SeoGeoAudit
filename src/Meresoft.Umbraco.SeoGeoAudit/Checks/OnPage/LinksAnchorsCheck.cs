@@ -11,7 +11,6 @@ public sealed class LinksAnchorsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Flags short or generic anchor text";
     public override string Recommendation => "Use specific anchor text describing the destination";
 

@@ -13,7 +13,6 @@ public sealed class ThinCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks the main text against the configured word minimum";
     public override string Recommendation => "Expand the main text with useful detail";
 

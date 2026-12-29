@@ -48,7 +48,8 @@ public sealed class ExcludePathsAppliedCheckTests() : AuditCheckTestBase(new Exc
         });
         var urls = Substitute.For<IPublishedUrlProvider>();
         urls.GetUrl(page, UrlMode.Absolute, Arg.Any<string>(), Arg.Any<Uri>()).Returns("https://example.test" + path);
-        var services = new ServiceCollection()
+        var services = new ServiceCollection().AddOptions()
+            .AddSingleton(Substitute.For<global::Umbraco.Cms.Core.Services.IDomainService>())
             .AddSingleton(Options.Create(options)).AddSingleton(factory).AddSingleton(navigation)
             .AddSingleton(urls).AddSingleton(ContentService(PublishedNode()))
             .AddSingleton(Substitute.For<IHttpClientFactory>()).AddSingleton<Crawler>();

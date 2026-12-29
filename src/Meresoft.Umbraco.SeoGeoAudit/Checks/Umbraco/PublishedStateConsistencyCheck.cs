@@ -14,7 +14,6 @@ public sealed class PublishedStateConsistencyCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Umbraco;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects variant nodes published in only some cultures";
     public override string Recommendation => "Publish the missing language variants";
 

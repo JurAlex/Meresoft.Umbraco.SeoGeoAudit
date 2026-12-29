@@ -13,7 +13,6 @@ public sealed class DomSizeCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Compares the number of HTML elements with the configured maximum";
     public override string Recommendation => "Simplify deeply nested markup and render fewer elements";
 

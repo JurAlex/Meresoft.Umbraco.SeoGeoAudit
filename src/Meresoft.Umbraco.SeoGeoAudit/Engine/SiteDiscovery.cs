@@ -36,10 +36,9 @@ internal static class SiteDiscovery
         using var reference = services.GetRequiredService<IUmbracoContextFactory>().EnsureUmbracoContext();
         if (reference.UmbracoContext.Content is not { } cache || !navigation.TryGetRootKeys(out var keys)) return [];
         var urls = services.GetRequiredService<IPublishedUrlProvider>();
-        var options = services.GetService<IOptions<SiteDiscoveryOptions>>()?.Value ?? new SiteDiscoveryOptions();
+        var options = services.GetRequiredService<IOptions<SiteDiscoveryOptions>>().Value;
         var scope = services.GetRequiredService<IOptions<SeoGeoAuditOptions>>().Value.Scope;
-        var domains = services.GetService<IDomainService>() is { } service
-            ? (await service.GetAllAsync(false)).ToLookup(d => d.RootContentId) : null;
+        var domains = (await services.GetRequiredService<IDomainService>().GetAllAsync(false)).ToLookup(d => d.RootContentId);
         var roots = new List<(IPublishedContent Root, Uri Address, bool Bound, string Group)>();
         foreach (var key in keys.Order())
         {
@@ -47,7 +46,7 @@ internal static class SiteDiscovery
             if (await cache.GetByIdAsync(key) is not { } root) continue;
             var address = await FirstAddress(root);
             if (address == null) continue;
-            var bindings = domains?[root.Id].ToArray() ?? [];
+            var bindings = domains[root.Id].ToArray();
             // Explicit path bindings (e.g. /brand-a and /brand-b) are independent sites.
             var separate = bindings.Any(d => Uri.TryCreate(d.DomainName.Contains("://") ? d.DomainName :
                 "https://" + d.DomainName, UriKind.Absolute, out var uri) && uri.AbsolutePath != "/");

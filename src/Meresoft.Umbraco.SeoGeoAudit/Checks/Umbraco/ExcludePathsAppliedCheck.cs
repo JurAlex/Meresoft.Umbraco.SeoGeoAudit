@@ -16,7 +16,6 @@ public sealed class ExcludePathsAppliedCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Umbraco;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Verifies that each excluded path has a published example and no crawled pages";
     public override string Recommendation => "Check the configured paths against published URLs and crawler scope";
 

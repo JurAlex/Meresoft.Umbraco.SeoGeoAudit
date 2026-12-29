@@ -12,7 +12,6 @@ public sealed class BreadcrumbsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Looks for breadcrumb navigation or a JSON-LD BreadcrumbList";
     public override string Recommendation => "Provide a labelled breadcrumb navigation element or BreadcrumbList structured data";
 

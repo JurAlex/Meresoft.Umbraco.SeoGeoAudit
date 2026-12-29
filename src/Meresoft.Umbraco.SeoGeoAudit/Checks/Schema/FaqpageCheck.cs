@@ -13,7 +13,6 @@ public sealed class FaqpageCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks FAQ sections for FAQPage structured data";
     public override string Recommendation => "Describe the visible questions and answers in a FAQPage node";
 

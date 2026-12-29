@@ -12,7 +12,6 @@ public sealed class AiCrawlersAllowedCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Geo;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Detects root disallow rules for known AI crawlers";
     public override string Recommendation => "Review crawler-specific and global robots.txt rules";
 

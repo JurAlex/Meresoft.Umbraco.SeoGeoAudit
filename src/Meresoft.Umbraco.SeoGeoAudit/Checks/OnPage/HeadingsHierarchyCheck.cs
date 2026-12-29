@@ -11,7 +11,6 @@ public sealed class HeadingsHierarchyCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects skipped levels between consecutive headings";
     public override string Recommendation => "Increase heading depth one level at a time";
 

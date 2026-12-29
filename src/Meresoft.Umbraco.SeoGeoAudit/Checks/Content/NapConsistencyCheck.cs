@@ -12,7 +12,6 @@ public sealed class NapConsistencyCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Looks for conflicting phone numbers or street addresses";
     public override string Recommendation => "Use consistent contact information throughout the page";
 

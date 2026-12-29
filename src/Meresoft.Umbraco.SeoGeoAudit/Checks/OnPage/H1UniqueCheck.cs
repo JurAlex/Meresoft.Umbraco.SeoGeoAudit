@@ -11,7 +11,6 @@ public sealed class H1UniqueCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for exactly one H1 element";
     public override string Recommendation => "Use one H1 and lower levels for subsections";
 

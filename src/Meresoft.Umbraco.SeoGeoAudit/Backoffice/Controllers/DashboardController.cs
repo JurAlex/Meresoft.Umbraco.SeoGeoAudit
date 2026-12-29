@@ -10,10 +10,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Aggregates the selected results without starting another audit.</summary>
-[ApiController, Authorize(Policy = "BackOfficeAccess"), Authorize(Policy = SeoGeoAuditPermissions.Read)]
+[Authorize(Policy = SeoGeoAuditPermissions.Read)]
 [Route("umbraco/management/api/v1/seogeoaudit/dashboard")]
-[ResponseCache(NoStore = true)]
-public sealed class DashboardController(AuditDbContext db, IAuditCheckRegistry registry) : ControllerBase
+public sealed class DashboardController(AuditDbContext db, IAuditCheckRegistry registry) : AuditControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] AuditCategory[] categories, CancellationToken ct, int? siteId = null)

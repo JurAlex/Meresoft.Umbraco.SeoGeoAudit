@@ -11,7 +11,6 @@ public sealed class MediaAltMissingCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Umbraco;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Finds image media without alternative text";
     public override string Recommendation => "Fill the alt or umbracoAltText property for the image";
 

@@ -13,7 +13,6 @@ public sealed class ImagesDimensionsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that images reserve space before loading";
     public override string Recommendation => "Set both width and height attributes or declare an inline aspect-ratio";
 

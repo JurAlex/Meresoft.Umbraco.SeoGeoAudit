@@ -11,7 +11,6 @@ public sealed class OrganizationCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for a Organization node in JSON-LD";
     public override string Recommendation => "Add Organization structured data";
 

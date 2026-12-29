@@ -11,7 +11,6 @@ public sealed class TitleKeywordPositionCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Looks for the first title word in the description or an H1";
     public override string Recommendation => "Include the main title keyword naturally in the description or H1";
 

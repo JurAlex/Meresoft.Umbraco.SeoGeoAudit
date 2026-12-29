@@ -13,7 +13,6 @@ public sealed class LinksBrokenInternalCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects links and images on the same host that do not open";
     public override string Recommendation => "Correct or remove the listed addresses";
 

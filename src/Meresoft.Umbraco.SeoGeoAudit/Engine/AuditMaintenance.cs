@@ -31,7 +31,7 @@ public sealed class AuditRecoveryService(AuditDbContext db, TimeProvider clock)
     }
 }
 
-internal sealed class AuditMaintenance(IServiceScopeFactory factory, RunActivity activity, TimeProvider clock,
+internal sealed class AuditMaintenance(IServiceScopeFactory factory, RunActivity activity, AuditDatabase database, TimeProvider clock,
     ILogger<AuditMaintenance> logger) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken ct) =>
@@ -42,6 +42,11 @@ internal sealed class AuditMaintenance(IServiceScopeFactory factory, RunActivity
         var cleanupAt = DateTimeOffset.MinValue;
         while (!ct.IsCancellationRequested)
         {
+            if (!database.Ready)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), clock, ct);
+                continue;
+            }
             try
             {
                 await using var scope = factory.CreateAsyncScope();

@@ -12,7 +12,6 @@ public sealed class FaqBlockCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Looks for FAQ markup or a visible question section";
     public override string Recommendation => "Add an FAQ section with relevant questions and answers";
 

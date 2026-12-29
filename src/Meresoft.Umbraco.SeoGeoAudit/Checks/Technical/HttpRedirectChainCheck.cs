@@ -11,7 +11,6 @@ public sealed class HttpRedirectChainCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects more than one redirect for the page URL";
     public override string Recommendation => "Redirect directly to the final URL";
 

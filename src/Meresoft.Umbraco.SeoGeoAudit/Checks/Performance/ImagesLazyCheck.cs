@@ -12,7 +12,6 @@ public sealed class ImagesLazyCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks footer images and images after the first three for lazy loading";
     public override string Recommendation => "Set loading to lazy on these images";
 

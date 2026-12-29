@@ -2,7 +2,6 @@ using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -27,9 +26,8 @@ public sealed class SchedulerTests
             started.Release();
             return new AuditRun();
         });
-        var name = Guid.NewGuid().ToString();
         var services = new ServiceCollection().AddSingleton(service)
-            .AddDbContext<AuditDbContext>(o => o.UseInMemoryDatabase(name)).BuildServiceProvider();
+            .AddSingleton<ILeaseStore, FreeLease>().BuildServiceProvider();
         var options = Substitute.For<IOptionsMonitor<SeoGeoAuditOptions>>();
         options.CurrentValue.Returns(_ => new SeoGeoAuditOptions
         {
@@ -37,7 +35,8 @@ public sealed class SchedulerTests
             Schedule = new() { Enabled = settings.Schedule.Enabled, Cron = settings.Schedule.Cron }
         });
         return new AuditScheduler(services.GetRequiredService<IServiceScopeFactory>(), options,
-            NullLogger<AuditScheduler>.Instance, clock);
+            NullLogger<AuditScheduler>.Instance,
+            new AuditDatabase(new ConfigurationBuilder().Build()) { Ready = true }, clock);
     }
 
     private async Task AdvanceToAsync(DateTime time)

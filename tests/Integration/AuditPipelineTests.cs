@@ -14,12 +14,7 @@ public sealed class AuditPipelineTests
     [InlineData(AuditTrigger.Scheduled)]
     public async Task LegacyProvidersAreInactive(AuditTrigger trigger)
     {
-        await using var host = new TestHost { OptionsSetup = o => {
-            var legacy = o.Integrations.AiVisibility;
-            legacy.Enabled = true;
-            legacy.Providers = ["OpenAI", "Perplexity"];
-            legacy.Queries = ["private"];
-        }};
+        await using var host = new TestHost();
         using var client = host.CreateClient();
         await using var scope = host.Services.CreateAsyncScope();
         var service = scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();

@@ -2,7 +2,7 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Security;
 
 internal sealed class SiteBusyException() : InvalidOperationException("Site audit already running.");
 
-internal sealed class SiteRunGate
+public sealed class SiteRunGate
 {
     private readonly HashSet<int?> active = [];
 

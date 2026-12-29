@@ -14,7 +14,6 @@ public sealed class CulturesDomainsMapCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Umbraco;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks domain assignments for multilingual sites";
     public override string Recommendation => "Assign a domain to each site culture";
 

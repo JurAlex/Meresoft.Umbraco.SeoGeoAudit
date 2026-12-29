@@ -11,7 +11,6 @@ public sealed class H1ExistsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for at least one H1 element";
     public override string Recommendation => "Add an H1 containing the main page heading";
 

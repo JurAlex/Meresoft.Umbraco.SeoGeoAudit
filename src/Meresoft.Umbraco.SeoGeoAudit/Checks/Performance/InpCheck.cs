@@ -11,7 +11,6 @@ public sealed class InpCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks Interaction to Next Paint against the 200 ms limit";
     public override string Recommendation => "Break up long tasks and reduce work in event handlers";
 

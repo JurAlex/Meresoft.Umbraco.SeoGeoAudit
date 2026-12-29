@@ -11,7 +11,6 @@ public sealed class HeadingsEmptyCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects headings without visible text";
     public override string Recommendation => "Add heading text or remove empty heading elements";
 

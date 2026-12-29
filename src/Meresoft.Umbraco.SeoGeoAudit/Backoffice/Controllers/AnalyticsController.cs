@@ -13,12 +13,10 @@ using Microsoft.Extensions.Options;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Reads stored integration measurements for an authorized site.</summary>
-[ApiController, Authorize(Policy = "BackOfficeAccess")]
 [Authorize(Policy = SeoGeoAuditPermissions.Read)]
 [Authorize(Policy = SeoGeoAuditPermissions.Integrations)]
-[ResponseCache(NoStore = true)]
 [Route("umbraco/management/api/v1/seogeoaudit/analytics")]
-public sealed class AnalyticsController(AuditDbContext db, IDataProtectionProvider keys) : ControllerBase
+public sealed class AnalyticsController(AuditDbContext db, IDataProtectionProvider keys) : AuditControllerBase
 {
     private static readonly string[] PerformanceIds = ["perf.lcp", "perf.inp", "perf.cls", "perf.fcp", "perf.ttfb"];
 
@@ -27,8 +25,7 @@ public sealed class AnalyticsController(AuditDbContext db, IDataProtectionProvid
     {
         if (siteId <= 0 || page < 1 || page > int.MaxValue / 20) return BadRequest();
         if (!User.HasSite(siteId)) return Forbid();
-        var ids = HttpContext.RequestServices == null ? [siteId] :
-            await Engine.SiteDiscovery.ReportIdsAsync(HttpContext.RequestServices, siteId, ct);
+        var ids = await Engine.SiteDiscovery.ReportIdsAsync(HttpContext.RequestServices, siteId, ct);
         var rows = from run in db.VisibleRuns(User)
                    join scope in db.Set<ResultScope>() on run.Id equals scope.RunId
                    join r in db.AuditRunCheckResults on scope.ResultId equals r.Id

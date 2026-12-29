@@ -11,7 +11,6 @@ public sealed class TwitterTagsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for Twitter Card type, title and description";
     public override string Recommendation => "Add the missing Twitter Card meta tags";
 

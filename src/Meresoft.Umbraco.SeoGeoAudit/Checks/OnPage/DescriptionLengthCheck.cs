@@ -11,7 +11,6 @@ public sealed class DescriptionLengthCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Recommendation;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks that the description contains 120 to 160 characters";
     public override string Recommendation => "Edit the description to fit the 120–160 character range";
 

@@ -11,7 +11,6 @@ public sealed class TitleExistsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for a nonempty title";
     public override string Recommendation => "Add a descriptive title to the page head";
 

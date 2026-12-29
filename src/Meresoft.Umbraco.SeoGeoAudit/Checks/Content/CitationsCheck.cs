@@ -12,7 +12,6 @@ public sealed class CitationsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks pages of at least 500 words for external references";
     public override string Recommendation => "Link to relevant external sources";
 

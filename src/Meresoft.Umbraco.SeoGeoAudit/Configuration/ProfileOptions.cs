@@ -33,7 +33,7 @@ public sealed class ProfileOptionsValidator(IServiceScopeFactory scopes) : IVali
     {
         using var scope = scopes.CreateScope();
         var checks = scope.ServiceProvider.GetRequiredService<IAuditCheckRegistry>();
-        var limits = AuditRunner.BuildThresholds(scope.ServiceProvider.GetService<IOptions<SeoGeoAuditOptions>>()?.Value ?? new());
+        var limits = AuditRunner.BuildThresholds(scope.ServiceProvider.GetRequiredService<IOptions<SeoGeoAuditOptions>>().Value);
         var profiles = new ProfileSet(options);
         var errors = new List<string>();
         foreach (var (type, profile) in options.DocumentTypes)

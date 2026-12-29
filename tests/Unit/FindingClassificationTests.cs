@@ -37,7 +37,7 @@ public sealed class FindingClassificationTests
         field.GetValue("en-US").Returns(value);
         page.GetProperty("metaTitle").Returns(field);
         var ctx = AuditContextBuilder.Create(_ => AuditContextBuilder.Response("<title>Published</title>"),
-            new ServiceCollection().AddSingleton<IConfiguration>(config), page);
+            new ServiceCollection().AddOptions().AddSingleton<IConfiguration>(config), page);
         using var http = ctx.Http;
         Assert.Equal(expected, await FindingClassification.EditorFieldAsync(ctx, "onpage.title.length", default));
         Assert.Null(await FindingClassification.EditorFieldAsync(ctx, "unknown", default));

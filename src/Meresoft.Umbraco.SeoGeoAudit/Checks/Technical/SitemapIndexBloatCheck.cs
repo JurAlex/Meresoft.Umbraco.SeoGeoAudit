@@ -11,7 +11,6 @@ public sealed class SitemapIndexBloatCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Flags sitemaps with more than five percent noindex pages";
     public override string Recommendation => "Remove noindex pages from the sitemap or allow indexing";
 

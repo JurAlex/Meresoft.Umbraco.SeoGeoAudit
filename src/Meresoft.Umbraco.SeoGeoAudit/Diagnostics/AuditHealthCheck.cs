@@ -28,6 +28,11 @@ public sealed class AuditHealthCheck(IServiceProvider services, TimeProvider clo
         var ct = cancellationToken;
         ct.ThrowIfCancellationRequested();
         var data = new Dictionary<string, object>();
+        if (!services.GetRequiredService<AuditDatabase>().Supported)
+            return new HealthCheckResult(HealthStatus.Degraded, data: new Dictionary<string, object>
+            {
+                ["database"] = "Unsupported", ["databaseReason"] = AuditDatabase.UnsupportedReason, ["scheduler"] = "Disabled"
+            });
         var status = HealthStatus.Healthy;
         try
         {
@@ -35,16 +40,16 @@ public sealed class AuditHealthCheck(IServiceProvider services, TimeProvider clo
             if (new SeoGeoAuditOptionsValidator().Validate(null, settings).Failed)
                 throw new InvalidOperationException();
             data["settings"] = "Valid";
-            if (services.GetService<SettingsOverrides>()?.Unreadable == true)
+            if (services.GetRequiredService<SettingsOverrides>().Unreadable)
             {
                 data["settings"] = "Unreadable";
                 data["settingsReason"] = "Saved settings could not be decrypted with the current Data Protection keys. " +
                     "Restore the keys and restart, or save the settings again.";
                 status = HealthStatus.Degraded;
             }
-            var scheduler = services.GetService<AuditScheduler>();
+            var scheduler = services.GetRequiredService<AuditScheduler>();
             var state = !settings.Enabled || !settings.Schedule.Enabled ? "Disabled"
-                : scheduler?.ExecuteTask is not { IsCompleted: false } ? "Stopped"
+                : scheduler.ExecuteTask is not { IsCompleted: false } ? "Stopped"
                 : scheduler.LastTickFailed ? "Failed" : "Running";
             data["scheduler"] = state;
             if (state is "Stopped" or "Failed") status = HealthStatus.Degraded;
@@ -60,8 +65,7 @@ public sealed class AuditHealthCheck(IServiceProvider services, TimeProvider clo
         {
             var registry = services.GetRequiredService<IAuditCheckRegistry>();
             var checks = registry.GetAll();
-            var valid = checks.Count > 0 && !services.GetServices<IAutoFix>().Any()
-                && checks.All(c => !c.AutoFixable && registry.GetById(c.Id) == c);
+            var valid = checks.Count > 0 && checks.All(c => registry.GetById(c.Id) == c);
             data["registries"] = valid ? "Consistent" : "Inconsistent";
             if (!valid) status = HealthStatus.Unhealthy;
         }

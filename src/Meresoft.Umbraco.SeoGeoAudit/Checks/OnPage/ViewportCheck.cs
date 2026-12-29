@@ -11,7 +11,6 @@ public sealed class ViewportCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks the viewport for device width";
     public override string Recommendation => "Set the viewport width to device-width";
 

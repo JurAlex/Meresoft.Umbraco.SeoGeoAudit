@@ -11,7 +11,6 @@ public sealed class DescriptionUniqueCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.OnPage;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Compares the description with other sitemap pages";
     public override string Recommendation => "Give each page a distinct summary";
 

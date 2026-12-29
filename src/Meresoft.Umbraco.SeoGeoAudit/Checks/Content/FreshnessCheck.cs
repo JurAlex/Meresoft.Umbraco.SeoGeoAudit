@@ -12,7 +12,6 @@ public sealed class FreshnessCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks whether the latest publication or update is over twelve months old";
     public override string Recommendation => "Review outdated information and record the revision date";
 

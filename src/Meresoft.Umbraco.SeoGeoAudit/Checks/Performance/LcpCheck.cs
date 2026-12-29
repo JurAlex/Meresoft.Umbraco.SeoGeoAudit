@@ -11,7 +11,6 @@ public sealed class LcpCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks Largest Contentful Paint against the 2.5 s limit";
     public override string Recommendation => "Prioritize the largest visible image and reduce render-blocking resources";
 

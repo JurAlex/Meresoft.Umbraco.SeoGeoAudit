@@ -11,7 +11,6 @@ public sealed class FcpCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Performance;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks First Contentful Paint against the 1.8 s limit";
     public override string Recommendation => "Inline critical styles and defer nonessential scripts";
 

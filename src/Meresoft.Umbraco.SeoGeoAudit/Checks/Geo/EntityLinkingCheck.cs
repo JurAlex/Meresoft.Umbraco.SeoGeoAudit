@@ -13,7 +13,6 @@ public sealed class EntityLinkingCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Geo;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Counts distinct organization profiles on recognized external sites";
     public override string Recommendation => "Link to at least two official profiles using Organization.sameAs";
 

@@ -91,6 +91,11 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
         security.BackOfficeSecurity!.CurrentUser!.Id.Returns(42);
         services.AddSingleton(security);
         services.AddDbContext<AuditDbContext>(ConfigureDatabase ?? (o => o.UseInMemoryDatabase(root.Name)));
+        services.AddSingleton(sp => new AuditDatabase(sp.GetRequiredService<IConfiguration>()) { Ready = true });
+        services.AddScoped<RunState>();
+        services.AddSingleton<RunActivity>();
+        services.AddSingleton<ILeaseStore, FreeLease>();
+        services.AddSingleton<AuditScheduler>();
         services.AddScoped<IAuditRunRepository, AuditRunRepository>();
         services.AddScoped<ICheckResultRepository, CheckResultRepository>();
         services.AddSingleton(TimeProvider.System);
@@ -169,14 +174,14 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
             call[1] = nodes.Skip(1).Where(n => !MultiSite || n.Id != 3).Select(n => n.Key);
             return true;
         });
+        var bindings = Substitute.For<IDomainService>();
+        services.AddSingleton(bindings);
         if (PathBinding)
         {
             var domain = Substitute.For<global::Umbraco.Cms.Core.Models.IDomain>();
             domain.RootContentId.Returns(3);
             domain.DomainName.Returns("example.test/brand");
-            var bindings = Substitute.For<IDomainService>();
             bindings.GetAllAsync(false).Returns(new[] { domain }.AsEnumerable());
-            services.AddSingleton(bindings);
         }
         services.AddSingleton(factory).AddSingleton(navigation);
         services.AddSingleton<IPublishedUrlProvider>(sp =>
@@ -268,11 +273,12 @@ internal sealed class TestAuth(Microsoft.Extensions.Options.IOptionsMonitor<Micr
     protected override Task<Microsoft.AspNetCore.Authentication.AuthenticateResult> HandleAuthenticateAsync()
     {
         var token = Request.Headers.Authorization.ToString();
-        if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside" or "Bearer settings"))
+        if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside" or "Bearer settings" or "Bearer connector"))
             return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.NoResult());
         var claims = new List<Claim> { new("permission", SeoGeoAuditPermissions.Read) };
         if (token != "Bearer outside") claims.Add(new("backoffice", "true"));
         if (token == "Bearer settings") claims.Add(new("permission", SeoGeoAuditPermissions.Settings));
+        if (token == "Bearer connector") claims.Add(new("permission", SeoGeoAuditPermissions.Integrations));
         if (token == "Bearer integration") claims.Add(new(ClaimTypes.Role, "admin"));
         claims.Add(new("SeoGeoAudit.Site", token == "Bearer other" ? "3" : "1"));
         if (token is "Bearer editor" or "Bearer other")

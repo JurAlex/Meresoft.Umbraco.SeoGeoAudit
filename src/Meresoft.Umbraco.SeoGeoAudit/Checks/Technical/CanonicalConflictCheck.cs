@@ -11,7 +11,6 @@ public sealed class CanonicalConflictCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for duplicate canonical links and conflicting Open Graph URLs";
     public override string Recommendation => "Keep one canonical link and use the same URL for og:url";
 

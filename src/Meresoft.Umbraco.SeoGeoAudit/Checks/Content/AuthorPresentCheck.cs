@@ -12,7 +12,6 @@ public sealed class AuthorPresentCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for an author name in metadata or a byline";
     public override string Recommendation => "Identify the author in metadata or an author link";
 

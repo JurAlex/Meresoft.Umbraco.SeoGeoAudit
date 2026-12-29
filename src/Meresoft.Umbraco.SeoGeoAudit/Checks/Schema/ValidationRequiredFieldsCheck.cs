@@ -11,7 +11,6 @@ public sealed class ValidationRequiredFieldsCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks required properties for recognized types";
     public override string Recommendation => "Supply the listed properties";
 

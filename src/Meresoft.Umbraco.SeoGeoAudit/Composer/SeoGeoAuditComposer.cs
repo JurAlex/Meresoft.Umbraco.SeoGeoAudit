@@ -13,6 +13,7 @@ using Meresoft.Umbraco.SeoGeoAudit.Reporting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Composing;
@@ -40,13 +41,16 @@ public sealed class SeoGeoAuditComposer : IComposer
         services.AddSingleton<IValidateOptions<SeoGeoAuditOptions>, SeoGeoAuditOptionsValidator>();
         services.AddSeoGeoAuditChecks();
 
-        var connection = builder.Config.GetConnectionString("umbracoDbDSN");
-        services.AddDbContext<AuditDbContext>(o => o.UseSqlServer(connection));
+        services.AddSingleton<AuditDatabase>();
+        services.AddDbContext<AuditDbContext>((sp, o) => o.UseSqlServer(sp.GetRequiredService<AuditDatabase>().ConnectionString));
         services.AddScoped<IAuditRunRepository, AuditRunRepository>();
         services.AddScoped<ICheckResultRepository, CheckResultRepository>();
         services.AddScoped<ISnapshotRepository, SnapshotRepository>();
         services.AddScoped<AuditCheckRegistry>();
         services.AddScoped<IAuditCheckRegistry>(sp => sp.GetRequiredService<AuditCheckRegistry>());
+        services.AddScoped<RunState>();
+        services.AddScoped<ILeaseStore>(sp => new LeaseStore(
+            sp.GetRequiredService<AuditDatabase>().ConnectionString!, sp.GetRequiredService<TimeProvider>()));
         services.AddScoped<AuditRunner>();
         services.AddScoped<Crawler>();
         services.AddScoped<ReportingService>();
@@ -81,9 +85,9 @@ public sealed class SeoGeoAuditComposer : IComposer
     }
 }
 
-/// <summary>Applies the initial migration once Umbraco has a running database.</summary>
+/// <summary>Applies the plugin migrations once Umbraco has a running database.</summary>
 public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanExecutor executor,
-    ICoreScopeProvider scopes, IKeyValueService keys) : INotificationAsyncHandler<UmbracoApplicationStartingNotification>
+    ICoreScopeProvider scopes, IKeyValueService keys, AuditDatabase database, ILogger<AuditMigrationHandler> logger) : INotificationAsyncHandler<UmbracoApplicationStartingNotification>
 {
     internal static MigrationPlan Plan()
     {
@@ -103,7 +107,13 @@ public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanE
     public async Task HandleAsync(UmbracoApplicationStartingNotification notification, CancellationToken cancellationToken)
     {
         if (runtime.Level != RuntimeLevel.Run) return;
+        if (!database.Supported)
+        {
+            logger.LogWarning(AuditDatabase.UnsupportedReason);
+            return;
+        }
         cancellationToken.ThrowIfCancellationRequested();
         await new Upgrader(Plan()).ExecuteAsync(executor, scopes, keys);
+        database.Ready = true;
     }
 }

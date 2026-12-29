@@ -13,7 +13,6 @@ public sealed class LocalbusinessCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Schema;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks contact and location pages for LocalBusiness data";
     public override string Recommendation => "Add LocalBusiness markup with name, address and telephone";
 

@@ -11,7 +11,6 @@ public sealed class HttpStatus4xxCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Critical;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Detects HTTP 4xx responses for sitemap URLs";
     public override string Recommendation => "Correct inaccessible URLs in the sitemap";
 

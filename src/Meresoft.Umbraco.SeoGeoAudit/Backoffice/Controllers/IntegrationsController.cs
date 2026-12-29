@@ -14,13 +14,10 @@ using Umbraco.Cms.Core.Security;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Manages site credentials and runs explicitly requested, redacted connectivity checks.</summary>
-[ApiController]
-[Authorize(Policy = "BackOfficeAccess")]
 [Authorize(Policy = SeoGeoAuditPermissions.Integrations)]
 [Route("umbraco/management/api/v1/seogeoaudit/integrations")]
-[ResponseCache(NoStore = true)]
 public sealed class IntegrationsController(IOptions<ExternalServicesOptions> resources,
-    IOptions<SeoGeoAuditOptions> options, IBackOfficeSecurityAccessor security) : ControllerBase
+    IOptions<SeoGeoAuditOptions> options, IBackOfficeSecurityAccessor security) : AuditControllerBase
 {
     [HttpGet("sites")]
     public IActionResult Sites() => Ok(resources.Value.Sites.Where(s => User.HasSite(s.Key))
@@ -31,7 +28,7 @@ public sealed class IntegrationsController(IOptions<ExternalServicesOptions> res
     {
         if (!User.HasSite(siteId) || security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
         if (!resources.Value.Sites.TryGetValue(siteId, out var target) || !BusinessProfileClient.Valid(target) ||
-            string.IsNullOrWhiteSpace(token) || token.Any(char.IsWhiteSpace)) return BadRequest();
+            !BusinessProfileClient.ValidToken(token)) return BadRequest();
         if (resources.Value.Match($"https://{target.Domain}/")?.Key != siteId) return BadRequest();
         await HttpContext.RequestServices.GetRequiredService<BusinessProfileClient>().StoreAsync(siteId, token, user.Id, ct);
         return NoContent();

@@ -12,7 +12,6 @@ public sealed class UpdatedDateCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Content;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Both;
-    public override bool AutoFixable => false;
     public override string Description => "Checks for a valid modification date";
     public override string Recommendation => "Provide the dateModified property in article metadata";
 

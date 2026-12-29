@@ -48,12 +48,18 @@ function validate(options: Settings) {
     range(t('Audit timeout'), options.engine.auditTimeoutMinutes, 5, 720);
     range(t('Check timeout'), options.engine.checkTimeoutMinutes, 1, 60);
     range(t('Retention months'), options.storage.retentionMonths, 1, 60);
-    range(t('Page limit'), options.engine.maxPagesPerRun, 1, 2147483647);
-    range(t('PSI page limit'), Number(options.integrations.pageSpeedInsights.maxPagesPerRun), 1, 2147483647);
+    range(t('Page limit'), options.engine.maxPagesPerRun, 1, 100000);
+    range(t('PSI page limit'), Number(options.integrations.pageSpeedInsights.maxPagesPerRun), 1, 10000);
+    range(label('cacheHours'), Number(options.integrations.pageSpeedInsights.cacheHours), 0, 720);
     const limits = options.thresholds;
+    for (const [key, min, max] of [['titleLengthMin', 0, 1000], ['titleLengthMax', 1, 1000], ['descriptionLengthMin', 0, 5000],
+        ['descriptionLengthMax', 1, 5000], ['minContentWords', 50, 10000], ['minInternalLinks', 0, 1000],
+        ['maxImageSizeKb', 1, 102400], ['maxDomSize', 1, 100000]] as [string, number, number][])
+        range(label(key), limits[key], min, max);
     if (limits.titleLengthMin >= limits.titleLengthMax) errors.push(t('Minimum title length must be less than the maximum.'));
     if (limits.descriptionLengthMin >= limits.descriptionLengthMax) errors.push(t('Minimum description length must be less than the maximum.'));
-    if (limits.minContentWords < 50) errors.push(t('Minimum content words must be at least 50.'));
+    if ((options.scope.excludePaths as string[]).some(path => !/^\/+[^/\s?#][^\s?#]*$/.test(path)))
+        errors.push(t('Excluded paths must start with a slash and name a part of the site, such as /private.'));
     return errors;
 }
 
@@ -286,7 +292,7 @@ export default class SettingsElement extends UmbLitElement {
             if (response.status === 403) throw new Error(t('Settings permission required.'));
             if (!response.ok) {
                 const details = await response.json().catch(() => null);
-                throw new Error(Array.isArray(details) ? details.join(' ') : t('Settings request failed (HTTP {0}).', response.status));
+                throw new Error(Array.isArray(details) ? details.join(' ') : details?.detail ?? t('Settings request failed (HTTP {0}).', response.status));
             }
             const next: Settings = input ?? await response.json();
             if (!input) {

@@ -12,7 +12,6 @@ public sealed class AiVisibilityGscCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Geo;
     public override AuditSeverity Severity => AuditSeverity.Info;
     public override AuditApplicability AppliesTo => AuditApplicability.Geo;
-    public override bool AutoFixable => false;
     public override string Description => "Checks Search Console for brand mentions or generative search impressions";
     public override string Recommendation => "Review search visibility and indexing for the site";
 

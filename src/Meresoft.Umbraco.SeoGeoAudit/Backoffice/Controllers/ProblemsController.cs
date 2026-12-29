@@ -11,10 +11,8 @@ using Umbraco.Cms.Core.Services;
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Findings of a run grouped by problem.</summary>
-[ApiController]
-[Authorize(Policy = "BackOfficeAccess")]
 [Route("umbraco/management/api/v1/seogeoaudit/runs/{runId:guid}/problems")]
-public sealed class ProblemsController(AuditDbContext db, ITemplateService templates) : ControllerBase
+public sealed class ProblemsController(AuditDbContext db, ITemplateService templates) : AuditControllerBase
 {
     [HttpGet]
     [Authorize(Policy = SeoGeoAuditPermissions.Read)]

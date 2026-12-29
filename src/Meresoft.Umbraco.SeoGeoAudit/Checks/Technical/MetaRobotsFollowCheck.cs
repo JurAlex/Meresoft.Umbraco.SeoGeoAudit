@@ -11,7 +11,6 @@ public sealed class MetaRobotsFollowCheck : AuditCheckBase
     public override AuditCategory Category => AuditCategory.Technical;
     public override AuditSeverity Severity => AuditSeverity.Warning;
     public override AuditApplicability AppliesTo => AuditApplicability.Seo;
-    public override bool AutoFixable => false;
     public override string Description => "Detects nofollow in robots metadata or response headers";
     public override string Recommendation => "Remove nofollow from pages whose links crawlers should follow";
 
