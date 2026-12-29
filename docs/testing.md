@@ -20,6 +20,12 @@ EF InMemory accepts queries that SQL Server may reject. To run the report, compa
 SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet test tests/Integration
 ```
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs for every pull request and for `main`. It restores the exact versions from the lock files, fails on known vulnerabilities, builds the solution without warnings, runs the unit, integration (with a disposable SQL Server) and browser tests, compares the check catalog with the code and keeps the built package for seven days. It uses no secrets. `tests/RealHost`, `tests/E2E/real` and `tests/Load` are only compiled there.
+
+After changing a NuGet reference run `dotnet restore` and commit the changed `packages.lock.json` files. Dependabot proposes updates once a week. The lowest supported versions of Umbraco and AngleSharp are raised by hand only.
+
 ## Verify the documentation
 
 Run from the repository root. The generator resolves the production registry and checks the assembly for unexpected handlers, missing evaluation rules, duplicate IDs, priorities and routing coverage. It prints Markdown to standard output. Review the diff before replacing the catalog when a rule changes.

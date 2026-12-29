@@ -287,6 +287,7 @@ export default class DashboardElement extends UmbLitElement {
             </div>
             ${this.busy ? html`<main aria-label=${t('Loading audits')} aria-busy="true">
                 ${[1,2,3,4].map(() => html`<section class="loading"></section>`)}</main>`
+            : !this.scope ? nothing
             : !this.categories.size ? html`<section>${t('Select at least one category.')}</section>`
             : !last ? html`<section>${t('No completed audits yet.')}</section>`
             : html`<h2>${this.singleSite || this.siteId ? this.label(last) : t('All sites · combined results')}</h2>

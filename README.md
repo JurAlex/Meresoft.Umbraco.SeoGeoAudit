@@ -19,11 +19,11 @@ This Umbraco 17 plugin checks technical SEO, structured data and content visibil
 
 ## Compatibility and installation
 
-Target Umbraco 17 on .NET 10 with SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. The plugin uses SQL Server migrations. The SQLite load harness does not establish support for SQLite sites. Ensure the web application can reach public page URLs, resolve all public hosts, persist Data Protection keys and apply database migrations. Localhost and private addresses are blocked by the standard audit HTTP client.
+Target Umbraco 17.8.1 or a later 17 release on .NET 10 with SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. SQLite is not supported: the site keeps working, the plugin stays off and its section explains why. Ensure the web application can reach public page URLs, resolve all public hosts, persist Data Protection keys and apply database migrations. Localhost and private addresses are blocked by the standard audit HTTP client.
 
 ### Install from a local NuGet feed
 
-Package 1.0.0 is in development. These instructions assume you already have the local package. Package installation has not yet been verified. Use the source steps below until the package is available.
+Package 1.0.0 is in development and not published. Build it with `dotnet pack src/Meresoft.Umbraco.SeoGeoAudit -c Release -o /absolute/path/to/local/feed`. Installation was verified on new Umbraco 17.9.0 sites with SQL Server and with SQLite.
 
 Add the directory containing the package as a NuGet source while retaining the site's existing dependency sources. Replace both paths. Run from the site solution directory.
 
@@ -34,11 +34,15 @@ dotnet add "$SITE_PROJECT" package Meresoft.Umbraco.SeoGeoAudit --version 1.0.0
 dotnet build "$SITE_PROJECT"
 ```
 
-Register the feed only once. Use a single plugin reference. Remove an existing project reference to the same assembly when switching to the package. Start the site, inspect migration logs and follow the [acceptance checklist](#acceptance-checklist).
+Register the feed only once. Use a single plugin reference. Remove an existing project reference to the same assembly when switching to the package. Start the site, inspect migration logs, [open the section to users](#open-the-section-to-users) and follow the [acceptance checklist](#acceptance-checklist). The package also adds its settings to the `appsettings.json` schema, so editors suggest names and values.
+
+### Open the section to users
+
+Umbraco hides a new section from everyone, administrators included. In **Users → User groups → Administrators** add **SEO GEO Audit** to the sections, save and reload the backoffice. Repeat for other groups that need it.
 
 ## Install from source
 
-Use the .NET 10 SDK, Umbraco 17.8.1 or a later 17 release, SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. Building against Umbraco 17.9.0 backoffice types requires Node.js 24.13+ and npm 11+. Run the Bash commands from the repository root.
+Use the .NET 10 SDK selected by `global.json`, Umbraco 17.8.1 or a later 17 release, SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. Building against Umbraco 17.9.0 backoffice types requires Node.js 24.13+ and npm 11+. Run the Bash commands from the repository root.
 
 Set the site path and reference the plugin. This example assumes a sibling web project.
 
@@ -96,8 +100,8 @@ See the [complete settings reference](docs/configuration.md) for all defaults, r
 ```
 
 - `Scope` excludes `/umbraco`, `/api` and `/health` by default. Supply document type aliases in `ExcludeDocumentTypes`.
-- `Engine` allows 1–16 concurrent tasks, 5–720 minutes per run and 1–60 minutes per check. `MaxPagesPerRun` limits page variants. Truncated REST reports include `truncated: true` and an explanation in `errorMessage`.
-- In `Thresholds`, the minimum title and description lengths must be lower than their maxima. `MinContentWords` must be at least 50. OnPage uses these length settings and the internal link threshold.
+- `Engine` allows 1–16 concurrent tasks, 5–720 minutes per run, 1–60 minutes per check and 1–100,000 pages. `MaxPagesPerRun` limits page variants. Truncated REST reports include `truncated: true` and an explanation in `errorMessage`.
+- In `Thresholds`, the minimum title and description lengths must be lower than their maxima. Every threshold has a [range](docs/configuration.md#evaluation-thresholds). OnPage uses these length settings and the internal link threshold.
 - `Storage` accepts 1–60 months of retention.
 - Global database settings saved through **Settings** override application configuration. Persist ASP.NET Core Data Protection keys across restarts. External [integrations](docs/integrations.md) are disabled by default.
 

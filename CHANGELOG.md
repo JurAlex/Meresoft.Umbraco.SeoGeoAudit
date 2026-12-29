@@ -23,6 +23,7 @@
 - The document widget shows the findings of a page audit in seconds. Checks of links, the whole sitemap and PageSpeed Insights finish in the background with a progress bar and a cancel button, then the score appears.
 - Audit progress, cancellation, scheduled-run coordination, stale run recovery and retention.
 - Read-only diagnostics and protected provider credentials.
+- The package adds its settings to the `appsettings.json` schema of the site.
 
 ### Fixes
 
@@ -44,16 +45,26 @@
 - `tech.robots.ai-crawlers` is merged into `geo.ai-crawlers.allowed`. Stored results stay readable.
 - Organization and WebSite markup is checked once per site and origin instead of on every page.
 
+- On a site without SQL Server the plugin stays off with one log entry and explains the reason in its section and in diagnostics. It used to fail on every request.
+- A database chosen in the Umbraco installer is used without a restart.
+- Every numeric setting has a lower and an upper limit. Excluded paths that would exclude the whole site are rejected.
+- Only an administrator can connect Search Console, because the connection is shared by all sites.
+- All API responses carry `Cache-Control: no-store`. A Business Profile token is limited to 4,096 characters.
+
 ### Upgrade notes
 
 - Scores change without any change to the site. Stored reports keep their version and value, trends break at the version change and comparisons show a warning.
 - The migration `ResultProfiles` adds one nullable column and `ResultTemplates` two.
 - `ExportAsync` writes to a stream supplied by the caller and `DiffAsync` returns the entries in parts.
 - CSV exports end with `ViolationCount` and `Violations`.
+- `IAutoFix`, `AutoFixResult`, `ApplyFixAsync`, `AutoFixable` and the AiVisibility options are removed. Keys left in the configuration or in saved settings are ignored.
+- Settings saved outside the new limits are moved to the nearest limit at startup. The log names them. The same values in the host configuration stop startup.
+- To connect Search Console a user now needs the admin role. An existing connection keeps working.
 
 ### Quality checks
 
 - Three scenarios per audit check. Integration tests cover published documents, comparisons, read-only audit behavior and simulated provider responses.
+- Every pull request is built and tested on GitHub with SQL Server, a browser, a vulnerability check and exact dependency versions.
 - Playwright exercises the Lit components in a test shell and the backoffice on a running Umbraco site.
 
 ### Operational considerations

@@ -9,4 +9,5 @@ for (const component of ['dashboard', 'settings', 'document-widget'] as const)
         }));
         await mount(component);
         await expect(page.getByText(detail).first()).toBeVisible();
+        await expect(page.getByText('Select at least one category.')).toHaveCount(0);
     });

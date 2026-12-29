@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          # Exists only inside this job.
+          MSSQL_SA_PASSWORD: Disposable-Ci-1
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Disposable-Ci-1 -Q 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DOTNET_CLI_UI_LANGUAGE: en
+      DOTNET_NOLOGO: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Restore
+        run: |
+          npm ci
+          dotnet restore
+
+      - name: Known vulnerabilities
+        run: |
+          npm audit
+          dotnet list package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/vulnerable.json"
+          if grep -q '"severity"' "$RUNNER_TEMP/vulnerable.json"; then cat "$RUNNER_TEMP/vulnerable.json"; exit 1; fi
+
+      - name: Build
+        run: dotnet build --no-restore -warnaserror
+
+      - name: Unit tests
+        run: dotnet test tests/Unit --no-build
+
+      - name: Integration tests on SQL Server
+        env:
+          SEOGEO_SQLSERVER: Server=127.0.0.1,1433;User Id=sa;Password=Disposable-Ci-1;TrustServerCertificate=true
+        run: dotnet test tests/Integration --no-build
+
+      - name: Browser tests
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Check catalog matches the code
+        run: |
+          dotnet run --project tools/GenerateChecksDoc --no-build > "$RUNNER_TEMP/checks.md"
+          diff -u docs/checks.md "$RUNNER_TEMP/checks.md"
+
+      - name: Package
+        run: |
+          dotnet pack src/Meresoft.Umbraco.SeoGeoAudit -c Release -o "$RUNNER_TEMP/package"
+          unzip -l "$RUNNER_TEMP"/package/*.nupkg > "$RUNNER_TEMP/files.txt"
+          for file in lib/net10.0/Meresoft.Umbraco.SeoGeoAudit.dll dashboard.element.js appsettings-schema.Meresoft.Umbraco.SeoGeoAudit.json; do
+            grep -q "$file" "$RUNNER_TEMP/files.txt" || { echo "Missing in the package: $file"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package/*.nupkg
+          retention-days: 7

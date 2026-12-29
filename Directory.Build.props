@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <!-- packages.lock.json records the exact versions of all dependencies. A build server must not change them. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+</Project>
