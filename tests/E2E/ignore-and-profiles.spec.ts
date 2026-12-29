@@ -36,9 +36,9 @@ test('The dashboard lists ignored findings and stops ignoring them', async ({ mo
             passedChecks: 9, totalChecks: 9, failedChecks: 0, errorChecks: 0, skippedChecks: 0 }], problems: [], pages: [], sites: [], pageCount: 1 } }));
     await page.route('**/runs/example/problems?*', route => route.fulfill({ json: { items: [] } }));
     const rule = { id: 'one', siteId: 1, checkId: 'content.thin', documentType: null, documentId: 2, documentKey: 'key', documentName: 'Contacts',
-        reason: '<img src=x>', createdBy: 'Editor', createdAtUtc: '2026-12-29T12:00:00Z', expiresAtUtc: '2026-12-30T00:00:00Z', expired: true };
+        reason: '<img src=x>', createdBy: 'Editor', createdAtUtc: '2026-12-29T12:00:00Z', expiresAtUtc: '2026-12-30T00:00:00Z', expired: true, canRemove: true };
     await page.route('**/seogeoaudit/ignored', route => route.fulfill({ json: [rule,
-        { ...rule, id: 'two', documentId: null, documentType: 'landing', expiresAtUtc: null, expired: false }] }));
+        { ...rule, id: 'two', documentId: null, documentType: 'landing', expiresAtUtc: null, expired: false, canRemove: false }] }));
     let removed = '';
     await page.route('**/seogeoaudit/ignored/*', route => { removed = route.request().method() + route.request().url().split('/').pop(); return route.fulfill({ status: 204 }); });
     await mount('dashboard');
@@ -49,7 +49,9 @@ test('The dashboard lists ignored findings and stops ignoring them', async ({ mo
     await expect(list.locator('li').first()).toContainText('<img src=x>');
     await expect(list.locator('li').first()).toContainText('expired');
     await expect(list.locator('li').last()).toContainText('document type landing');
-    await list.getByRole('button', { name: /Stop ignoring/ }).first().click();
+    // The second rule belongs to another owner as well.
+    await expect(list.getByRole('button', { name: /Stop ignoring/ })).toHaveCount(1);
+    await list.getByRole('button', { name: /Stop ignoring/ }).click();
     await expect(list.locator('li')).toHaveCount(1);
     expect(removed).toBe('DELETEone');
 });

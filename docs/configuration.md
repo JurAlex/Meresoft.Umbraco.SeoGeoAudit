@@ -129,7 +129,7 @@ Open a failed finding on Dashboard, in History or in the document widget and cho
 
 A rule belongs to one content root. When several roots share a site, ignore the finding for each of them. The 30% limit of a site closed to search engines stays. Checks of the whole installation and checks that ended with an error cannot be ignored.
 
-Dashboard lists the rules under **Ignored findings** with **Stop ignoring**. Everyone who can run audits can ignore findings of the pages they can access. Rules for a type or a site need access to the whole site.
+Dashboard lists the rules under **Ignored findings** with **Stop ignoring**. Everyone who can run audits can ignore findings of the pages they can access. Rules for a type or a site need access to the whole site. Findings of a domain that several roots share need access to all of them. Owners of one root see such a rule but cannot remove it.
 
 ## Google integration keys
 

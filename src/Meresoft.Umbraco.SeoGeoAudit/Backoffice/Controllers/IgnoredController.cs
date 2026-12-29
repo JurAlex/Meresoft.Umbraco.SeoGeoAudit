@@ -26,15 +26,18 @@ public sealed class IgnoredController(AuditDbContext db, IUmbracoContextFactory 
     public async Task<IActionResult> List(CancellationToken ct)
     {
         using var reference = contexts.EnsureUmbracoContext();
+        var sites = await SiteDiscovery.ReadAsync(HttpContext.RequestServices, ct);
         var visible = new List<object>();
         foreach (var rule in await db.Set<IgnoreRule>().AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id).ToListAsync(ct))
         {
             var page = rule.DocumentId is { } id ? await PageAsync(reference, id) : null;
-            if (!CanManage(rule, page)) continue;
+            var canRemove = CanManage(rule, page, sites);
+            // Everyone whose report the rule changes can see it.
+            if (!canRemove && !Affected(rule, sites).Any(root => User.HasSite(root))) continue;
             visible.Add(new
             {
                 rule.Id, siteId = rule.RootId, rule.CheckId, rule.DocumentType, rule.DocumentId, documentKey = page?.Key, documentName = page?.Name,
-                rule.Reason, rule.ExpiresAtUtc, rule.CreatedAtUtc, rule.CreatedBy, expired = rule.ExpiresAtUtc <= DateTime.UtcNow
+                rule.Reason, rule.ExpiresAtUtc, rule.CreatedAtUtc, rule.CreatedBy, expired = rule.ExpiresAtUtc <= DateTime.UtcNow, canRemove
             });
         }
         return Ok(visible);
@@ -72,7 +75,7 @@ public sealed class IgnoredController(AuditDbContext db, IUmbracoContextFactory 
             DocumentId = request.Scope == "Page" ? found.row.DocumentId : null, Reason = reason, CreatedBy = ""
         };
         if (request.Scope == "DocumentType" && rule.DocumentType == null) return BadRequest("The document type was not recorded.");
-        if (!CanManage(rule, page)) return Forbid();
+        if (!CanManage(rule, page, await SiteDiscovery.ReadAsync(HttpContext.RequestServices, ct))) return Forbid();
 
         var existing = await db.Set<IgnoreRule>().FirstOrDefaultAsync(r => r.RootId == rule.RootId && r.CheckId == rule.CheckId &&
             r.DocumentType == rule.DocumentType && r.DocumentId == rule.DocumentId, ct);
@@ -92,7 +95,8 @@ public sealed class IgnoredController(AuditDbContext db, IUmbracoContextFactory 
     {
         if (await db.Set<IgnoreRule>().SingleOrDefaultAsync(r => r.Id == id, ct) is not { } rule) return NotFound();
         using var reference = contexts.EnsureUmbracoContext();
-        if (!CanManage(rule, rule.DocumentId is { } page ? await PageAsync(reference, page) : null)) return NotFound();
+        if (!CanManage(rule, rule.DocumentId is { } page ? await PageAsync(reference, page) : null,
+                await SiteDiscovery.ReadAsync(HttpContext.RequestServices, ct))) return NotFound();
         db.Remove(rule);
         await db.SaveChangesAsync(ct);
         return NoContent();
@@ -101,6 +105,10 @@ public sealed class IgnoredController(AuditDbContext db, IUmbracoContextFactory 
     private static async Task<IPublishedContent?> PageAsync(UmbracoContextReference reference, int id) =>
         reference.UmbracoContext.Content is { } cache ? await cache.GetByIdAsync(id) : null;
 
-    private bool CanManage(IgnoreRule rule, IPublishedContent? page) =>
-        User.HasSite(rule.RootId) || rule.DocumentId != null && page != null && User.CanAudit(page);
+    /// <summary>A site check describes every root that shares the site. A page check stays within the root of the page.</summary>
+    private static int[] Affected(IgnoreRule rule, AuditSite[] sites) =>
+        CheckScopes.IsPage(rule.CheckId) ? [rule.RootId] : sites.FirstOrDefault(site => site.Contains(rule.RootId))?.Ids ?? [rule.RootId];
+
+    private bool CanManage(IgnoreRule rule, IPublishedContent? page, AuditSite[] sites) =>
+        Affected(rule, sites).All(root => User.HasSite(root)) || rule.DocumentId != null && page != null && User.CanAudit(page);
 }

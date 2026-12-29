@@ -76,7 +76,7 @@ export class Ignoring {
                     : rule.documentType ? t('document type {0}', rule.documentType) : t('the whole site')} · ${siteName(rule.siteId)}<br>
                 ${rule.reason}<br><small>${rule.createdBy} · ${localDate(rule.createdAtUtc)}${rule.expiresAtUtc
                     ? ' · ' + t(rule.expired ? 'expired {0}' : 'until {0}', localDate(rule.expiresAtUtc)) : ''}</small></span>
-                <button type="button" ?disabled=${this.busy} aria-label=${t('Stop ignoring {0}', checkTitle(rule.checkId))} @click=${() => this.remove(rule)}>${t('Stop ignoring')}</button>
+                ${rule.canRemove ? html`<button type="button" ?disabled=${this.busy} aria-label=${t('Stop ignoring {0}', checkTitle(rule.checkId))} @click=${() => this.remove(rule)}>${t('Stop ignoring')}</button>` : nothing}
             </li>`)}</ul>` : nothing}
         </details></section>`;
     }

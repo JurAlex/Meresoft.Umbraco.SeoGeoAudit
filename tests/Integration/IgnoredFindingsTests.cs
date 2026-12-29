@@ -131,4 +131,31 @@ public sealed class IgnoredFindingsTests
         var other = (await admin.GetFromJsonAsync<JsonElement>(Rules)).EnumerateArray().Single(r => r.GetProperty("documentId").GetInt32() == 1);
         Assert.Equal(NotFound, (await client.DeleteAsync($"{Rules}/{other.GetProperty("id").GetGuid()}")).StatusCode);
     }
+
+    /// <summary>Two roots share the domain, so a finding of the domain belongs to the owners of both.</summary>
+    [Fact]
+    public async Task AFindingOfASharedDomainNeedsAccessToEveryRoot()
+    {
+        await using var host = new TestHost { HasHeading = false, MultiSite = true, SharedHost = true };
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "member");
+        host.SignIn(true, 1);
+        var page = await (await client.PostAsync(TestHost.Api + "/page/1?culture=en-US", null)).Content.ReadFromJsonAsync<JsonElement>();
+        var rows = page.GetProperty("results").EnumerateArray().Where(r => r.GetProperty("status").GetString() == "Failed").ToArray();
+        object Of(JsonElement row) => new { runId = row.GetProperty("auditRunId").GetGuid(), resultId = row.GetProperty("id").GetGuid(), scope = "Site", reason = "x" };
+        var domain = rows.First(r => Engine.CheckScopes.For(r.GetProperty("checkId").GetString()!) == Engine.CheckScope.Domain);
+        Assert.Equal(Forbidden, (await client.PostAsJsonAsync(Rules, Of(domain))).StatusCode);
+        // A finding of the pages stays within the user's own root.
+        Assert.Equal(Created, (await client.PostAsJsonAsync(Rules, Of(rows.Single(r => r.GetProperty("checkId").GetString() == Check)))).StatusCode);
+
+        host.SignIn(true, 1, 3);
+        Assert.Equal(Created, (await client.PostAsJsonAsync(Rules, Of(domain))).StatusCode);
+        // The other root's owner sees the rule that affects them but cannot remove it alone.
+        host.SignIn(true, 3);
+        var rule = Assert.Single((await client.GetFromJsonAsync<JsonElement>(Rules)).EnumerateArray());
+        Assert.False(rule.GetProperty("canRemove").GetBoolean());
+        Assert.Equal(NotFound, (await client.DeleteAsync($"{Rules}/{rule.GetProperty("id").GetGuid()}")).StatusCode);
+        host.SignIn(true, 1, 3);
+        Assert.Equal(NoContent, (await client.DeleteAsync($"{Rules}/{rule.GetProperty("id").GetGuid()}")).StatusCode);
+    }
 }

@@ -58,7 +58,7 @@ export interface ResultDto {
 export type IgnoreScope = 'Page' | 'DocumentType' | 'Site';
 export interface IgnoredDto {
     id: string; siteId: number; checkId: string; documentType: string | null; documentId: number | null; documentKey?: string | null;
-    documentName?: string | null; reason: string; expiresAtUtc: string | null; createdAtUtc: string; createdBy: string; expired: boolean;
+    documentName?: string | null; reason: string; expiresAtUtc: string | null; createdAtUtc: string; createdBy: string; expired: boolean; canRemove: boolean;
 }
 
 /** Pages of one document type and template. Template ID 0 means no template. */
