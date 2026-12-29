@@ -7,6 +7,19 @@ export function breakdown(counts?: number[]) {
     return counts ? html`<p>P1 High · ${counts[0]} / P2 Medium · ${counts[1]} / P3 Low · ${counts[2]}${counts[4] ? ' / Recommendations · ' + counts[4] : ''}</p>` : nothing;
 }
 
+/** Elements of the page behind one finding. The server stores at most 50 of them. */
+export function violations(row: ResultDto) {
+    if (!row.detailsJson?.startsWith('{"violations":')) return nothing;
+    let list: { total: number; complete: boolean; items: { target: string; note?: string | null }[] };
+    try { list = JSON.parse(row.detailsJson).violations; } catch { return nothing; }
+    if (!list?.items?.length) return nothing;
+    const total = list.complete ? String(list.total) : t('at least {0}', list.total);
+    return html`<div class="violations"><b>${t('Affected elements')} · ${total}</b>
+        <ul>${list.items.map(item => html`<li><code>${item.target || t('no address')}</code>${item.note ? ' · ' + item.note : ''}</li>`)}</ul>
+        ${list.total > list.items.length ? html`<p>${t('The first {0} are listed.', list.items.length)}</p>` : nothing}
+    </div>`;
+}
+
 export function resolution(row: ResultDto) {
     const id = row.checkId;
     if (row.status === 'Error') return html`<p>Check execution failed. Review diagnostics and retry.</p>`;
@@ -15,6 +28,7 @@ export function resolution(row: ResultDto) {
     const title = known ? checkTitle(id) : 'Historical check';
     const expected = known ? t(id + '.Recommendation') : 'Review the original check definition and verify the current implementation.';
     if (row.resolutionTarget === 'Umbraco') return html`<div>
+        ${violations(row)}
         <b>Recommendation · ${title} · Document #${row.documentId}${row.culture ? " · " + row.culture : ""}</b>
         ${row.editorField ? html`<ol><li>Open this document${row.culture ? ' and select ' + row.culture : ''}.</li>
             <li>Edit <code>${row.editorField}</code>. ${expected}</li>
@@ -39,6 +53,7 @@ export function resolution(row: ResultDto) {
         <b>Developer diagnosis required · ${title}</b><p>${description}</p>
         <p>Resource · ${row.pageUrl || 'Installation'}</p>
         <p>Observed · ${row.message || 'Check failed'}</p>
+        ${violations(row)}
         <p>Expected / Recommendation · ${expected}</p>
         <p>Verify · ${verify}</p>
         <button @click=${copy}>Copy task</button>

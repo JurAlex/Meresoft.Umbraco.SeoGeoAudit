@@ -105,6 +105,9 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
     // Text stored by retired checks may contain provider answers.
     private static string? Text(AuditRunCheckResult row, string? value) => CheckScopes.Retired(row.CheckId) ? null : value;
 
+    private static string? Join(Violations.List? violations, string separator) => violations == null ? null
+        : string.Join(separator, violations.Items.Select(v => v.Note == null ? v.Target : $"{v.Target} ({v.Note})"));
+
     private static async Task SendAsync(StringBuilder text, Stream destination, CancellationToken ct)
     {
         await destination.WriteAsync(Encoding.UTF8.GetBytes(text.ToString()), ct);
@@ -170,7 +173,7 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
         if (metrics != null) csv.Append(",ScoreVersion,HealthScore,HasScore,Coverage,Skipped,Errors,SEO,GEO,CategoryScore");
         csv.Append(",Profile");
         if (metrics != null) csv.Append(",ScoreLimits");
-        csv.Append("\r\n");
+        csv.Append(",ViolationCount,Violations\r\n");
         var results = Results(run.Id);
         await foreach (var (r, scope) in Read(results, await GroupsAsync(results, ct), ct))
         {
@@ -184,7 +187,8 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
                     Value(metrics.Categories[r.Category.ToString()]));
             csv.Append(',').Append(Cell(scope?.Profile));
             if (metrics != null) csv.Append(',').AppendJoin(';', metrics.Blockers.Select(b => $"{b.SiteId}:{b.Reason}"));
-            csv.Append("\r\n");
+            var violations = Violations.Read(Text(r, r.DetailsJson));
+            csv.Append(',').Append(violations?.Total).Append(',').Append(Cell(Join(violations, " | "))).Append("\r\n");
             if (csv.Length >= PartSize) await SendAsync(csv, destination, ct);
         }
         await SendAsync(csv, destination, ct);
@@ -231,10 +235,12 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
             if (priorities)
                 foreach (var severity in new[] { AuditSeverity.Critical, AuditSeverity.Warning, AuditSeverity.Info })
                     report.Append($" · {FindingClassification.Priority(AuditStatus.Failed, severity)} {groups.Where(g => g.Severity == severity).Sum(g => g.Count)}");
-            report.Append("\n\n| Check | Category | Severity | Priority | Page | Site | Culture | Message |\n|---|---|---|---|---|---|---|---|\n");
+            report.Append("\n\n| Check | Category | Severity | Priority | Page | Site | Culture | Message | Violations |\n|---|---|---|---|---|---|---|---|---|\n");
             await foreach (var (r, scope) in Read(rows, groups, ct))
             {
-                report.Append($"| {Cell(r.CheckId)} | {r.Category} | {r.Severity} | {FindingClassification.Priority(r.Status, r.Severity)} | {Cell(r.PageUrl)} | {scope?.SiteId} | {Cell(scope?.Culture)} | {Cell(Text(r, r.Message))} |\n");
+                var violations = Violations.Read(Text(r, r.DetailsJson));
+                var list = violations == null ? "" : $"{violations.Total}{(violations.Complete ? "" : "+")}: {Join(violations, "; ")}";
+                report.Append($"| {Cell(r.CheckId)} | {r.Category} | {r.Severity} | {FindingClassification.Priority(r.Status, r.Severity)} | {Cell(r.PageUrl)} | {scope?.SiteId} | {Cell(scope?.Culture)} | {Cell(Text(r, r.Message))} | {Cell(list)} |\n");
                 if (report.Length >= PartSize) await SendAsync(report, destination, ct);
             }
         }

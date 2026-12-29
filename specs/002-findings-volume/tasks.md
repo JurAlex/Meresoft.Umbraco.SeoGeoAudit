@@ -19,9 +19,9 @@
 
 Независимая проверка: семь картинок без alt дают одно замечание с семью адресами.
 
-- [ ] T005 [P] [US1] Тесты перечня, лимита 50, повторов, `target` до 500 знаков и сбоя после нарушения в `tests/Unit/ViolationsTests.cs`
-- [ ] T006 [US1] `src/.../Engine/Violations.cs` и 14 проверок из research R3
-- [ ] T007 [US1] Нарушения в CSV и Markdown (`src/.../Reporting/ReportingService.cs`) и в отчёте (`src/.../Backoffice/Client/latest-site-audit.ts`)
+- [x] T005 [P] [US1] Тесты перечня, лимита 50, повторов, `target` до 500 знаков и сбоя после нарушения в `tests/Unit/ViolationsTests.cs`
+- [x] T006 [US1] `src/.../Engine/Violations.cs` и 14 проверок из research R3
+- [x] T007 [US1] Нарушения в CSV и Markdown (`src/.../Reporting/ReportingService.cs`) и в отчёте (`src/.../Backoffice/Client/latest-site-audit.ts`)
 
 ## Phase 4: US2 — группировка (P1)
 

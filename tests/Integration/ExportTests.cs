@@ -82,6 +82,31 @@ public sealed class ExportTests
     }
 
     [Fact]
+    public async Task ReportsListTheViolations()
+    {
+        await using var host = new TestHost();
+        using var client = host.CreateClient();
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        var id = Guid.NewGuid();
+        db.Add(new AuditRun { Id = id, Status = AuditRunStatus.Completed, TotalChecks = 2 });
+        void Add(string details) => db.Add(new AuditRunCheckResult { Id = Guid.NewGuid(), AuditRunId = id, CheckId = "perf.images.oversized",
+            Severity = AuditSeverity.Warning, Status = AuditStatus.Failed, Message = "Images", DetailsJson = details });
+        Add("""{"violations":{"total":60,"complete":false,"items":[{"target":"/a|b.png","note":"312 KB"},{"target":"/c,d.png","note":null}]}}""");
+        Add("""{"mobile":{}}""");
+        await db.SaveChangesAsync();
+
+        var csv = (await client.GetStringAsync($"{TestHost.Api}/runs/{id}/export")).Split("\r\n");
+        Assert.EndsWith(",Profile,ViolationCount,Violations", csv[0]);
+        Assert.Contains(csv, line => line.EndsWith(",60,\"/a|b.png (312 KB) | /c,d.png\""));
+        Assert.Contains(csv, line => line.StartsWith("perf") && line.EndsWith(",,"));
+        var markdown = await client.GetStringAsync($"{TestHost.Api}/runs/{id}/export?format=md");
+        Assert.Contains("| Message | Violations |", markdown);
+        Assert.Contains("| Images | 60+: /a\\|b.png (312 KB); /c,d.png |", markdown);
+        Assert.Contains("| Images |  |", markdown);
+    }
+
+    [Fact]
     public async Task RetiredChecksDoNotExposeStoredText()
     {
         await using var host = new TestHost();
