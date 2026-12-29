@@ -27,9 +27,7 @@ public sealed class IntegrationsController(IOptions<ExternalServicesOptions> res
     public async Task<IActionResult> Store(int siteId, [FromBody] string token, CancellationToken ct)
     {
         if (!User.HasIntegrationSite(siteId) || security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
-        if (!resources.Value.Sites.TryGetValue(siteId, out var target) || !BusinessProfileClient.Valid(target) ||
-            !BusinessProfileClient.ValidToken(token)) return BadRequest();
-        if (resources.Value.Match($"https://{target.Domain}/")?.Key != siteId) return BadRequest();
+        if (!resources.Value.HasLocation(siteId) || !BusinessProfileClient.ValidToken(token)) return BadRequest();
         await HttpContext.RequestServices.GetRequiredService<BusinessProfileClient>().StoreAsync(siteId, token, user.Id, ct);
         return NoContent();
     }

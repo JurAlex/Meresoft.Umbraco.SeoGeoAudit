@@ -242,6 +242,15 @@ export default class SettingsElement extends UmbLitElement {
         }
     }
 
+    private connect(event: Event) {
+        const fields = new FormData((event.currentTarget as HTMLButtonElement).form!);
+        const page = { googleSearchConsole: 'gsc/authorize', googleBusinessProfile: 'business-profile/authorize?siteId=' + fields.get('site') }[
+            String(fields.get('provider'))];
+        if (page) window.open('/umbraco/backoffice/seogeoaudit/' + page, '_blank', 'noopener');
+        this.connection = t(page ? 'Finish the sign-in in the new tab, then test the connection.' : 'PageSpeed Insights uses an API key.');
+        this.requestUpdate();
+    }
+
     private readonly beforeUnload = (event: BeforeUnloadEvent) => {
         if (!this.dirty) return;
         event.preventDefault();
@@ -431,6 +440,7 @@ export default class SettingsElement extends UmbLitElement {
                         <option value="pageSpeedInsights">PageSpeed Insights</option>
                         <option value="googleBusinessProfile">Google Business Profile</option>
                     </select></label>
+                    <button type="button" @click=${this.connect}>${t('Connect with Google')}</button>
                     <button>${t('Test connection')}</button>
                     <output aria-live="polite">${this.connection}</output>`
                     : html`<p>${t('Add a site ID and domain in')} <code>ExternalServices.Sites</code> to enable connection tests.</p><button disabled>${t('Test connection')}</button>`}

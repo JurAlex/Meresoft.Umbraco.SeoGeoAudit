@@ -56,7 +56,7 @@ Responses carry `Cache-Control: no-store`. When the site uses a database other t
 | `DELETE /ignored/{id}` | Run | Stop ignoring. Returns 204, or 404 for an unknown or inaccessible rule. |
 | `GET /integrations/sites` | Integrations | Configured provider sites visible to the caller. |
 | `POST /integrations/{siteId}/test/{provider}` | Integrations | Test one saved connection. Inspect the returned status. |
-| `PUT /integrations/{siteId}/business-profile` | Integrations | Supply the OAuth access token as a JSON string over HTTPS, up to 4,096 characters. Success returns 204. |
+| `PUT /integrations/{siteId}/business-profile` | Integrations | Supply an OAuth access token as a JSON string over HTTPS, up to 4,096 characters. It replaces a Google sign-in of the site. Success returns 204. |
 | `GET /analytics/{siteId}?page=1` | Read and Integrations | Stored provider evidence. PageSpeed results use 20 entries per page. |
 | `POST /runs` | Run | Returns `202 Accepted` and `runId` after persistence, `409` for a busy site or `503` for startup failure. |
 | `GET /runs` | Read | History filtered by `siteId`, `status`, `from`, `to`, `page` and `pageSize`. |
@@ -70,6 +70,8 @@ Responses carry `Cache-Control: no-store`. When the site uses a database other t
 | `PUT /settings` | Settings | Submit the editable settings object returned by GET. Success returns `204`, validation errors return `400` and a list of messages. |
 
 OAuth starts at `GET /umbraco/backoffice/seogeoaudit/gsc/authorize`. Google returns to `GET /umbraco/backoffice/seogeoaudit/gsc/callback?code=…&state=…`. See [Search Console setup](integrations.md#google-search-console).
+
+Business Profile uses `GET /umbraco/backoffice/seogeoaudit/business-profile/authorize?siteId={siteId}` and `GET /umbraco/backoffice/seogeoaudit/business-profile/callback`. Both need Integrations and site access. See [Business Profile setup](integrations.md#google-business-profile).
 
 ## Start a run and read results
 

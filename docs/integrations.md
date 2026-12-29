@@ -10,7 +10,7 @@ This example shows the `Integrations` object without credentials. Enable only co
 {
   "GoogleSearchConsole": { "Enabled": false, "ClientId": "" },
   "PageSpeedInsights": { "Enabled": false, "CacheHours": 24, "MaxPagesPerRun": 50 },
-  "GoogleBusinessProfile": { "Enabled": false }
+  "GoogleBusinessProfile": { "Enabled": false, "ClientId": "" }
 }
 ```
 
@@ -19,6 +19,7 @@ Supply initial credentials through environment variables.
 | Secret | Environment variable |
 |---|---|
 | OAuth Google | `Meresoft__SeoGeoAudit__Integrations__GoogleSearchConsole__ClientSecret` |
+| OAuth Business Profile | `Meresoft__SeoGeoAudit__Integrations__GoogleBusinessProfile__ClientSecret` |
 | PageSpeed | `Meresoft__SeoGeoAudit__Integrations__PageSpeedInsights__ApiKey` |
 
 ## Site mappings and connection tests
@@ -47,7 +48,7 @@ Save settings and choose a site and provider in **Settings → Test connection**
 
 1. Create a web OAuth client with Search Console access. Set the exact callback, for example `https://cms.example.org/umbraco/backoffice/seogeoaudit/gsc/callback`. Behind a reverse proxy verify the public host and HTTPS scheme.
 2. Set `Enabled = true`, enter `ClientId` and `ClientSecret` and save.
-3. Sign into the backoffice as an administrator, open `/umbraco/backoffice/seogeoaudit/gsc/authorize` over HTTPS and grant read access. Complete the callback as the same user within ten minutes. Expect `Search Console connected.`
+3. Sign into the backoffice as an administrator over HTTPS. In **Settings → Test connection** choose Google Search Console and **Connect with Google**, or open `/umbraco/backoffice/seogeoaudit/gsc/authorize`. Grant read access. Complete the callback as the same user within ten minutes. Expect `Search Console connected.`
 4. Use `IGscIntegration.ListSitesAsync` to verify the URL or domain property. The client excludes unverified resources and checks that the selected property covers the URL. It refreshes credentials on expiry or the first 401. The protected global record is `GoogleSearchConsole.OAuth.v1`.
 
 `geo.ai-visibility.gsc` covers 28 days ending yesterday UTC. Missing generative scope, property or rows give `Skipped`. Network or parsing failures give `Error`. A report with zero impressions and mentions gives `Failed`. OAuth success alone does not ensure report availability.
@@ -62,9 +63,15 @@ The process cache uses URL and strategy. Transient errors allow three retries re
 
 ## Google Business Profile
 
-1. Configure `Domain` and `BusinessLocation` for the root and enable `GoogleBusinessProfile.Enabled`.
-2. With Integrations and site access, send an OAuth access token as a JSON string over HTTPS to `PUT /umbraco/management/api/v1/seogeoaudit/integrations/{siteId}/business-profile`. The token can have up to 4,096 characters. Data Protection binds it to the site, domain and location. Replace it after expiry or remapping.
-3. Test the connection and a page with `LocalBusiness` JSON-LD. The check compares name, phone and address ignoring case and formatting. A missing profile or schema gives `Skipped`. Mismatches identify the fields.
+1. Request [access to the Business Profile APIs](https://developers.google.com/my-business/content/prereqs) for your Google Cloud project and enable the Business Information API. Until Google approves the project its quota is zero and the connection test returns an error.
+2. Create a web OAuth client, or use the Search Console client, and add the exact callback, for example `https://cms.example.org/umbraco/backoffice/seogeoaudit/business-profile/callback`.
+3. Configure `Domain` and `BusinessLocation` for the root. Set `Enabled = true`, enter `ClientId` and `ClientSecret` and save.
+4. With Integrations and site access, choose the site and Google Business Profile in **Settings → Test connection** and select **Connect with Google**. Sign in with an account that manages the location, within ten minutes. Expect `Business Profile connected.` Repeat for each site.
+5. Test the connection and a page with `LocalBusiness` JSON-LD. The check compares name, phone and address ignoring case and formatting. A missing profile or schema gives `Skipped`. Mismatches identify the fields.
+
+Google offers only one permission for business profiles, which also covers changes. The plugin only reads the configured location. Access is renewed on expiry or the first 401. Data Protection binds it to the site, domain and location, so connect again after remapping. To withdraw it, use [your Google account permissions](https://myaccount.google.com/permissions). While the consent screen of the Google project is in testing, Google ends the access after seven days.
+
+Without an OAuth client you can send an access token as a JSON string over HTTPS to `PUT /umbraco/management/api/v1/seogeoaudit/integrations/{siteId}/business-profile`. It can have up to 4,096 characters and is not renewed. The last saved credential of a site replaces the previous one.
 
 ## Publish llms.txt
 
@@ -98,7 +105,7 @@ Test connection uses the saved provider settings and the HTTPS root of the confi
 | ambiguous_site | Check that exactly one configured site maps to the hostname. |
 | property_denied | Verify OAuth access and that the Search Console property covers the tested URL. |
 | no_profile | Verify the BusinessLocation, token, account access and mapping. |
-| access_denied | Check credentials, consent and provider permissions. |
+| access_denied | Check credentials, consent and provider permissions. Connect with Google again if the consent was withdrawn. |
 | unavailable | Check connectivity, API quota, provider availability and valid measurements. |
 
 ## Which measurements affect health?

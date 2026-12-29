@@ -68,12 +68,12 @@ test('Administrator opens the section and audits two sites in both languages', a
     expect(await health.json()).toMatchObject({ checks: { database:'Ready', settings:'Valid', registries:'Consistent' } });
 });
 
-test('The browser can open the Search Console sign-in', async ({ page }) => {
-    const open = async () => {
+test('The browser can open the Google sign-in pages', async ({ page }) => {
+    const open = async (path = 'gsc/authorize') => {
         const tab = await page.context().newPage();
-        const answer = tab.waitForResponse(r => r.url().endsWith('/gsc/authorize'));
+        const answer = tab.waitForResponse(r => r.url().endsWith(path));
         // A browser reports an answer without a body as a failed navigation.
-        await tab.goto('/umbraco/backoffice/seogeoaudit/gsc/authorize').catch(() => {});
+        await tab.goto('/umbraco/backoffice/seogeoaudit/' + path).catch(() => {});
         const status = (await answer).status();
         await tab.close();
         return status;
@@ -82,6 +82,7 @@ test('The browser can open the Search Console sign-in', async ({ page }) => {
     await login(page, 'SEOGEO_TEST_ADMIN');
     // 400 is the answer of the page itself: the fixture has no OAuth client.
     expect(await open()).toBe(400);
+    expect(await open('business-profile/authorize?siteId=1')).toBe(400);
 });
 
 test('Authenticated editor cannot read or start a site report', async ({ page }) => {

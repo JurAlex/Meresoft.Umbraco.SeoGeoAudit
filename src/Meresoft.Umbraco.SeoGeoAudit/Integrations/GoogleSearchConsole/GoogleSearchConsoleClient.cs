@@ -2,11 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Google.Apis.Auth.OAuth2.Responses;
-using Google.Apis.Json;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
+using Meresoft.Umbraco.SeoGeoAudit.Integrations.Google;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +28,6 @@ public sealed class GoogleSearchConsoleClient(
         options.Value.Integrations.GoogleSearchConsole;
     private readonly Configuration.ExternalServicesOptions _resources = new();
     private string? _generativeScope;
-    private sealed record Grant(string AccessToken, string RefreshToken, DateTimeOffset ExpiresAt);
 
     // DI selects this overload so the singleton never retains a scoped database context.
     public GoogleSearchConsoleClient(IOptions<SeoGeoAuditOptions> options, IHttpClientFactory httpFactory,
@@ -41,14 +39,8 @@ public sealed class GoogleSearchConsoleClient(
         _resources = resources?.Value ?? new();
     }
 
-    internal async Task ExchangeAsync(string code, string verifier, string redirectUri, int userId, CancellationToken ct)
-    {
-        await AuthorizeAsync(new()
-        {
-            ["grant_type"] = "authorization_code", ["code"] = code,
-            ["code_verifier"] = verifier, ["redirect_uri"] = redirectUri
-        }, userId, ct);
-    }
+    internal Task ExchangeAsync(string code, string verifier, string redirectUri, int userId, CancellationToken ct) =>
+        AuthorizeAsync(GoogleTokens.Code(code, verifier, redirectUri), userId, ct);
 
     private async Task<string?> AuthorizeAsync(Dictionary<string, string>? exchange, int? userId, CancellationToken ct, string? rejected = null)
     {
@@ -61,38 +53,16 @@ public sealed class GoogleSearchConsoleClient(
             var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
             var row = await db.AuditSettings.SingleOrDefaultAsync(
                 s => s.SiteId == null && s.Culture == null && s.Key == TokenKey, ct);
-            string? refresh = null;
             if (exchange is null)
             {
                 if (row is null) return null;
-                var stored = JsonSerializer.Deserialize<Grant>(_protector.Unprotect(JsonSerializer.Deserialize<string>(row.ValueJson)!))!;
-                if (stored.AccessToken != rejected && stored.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
-                    return stored.AccessToken;
-                refresh = stored.RefreshToken;
-                exchange = new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh };
+                var stored = JsonSerializer.Deserialize<GoogleGrant>(_protector.Unprotect(JsonSerializer.Deserialize<string>(row.ValueJson)!))!;
+                if (stored.Usable(rejected)) return stored.AccessToken;
+                exchange = GoogleTokens.Refresh(stored);
             }
 
-            exchange["client_id"] = Settings.ClientId;
-            exchange["client_secret"] = Settings.ClientSecret;
-            using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, "https://oauth2.googleapis.com/token")
-            {
-                Content = new FormUrlEncodedContent(exchange)
-            }, ct);
-            var body = await response.Content.ReadAsStringAsync(ct);
-            TokenResponse token;
-            try
-            {
-                token = NewtonsoftJsonSerializer.Instance.Deserialize<TokenResponse>(body);
-            }
-            catch (Newtonsoft.Json.JsonException)
-            {
-                throw new HttpRequestException("Invalid OAuth response.");
-            }
-            refresh = token?.RefreshToken ?? refresh;
-            if (string.IsNullOrEmpty(token?.AccessToken) || string.IsNullOrEmpty(refresh))
-                throw new HttpRequestException("Incomplete OAuth grant.");
-
-            var grant = new Grant(token.AccessToken, refresh, DateTimeOffset.UtcNow.AddSeconds(token.ExpiresInSeconds ?? 3600));
+            using var http = httpFactory.CreateClient(nameof(GoogleSearchConsoleClient));
+            var grant = await GoogleTokens.RequestAsync(http, exchange, Settings.ClientId, Settings.ClientSecret, logger, ct);
             var encrypted = JsonSerializer.Serialize(_protector.Protect(JsonSerializer.Serialize(grant)));
             if (row is null)
             {
@@ -114,33 +84,7 @@ public sealed class GoogleSearchConsoleClient(
     private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> create, CancellationToken ct)
     {
         using var http = httpFactory.CreateClient(nameof(GoogleSearchConsoleClient));
-        for (var attempt = 0; ; attempt++)
-        {
-            using var request = create();
-            var delay = TimeSpan.FromMilliseconds(500 * (1 << attempt));
-            try
-            {
-                var response = await http.SendAsync(request, ct);
-                if (response.IsSuccessStatusCode)
-                    return response;
-                using (response)
-                {
-                    if (attempt >= 3 || ((int)response.StatusCode < 500 &&
-                        response.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)))
-                        throw new HttpRequestException("Google request failed.", null, response.StatusCode);
-                    var header = response.Headers.RetryAfter;
-                    var retry = header?.Delta ?? (header?.Date - DateTimeOffset.UtcNow);
-                    if (retry > TimeSpan.FromSeconds(30))
-                        throw new HttpRequestException("Retry postponed.", null, response.StatusCode);
-                    if (retry > delay) delay = retry.Value;
-                }
-            }
-            catch (HttpRequestException ex) when (ex.StatusCode is null && attempt < 3) { }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested && attempt < 3) { }
-
-            logger.LogWarning("Retrying Search Console request, attempt {Retry} of 3", attempt + 1);
-            await Task.Delay(delay, ct);
-        }
+        return await GoogleTokens.SendAsync(http, create, logger, ct);
     }
 
     private async Task<JsonElement> RequestAsync(string url, object? payload, CancellationToken ct)

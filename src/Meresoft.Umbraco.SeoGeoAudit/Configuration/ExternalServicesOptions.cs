@@ -12,6 +12,10 @@ public sealed class ExternalServicesOptions
             .Take(2).ToArray();
         return matches.Length == 1 ? matches[0] : null;
     }
+
+    /// <summary>The site has a Business Profile location and its domain belongs to no other site.</summary>
+    internal bool HasLocation(int siteId) => Sites.TryGetValue(siteId, out var target) &&
+        Integrations.BusinessProfile.BusinessProfileClient.Valid(target) && Match($"https://{target.Domain}/")?.Key == siteId;
 }
 
 /// <summary>Exact host and provider resources assigned to an Umbraco root.</summary>

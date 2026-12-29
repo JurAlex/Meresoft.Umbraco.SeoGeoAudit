@@ -146,6 +146,8 @@ All providers default to disabled. The following keys are relative to the plugin
 | Integrations.PageSpeedInsights.MaxPagesPerRun | 50 | Page budget per full run for remote measurements, 1–10,000. Desktop and mobile share a slot. Local performance rules remain eligible beyond the cap. |
 | Integrations.PageSpeedInsights.CacheHours | 24 | Process cache lifetime in hours per URL and strategy, 0–720. Use 0 to disable reuse across runs. |
 | Integrations.GoogleBusinessProfile.Enabled | false | Allow location comparisons with LocalBusiness markup. |
+| Integrations.GoogleBusinessProfile.ClientId | empty string | OAuth web application identifier. It can be the Search Console client. |
+| Integrations.GoogleBusinessProfile.ClientSecret | empty string | Confidential OAuth credential. |
 | ExternalServices.Sites.{siteId}.Domain | unset | Exact hostname identifying one configured site. |
 | ExternalServices.Sites.{siteId}.SearchConsoleProperty | unset | Verified property for this site, such as sc-domain:example.org. |
 | ExternalServices.Sites.{siteId}.BusinessLocation | unset | Business Profile location resource, such as locations/123456. |

@@ -123,6 +123,12 @@ public sealed class SeoGeoAuditOptions
     {
         /// <summary>Whether to use Google Business Profile.</summary>
         public bool Enabled { get; set; } = false;
+
+        /// <summary>OAuth client identifier.</summary>
+        public string ClientId { get; set; } = "";
+
+        /// <summary>OAuth client secret.</summary>
+        public string ClientSecret { get; set; } = "";
     }
 
     /// <summary>Default limits used by page checks.</summary>

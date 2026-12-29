@@ -99,6 +99,7 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
         services.AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(
             new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
         services.AddSingleton<Integrations.GoogleSearchConsole.GoogleSearchConsoleClient>();
+        services.AddScoped<Integrations.BusinessProfile.BusinessProfileClient>();
         if (TimeoutMinutes >= 5) services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<SeoGeoAuditOptions>, Configuration.SeoGeoAuditOptionsValidator>();
         var security = Substitute.For<IBackOfficeSecurityAccessor>();
         security.BackOfficeSecurity!.CurrentUser!.Id.Returns(42);

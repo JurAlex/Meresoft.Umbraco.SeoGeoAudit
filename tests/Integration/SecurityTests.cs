@@ -116,6 +116,94 @@ public sealed class SecurityTests
         Assert.Equal(Unauthorized, await GetAsync(TestHost.Api + "/settings", "integration"));
     }
 
+    private const string Business = "/umbraco/backoffice/seogeoaudit/business-profile/";
+
+    /// <summary>Follows the sign-in of one site from the first page to the stored grant.</summary>
+    [Fact]
+    public async Task BusinessProfileSignInIsBoundToTheUserAndTheSite()
+    {
+        var google = new GoogleTokenStub();
+        await using var host = new TestHost
+        {
+            MultiSite = true,
+            OptionsSetup = o => o.Integrations.GoogleBusinessProfile = new() { Enabled = true, ClientId = "client", ClientSecret = "fixture-secret" },
+            ServicesSetup = s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, Https>()
+                .AddHttpClient(nameof(Integrations.BusinessProfile.BusinessProfileClient)).ConfigurePrimaryHttpMessageHandler(() => google)
+        };
+        using var _ = host.CreateClient();
+        var sites = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Configuration.ExternalServicesOptions>>().Value.Sites;
+        sites[1] = new() { Domain = "example.test", BusinessLocation = "locations/1" };
+        sites[3] = new() { Domain = "other.test", BusinessLocation = "locations/3" };
+        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = host.ClientOptions.BaseAddress };
+        async Task<HttpResponseMessage> GetAsync(string path, string? user, string? cookie = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, Business + path);
+            if (user != null) request.Headers.Add("Cookie", $"UMB_UCONTEXT={user}; {cookie}");
+            return await client.SendAsync(request);
+        }
+
+        Assert.Equal(Unauthorized, (await GetAsync("authorize?siteId=1", null)).StatusCode);
+        Assert.Equal(Forbidden, (await GetAsync("authorize?siteId=1", "editor")).StatusCode);
+        // The host granted this user integrations of site 1 only.
+        Assert.Equal(Forbidden, (await GetAsync("authorize?siteId=3", "connector")).StatusCode);
+        Assert.Equal(BadRequest, (await GetAsync("authorize?siteId=2", "integration")).StatusCode);
+
+        async Task<(string Cookie, string State)> StartAsync(int site, string user)
+        {
+            using var start = await GetAsync("authorize?siteId=" + site, user);
+            Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+            Assert.Equal("accounts.google.com", start.Headers.Location!.Host);
+            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(start.Headers.Location.Query);
+            Assert.Equal("https://www.googleapis.com/auth/business.manage", query["scope"]);
+            Assert.Equal("offline", query["access_type"]);
+            Assert.EndsWith(Business + "callback", query["redirect_uri"]);
+            Assert.DoesNotContain("fixture-secret", start.Headers.Location.Query);
+            var cookie = Assert.Single(start.Headers.GetValues("Set-Cookie"));
+            Assert.Contains("httponly", cookie);
+            Assert.Contains("secure", cookie);
+            return (cookie.Split(';')[0], query["state"]!);
+        }
+
+        var own = await StartAsync(1, "connector");
+        Assert.Equal(BadRequest, (await GetAsync("callback?code=a&state=wrong", "connector", own.Cookie)).StatusCode);
+        Assert.Equal(BadRequest, (await GetAsync($"callback?code=a&state={own.State}", "connector")).StatusCode);
+        // A sign-in for another site does not work with fewer rights.
+        var foreign = await StartAsync(3, "integration");
+        Assert.Equal(Forbidden, (await GetAsync($"callback?code=a&state={foreign.State}", "connector", foreign.Cookie)).StatusCode);
+        Assert.Empty(google.Bodies);
+
+        using var done = await GetAsync($"callback?code=fixture-code&state={own.State}", "connector", own.Cookie);
+        Assert.Equal(OK, done.StatusCode);
+        Assert.Equal("Business Profile connected.", await done.Content.ReadAsStringAsync());
+        Assert.Contains("code=fixture-code", Assert.Single(google.Bodies));
+        await using var scope = host.Services.CreateAsyncScope();
+        var saved = await scope.ServiceProvider.GetRequiredService<AuditDbContext>().AuditSettings.SingleAsync();
+        Assert.Equal((1, 42), (saved.SiteId, saved.UpdatedByUserId));
+        Assert.DoesNotContain("fixture-refresh", saved.ValueJson);
+        Assert.DoesNotContain(host.Messages, m => m.Contains("fixture-"));
+    }
+
+    private sealed class Https : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, following) => { context.Request.Scheme = "https"; return following(context); });
+            next(app);
+        };
+    }
+
+    private sealed class GoogleTokenStub : HttpMessageHandler
+    {
+        internal List<string> Bodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal("https://oauth2.googleapis.com/token", request.RequestUri!.ToString());
+            Bodies.Add(await request.Content!.ReadAsStringAsync(ct));
+            return new(OK) { Content = new StringContent("""{"access_token":"fixture-access","refresh_token":"fixture-refresh","expires_in":3600}""") };
+        }
+    }
+
     [Fact]
     public async Task SettingsAndInvalidOAuthStateDoNotExposeSecrets()
     {
@@ -125,6 +213,7 @@ public sealed class SecurityTests
             o.Integrations.GoogleSearchConsole.Enabled = true;
             o.Integrations.GoogleSearchConsole.ClientSecret = secret;
             o.Integrations.PageSpeedInsights.ApiKey = secret;
+            o.Integrations.GoogleBusinessProfile.ClientSecret = secret;
         }};
         using var client = host.CreateClient();
         var url = TestHost.Api + "/settings";
@@ -134,6 +223,9 @@ public sealed class SecurityTests
         var input = new SeoGeoAuditOptions();
         input.Integrations.PageSpeedInsights.ApiKey = secret;
         Assert.Equal(NoContent, (await client.PutAsJsonAsync(url, input)).StatusCode);
+        // An empty secret keeps the current one.
+        Assert.Equal(secret, host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<SeoGeoAuditOptions>>()
+            .CurrentValue.Integrations.GoogleBusinessProfile.ClientSecret);
         await using var scope = host.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
         Assert.DoesNotContain(secret, (await db.AuditSettings.SingleAsync()).ValueJson);

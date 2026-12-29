@@ -140,7 +140,7 @@ public sealed class HostingTests
         var controllers = host.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .OfType<ControllerActionDescriptor>().Select(a => a.ControllerTypeInfo.AsType())
             .Where(t => t.Assembly == typeof(AuditDatabase).Assembly).Distinct().ToArray();
-        Assert.Equal(14, controllers.Length);
+        Assert.Equal(15, controllers.Length);
         Assert.All(controllers, type => Assert.Equal("AuditControllerBase", type.BaseType!.Name));
     }
 
@@ -162,10 +162,7 @@ public sealed class HostingTests
     [InlineData(4097, HttpStatusCode.BadRequest)]
     public async Task AccessTokenHasAMaximumLength(int length, HttpStatusCode expected)
     {
-        await using var host = new TestHost
-        {
-            ServicesSetup = s => s.AddScoped<Integrations.BusinessProfile.BusinessProfileClient>()
-        };
+        await using var host = new TestHost();
         using var client = host.CreateClient();
         host.Services.GetRequiredService<IOptions<ExternalServicesOptions>>().Value.Sites[1] =
             new SiteIntegration { Domain = "example.test", BusinessLocation = "locations/123" };
