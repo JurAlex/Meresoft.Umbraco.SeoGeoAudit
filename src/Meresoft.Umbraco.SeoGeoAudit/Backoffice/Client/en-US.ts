@@ -104,6 +104,8 @@ export default {
     "Audit this page": "Audit this page",
     "Page history": "Page history",
     "Working…": "Working…",
+    "Page results are ready. Checks that read the whole sitemap or call PageSpeed Insights are still running. The score appears when they finish.": "Page results are ready. Checks that read the whole sitemap or call PageSpeed Insights are still running. The score appears when they finish.",
+    "The audit did not finish. These results are incomplete.": "The audit did not finish. These results are incomplete.",
     "No issues found.": "No issues found.",
     "No results for this page in the latest completed audit.": "No results for this page in the latest completed audit.",
     "Before": "Before",

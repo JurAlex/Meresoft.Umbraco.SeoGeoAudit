@@ -77,21 +77,46 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
     }
 
     // Site markup belongs to the home page of the document's site.
-    private async Task<string?> HomeUrlAsync(AuditContext ctx, IUmbracoContext umbraco)
+    private async Task<string?> HomeUrlAsync(IPublishedContent page, string culture, IUmbracoContext umbraco)
     {
-        if (ctx.Page == null || umbraco.Content == null ||
-            await umbraco.Content.GetByIdAsync(Security.AuditAccess.Root(ctx.Page)) is not { } root || !root.IsPublished(ctx.Culture)) return null;
-        var url = root.Url(services.GetRequiredService<IPublishedUrlProvider>(), ctx.Culture, UrlMode.Absolute);
+        if (umbraco.Content == null ||
+            await umbraco.Content.GetByIdAsync(Security.AuditAccess.Root(page)) is not { } root || !root.IsPublished(culture)) return null;
+        var url = root.Url(services.GetRequiredService<IPublishedUrlProvider>(), culture, UrlMode.Absolute);
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is ("http" or "https") ? url : null;
     }
 
-    public async Task<PageAuditResult> AuditPageAsync(int documentId, string culture, CancellationToken ct = default)
+    /// <summary>
+    /// Addresses of one page audit. Umbraco may derive them from the current request, so a background audit
+    /// receives them from the request that started it.
+    /// </summary>
+    internal sealed record PageTarget(int DocumentId, string Culture, string Url, string HomeUrl, int SiteId);
+
+    internal async Task<PageTarget> ResolvePageAsync(int documentId, string culture, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         using var reference = services.GetRequiredService<IUmbracoContextFactory>().EnsureUmbracoContext();
+        var (page, url) = await SinglePageCrawler.FindAsync(documentId, culture, reference.UmbracoContext, services, ct);
+        return new PageTarget(documentId, culture, url, await HomeUrlAsync(page, culture, reference.UmbracoContext) ?? url,
+            await SiteDiscovery.ForPageAsync(services, page, ct));
+    }
+
+    public async Task<PageAuditResult> AuditPageAsync(int documentId, string culture, CancellationToken ct = default) =>
+        await AuditPageAsync(await ResolvePageAsync(documentId, culture, ct), null, null, ct);
+
+    /// <summary>Audits one page in two stages: the page itself, then the checks that depend on the size of the site.</summary>
+    /// <param name="target">Page and addresses.</param>
+    /// <param name="created">Receives the run ID after the first save.</param>
+    /// <param name="firstStageSaved">Receives the run ID when the results of the first stage can be read.</param>
+    /// <param name="ct">Cancels the audit. Results of a completed stage remain stored.</param>
+    internal async Task<PageAuditResult> AuditPageAsync(PageTarget target, Action<Guid>? created,
+        Action<Guid>? firstStageSaved, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var (documentId, culture) = (target.DocumentId, target.Culture);
+        using var reference = services.GetRequiredService<IUmbracoContextFactory>().EnsureUmbracoContext();
         var options = services.GetRequiredService<IOptions<SeoGeoAuditOptions>>().Value;
         using var cache = new AuditRunCache(services.GetRequiredService<IHttpClientFactory>().CreateClient("SeoGeoAudit"));
-        var ctx = await crawler.CrawlSinglePageAsync(cache, documentId, culture, reference.UmbracoContext, services, options, ct);
+        var ctx = await crawler.CrawlSinglePageAsync(cache, target, reference.UmbracoContext, services, options, ct);
         using var http = ctx.Http;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(options.Engine.AuditTimeoutMinutes));
@@ -99,27 +124,26 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
         {
             Id = Guid.NewGuid(), StartedAtUtc = DateTime.UtcNow, Culture = culture,
             Status = AuditRunStatus.Running, Trigger = AuditTrigger.Manual,
-            SiteId = ctx.Page == null ? null : await SiteDiscovery.ForPageAsync(services, ctx.Page, ct)
+            SiteId = target.SiteId
         };
         using var lease = services.GetService<Security.SiteRunGate>()?.Enter(run.SiteId);
         var scoring = new AuditScoring(registry);
         RunMetrics.Apply(services.GetService<AuditDbContext>(), run, scoring.Finish());
         RunMetrics.MarkScope(services.GetService<AuditDbContext>(), run, false);
         await runs.CreateAsync(run, ct);
+        created?.Invoke(run.Id);
         try
         {
             var profile = (services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions()))
                 .For(ctx.Page?.ContentType.Alias);
             ctx = ctx.With(ctx.Url, profile.Limits(ctx.Thresholds));
-            var home = ctx.With(await HomeUrlAsync(ctx, reference.UmbracoContext) ?? ctx.Url, ctx.Thresholds);
+            var home = ctx.With(target.HomeUrl, ctx.Thresholds);
             var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
             var checks = registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).ToArray();
             var rows = new AuditRunCheckResult[checks.Length];
-            // The duplicate index leaves behind what the indexability check needs, but not the other way round.
-            // Running that check last saves a second download of the sitemap. Rows keep the catalog order.
-            foreach (var i in Enumerable.Range(0, checks.Length).OrderBy(i => checks[i].Id == "tech.sitemap.index-bloat"))
+
+            async Task<AuditRunCheckResult> ExecuteAsync(IAuditCheck check)
             {
-                var check = checks[i];
                 deadline.Token.ThrowIfCancellationRequested();
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
                 timeout.CancelAfter(TimeSpan.FromMinutes(options.Engine.CheckTimeoutMinutes));
@@ -138,7 +162,7 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                     outcome = CheckResult.Error(ex);
                 }
                 errors.Report(check.Id, ctx.Url, outcome.Exception);
-                rows[i] = new AuditRunCheckResult
+                return new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run.Id, DocumentId = documentId, PageUrl = ctx.Url,
                     CheckId = check.Id, Category = check.Category, Severity = check.Severity,
@@ -147,21 +171,33 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 };
             }
 
-            deadline.Token.ThrowIfCancellationRequested();
-            if (run.SiteId is int site && services.GetService<AuditDbContext>() is { } db)
+            async Task RunStageAsync(bool deferred)
             {
-                var root = Security.AuditAccess.Root(ctx.Page!);
-                foreach (var row in rows)
+                // The duplicate index leaves behind what the indexability check needs, but not the other way round.
+                // Running that check last saves a second download of the sitemap. Rows keep the catalog order.
+                var stage = Enumerable.Range(0, checks.Length).Where(i => CheckScopes.Deferred(checks[i].Id) == deferred)
+                    .OrderBy(i => checks[i].Id == "tech.sitemap.index-bloat").ToArray();
+                foreach (var i in stage) rows[i] = await ExecuteAsync(checks[i]);
+                deadline.Token.ThrowIfCancellationRequested();
+                if (services.GetService<AuditDbContext>() is { } db)
                 {
-                    var field = row.Status == AuditStatus.Failed
-                        ? await FindingClassification.EditorFieldAsync(ctx, row.CheckId, deadline.Token) : null;
-                    db.Add(new ResultScope(row.Id, run.Id, site, culture)
+                    var root = Security.AuditAccess.Root(ctx.Page!);
+                    foreach (var row in stage.Select(i => rows[i]))
                     {
-                        SourceRootId = root, EditorField = field, Profile = CheckScopes.IsPage(row.CheckId) ? profile.Name : null
-                    });
+                        var field = row.Status == AuditStatus.Failed
+                            ? await FindingClassification.EditorFieldAsync(ctx, row.CheckId, deadline.Token) : null;
+                        db.Add(new ResultScope(row.Id, run.Id, target.SiteId, culture)
+                        {
+                            SourceRootId = root, EditorField = field, Profile = CheckScopes.IsPage(row.CheckId) ? profile.Name : null
+                        });
+                    }
                 }
+                await results.BulkInsertAsync(stage.Order().Select(i => rows[i]), ct);
             }
-            await results.BulkInsertAsync(rows, ct);
+
+            await RunStageAsync(false);
+            firstStageSaved?.Invoke(run.Id);
+            await RunStageAsync(true);
             scoring.Add(rows);
             RunMetrics.Apply(services.GetService<AuditDbContext>(), run, scoring.Finish());
             run.Status = AuditRunStatus.Completed;
@@ -197,24 +233,31 @@ internal static class AuditContextExtensions
 
 internal static class SinglePageCrawler
 {
-    internal static async Task<AuditContext> CrawlSinglePageAsync(this Crawler crawler, AuditRunCache runCache, int documentId,
-        string culture, IUmbracoContext umbraco, IServiceProvider services, SeoGeoAuditOptions options, CancellationToken ct)
+    internal static async Task<(IPublishedContent Page, string Url)> FindAsync(int documentId, string culture,
+        IUmbracoContext umbraco, IServiceProvider services, CancellationToken ct)
+    {
+        var page = await PageAsync(documentId, culture, umbraco, ct);
+        var url = page.Url(services.GetRequiredService<IPublishedUrlProvider>(), culture, UrlMode.Absolute);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            throw new InvalidOperationException($"Document {documentId} has no public URL.");
+        return (page, url);
+    }
+
+    private static async Task<IPublishedContent> PageAsync(int documentId, string culture, IUmbracoContext umbraco, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (umbraco.Content is not { } cache || await cache.GetByIdAsync(documentId) is not { } page ||
             !page.IsPublished(culture))
             throw new KeyNotFoundException($"Published document {documentId} not found for {culture}.");
-
         ct.ThrowIfCancellationRequested();
-        var url = page.Url(services.GetRequiredService<IPublishedUrlProvider>(), culture, UrlMode.Absolute);
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-            throw new InvalidOperationException($"Document {documentId} has no public URL.");
-
-        return new AuditContext
-        {
-            Page = page, Url = url, Culture = culture, SiteDomain = uri.GetLeftPart(UriPartial.Authority),
-            Services = services, Thresholds = AuditRunner.BuildThresholds(options),
-            Http = runCache.Client(culture)
-        };
+        return page;
     }
+
+    internal static async Task<AuditContext> CrawlSinglePageAsync(this Crawler crawler, AuditRunCache runCache,
+        SeoGeoAuditService.PageTarget target, IUmbracoContext umbraco, IServiceProvider services, SeoGeoAuditOptions options, CancellationToken ct) => new()
+    {
+        Page = await PageAsync(target.DocumentId, target.Culture, umbraco, ct), Url = target.Url, Culture = target.Culture,
+        SiteDomain = new Uri(target.Url).GetLeftPart(UriPartial.Authority),
+        Services = services, Thresholds = AuditRunner.BuildThresholds(options), Http = runCache.Client(target.Culture)
+    };
 }

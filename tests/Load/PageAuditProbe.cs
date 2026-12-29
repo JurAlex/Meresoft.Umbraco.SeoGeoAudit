@@ -4,7 +4,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
+using Meresoft.Umbraco.SeoGeoAudit.Backoffice.Models;
+using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Integration;
+using Microsoft.EntityFrameworkCore;
 
 /// <summary>Times one page audit against a loopback site with a large sitemap and prints where the time goes.</summary>
 internal static class PageAuditProbe
@@ -37,28 +40,40 @@ internal static class PageAuditProbe
         using var client = host.CreateClient();
         if (!client.BaseAddress!.IsLoopback) throw new InvalidOperationException("Loopback only");
         await using var scope = host.Services.CreateAsyncScope();
-        var service = scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();
+        var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        const string page = TestHost.Api + "/page/1?culture=en-US";
         var allocated = GC.GetTotalAllocatedBytes();
         var watch = Stopwatch.StartNew();
-        var result = await service.AuditPageAsync(1, "en-US", ct);
+        using var started = await client.PostAsync(page + "&background=true", null, ct);
+        started.EnsureSuccessStatusCode();
+        var id = (await started.Content.ReadFromJsonAsync<RunAuditResponse>(ct))!.RunId;
+        var firstSeconds = Math.Round(watch.Elapsed.TotalSeconds, 1);
+        var (firstResults, firstHttp) = (await db.AuditRunCheckResults.CountAsync(r => r.AuditRunId == id, ct), calls.Values.Sum());
+        AuditRun run;
+        while ((run = await db.AuditRuns.AsNoTracking().SingleAsync(r => r.Id == id, ct)).Status == AuditRunStatus.Running)
+            await Task.Delay(100, ct);
         watch.Stop();
+        if (run.Status != AuditRunStatus.Completed) throw new InvalidOperationException($"Audit {run.Status}: {run.ErrorMessage}");
+        var catalog = scope.ServiceProvider.GetRequiredService<IAuditCheckRegistry>().GetAll().Select(c => c.Id).ToList();
+        var rows = (await db.AuditRunCheckResults.AsNoTracking().Where(r => r.AuditRunId == id).ToListAsync(ct))
+            .OrderBy(r => catalog.IndexOf(r.CheckId)).ToArray();
 
         int Count(string method) => calls.Where(c => c.Key.StartsWith(method, StringComparison.Ordinal)).Sum(c => c.Value);
         var order = starts.Order().ToArray();
         // Outcomes identify a behavior change. Addresses differ between runs only by port.
-        var outcomes = string.Join('\n', result.Results.Select(r => $"{r.CheckId} {r.Status} {r.Message} {r.DetailsJson}"))
+        var outcomes = string.Join('\n', rows.Select(r => $"{r.CheckId} {r.Status} {r.Message} {r.DetailsJson}"))
             .Replace(client.BaseAddress.GetLeftPart(UriPartial.Authority), "");
         Console.WriteLine(JsonSerializer.Serialize(new
         {
-            pages, kilobytes, words, seconds = Math.Round(watch.Elapsed.TotalSeconds, 1),
+            pages, kilobytes, words, firstSeconds, firstResults, firstHttp, seconds = Math.Round(watch.Elapsed.TotalSeconds, 1),
             http = calls.Values.Sum(), get = Count("GET"), head = Count("HEAD"),
             mostRequested = calls.Values.Max(), peak,
             startsPerSecond = Math.Round((order.Length - 1) / Stopwatch.GetElapsedTime(order[0], order[^1]).TotalSeconds, 1),
             allocatedMiB = (GC.GetTotalAllocatedBytes() - allocated) >> 20,
-            results = result.Results.Count, errors = result.Results.Count(r => r.Status == AuditStatus.Error),
-            result.HealthScore, outcomes = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(outcomes)))[..12]
+            results = rows.Length, errors = rows.Count(r => r.Status == AuditStatus.Error),
+            run.HealthScore, outcomes = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(outcomes)))[..12]
         }));
-        foreach (var row in result.Results.Where(r => r.DurationMs >= 500).OrderByDescending(r => r.DurationMs))
+        foreach (var row in rows.Where(r => r.DurationMs >= 500).OrderByDescending(r => r.DurationMs))
             Console.WriteLine($"{row.DurationMs,8} ms  {row.CheckId}  {row.Status}  {row.Message}");
     }
 

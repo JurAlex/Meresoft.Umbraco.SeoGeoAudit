@@ -65,3 +65,40 @@ test('The document widget names the applied profile', async ({ mount, page }) =>
     await expect(view.getByText('Coverage 100% · Profile contact')).toBeVisible();
     await expect(view.locator('[data-group=Recommendation]')).toContainText('CMS diagnostic');
 });
+
+test('The document widget shows page results before the sitemap checks finish', async ({ mount, page }) => {
+    const row = (id: string, checkId: string) => ({ id, auditRunId: 'r', checkId, category: 'OnPage', severity: 'Warning',
+        status: 'Failed', priority: 'P2', resolutionTarget: 'Developer', message: checkId });
+    const early = row('a', 'onpage.h1.exists'), late = row('b', 'onpage.title.unique');
+    let finished = false, started = '';
+    await page.route('**/seogeoaudit/page/1?*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (request.method() === 'POST') { started = url.search; return route.fulfill({ status: 202, json: { runId: 'r' } }); }
+        if (!url.searchParams.get('runId') || !started) return route.fulfill({ json: { healthScore: 0, hasScore: false, coverage: 0, history: [], results: [], status: null, runningRunId: null } });
+        return route.fulfill({ json: finished
+            ? { ...score, healthScore: 64, status: 'Completed', history: [{ id: 'r', startedAtUtc: '2026-12-29T12:00:00Z' }], results: [early, late] }
+            : { healthScore: 0, hasScore: false, coverage: 0, status: 'Running', history: [], results: [early] } });
+    });
+    await mount('document-widget');
+    const view = page.locator('seogeoaudit-document-widget');
+    await view.getByRole('button', { name: 'Audit this page' }).click();
+    const findings = view.locator('[data-group=Developer]');
+    await expect(findings).toContainText('onpage.h1.exists');
+    expect(new URLSearchParams(started).get('background')).toBe('true');
+    await expect(view.getByRole('status')).toContainText('The score appears when they finish.');
+    await expect(view.getByText('No data')).toHaveCount(0);
+    await expect(view.getByText('Coverage')).toHaveCount(0);
+    finished = true;
+    await expect(findings).toContainText('onpage.title.unique', { timeout: 10000 });
+    await expect(view.getByLabel('Health score')).toContainText('64');
+    await expect(view.getByRole('status')).toHaveCount(0);
+    await expect(view.getByLabel('Page history')).toHaveValue('r');
+});
+
+test('A reopened document widget follows the audit that is still running', async ({ mount, page }) => {
+    await page.route('**/seogeoaudit/page/1?*', route => route.fulfill({ json: new URL(route.request().url()).searchParams.get('runId')
+        ? { healthScore: 0, hasScore: false, coverage: 0, status: 'Cancelled', history: [], results: [] }
+        : { ...score, status: 'Completed', runningRunId: 'r', history: [], results: [] } }));
+    await mount('document-widget');
+    await expect(page.locator('seogeoaudit-document-widget').getByRole('alert')).toContainText('The audit did not finish.');
+});

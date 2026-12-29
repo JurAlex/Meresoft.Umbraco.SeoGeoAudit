@@ -42,7 +42,7 @@ A page also requires `SeoGeoAudit.Document` for the document ID. Verify CMS perm
 | `GET /runs/{id}/progress` | Run | Owner only. Returns status, planned and processed pages and canCancel. Planned pages can grow during discovery. |
 | `POST /runs/{id}/cancel` | Run | Owner only. Request cancellation on the active process, then poll for final status. A finished or unavailable active run returns 409. |
 | `GET /runs/{runId}/results/{resultId}/score` | Read | Health and coverage for the result’s page variant. |
-| `GET /page/{documentId}?culture=en-US` | Read | Latest matching document results and up to 20 recent completed runs. Use runId to select an earlier report. |
+| `GET /page/{documentId}?culture=en-US` | Read | Latest matching document results and up to 20 recent completed runs. Use runId to select an earlier report or to poll a page audit by `status`. Results of an unfinished audit are partial and have no score or coverage. `runningRunId` is the page audit in progress, if any. |
 | `GET /health` | Settings | Plugin health status and sanitized checks. Inspect status even on HTTP 200. |
 | `GET /settings/fields` | Settings | Eligible types, compatible property aliases and current mappings. |
 | `PUT /settings/fields?type=product&culture=en-US` | Settings | Save a mapping for this type and culture. A successful write returns 204. |
@@ -57,7 +57,7 @@ A page also requires `SeoGeoAudit.Document` for the document ID. Verify CMS perm
 | `GET /runs/{id}` | Read | Run summary or `404`. |
 | `GET /runs/{runId}/results` | Read | Filter by `priority` (P1, P2 or P3 for failed checks), `category`, `severity`, `status`, `page` and `pageSize`. |
 | `GET /runs/{id}/diff/{fromRunId}` | Read | The newer run comes first in the URL. Unknown IDs return `404`. |
-| `POST /page/{documentId}?culture=en-US` | Run and Read | Page results by numeric ID or GUID. Missing documents or unpublished variants return `404`. |
+| `POST /page/{documentId}?culture=en-US` | Run and Read | Page results by numeric ID or GUID. Missing documents or unpublished variants return `404`. The response arrives when the audit ends. With `background=true` it is `202 Accepted` and `runId` as soon as the first stage is saved. Starting another background page audit on the site cancels the caller’s unfinished one. |
 | `GET /runs/{runId}/export?format=csv` | Export | UTF-8 `audit-{runId}.{extension}` in `csv` (default), `json` or `md`. |
 | `GET /settings` | Settings | Current settings with blank secrets. |
 | `PUT /settings` | Settings | Submit the editable settings object returned by GET. Success returns `204`, validation errors return `400` and a list of messages. |

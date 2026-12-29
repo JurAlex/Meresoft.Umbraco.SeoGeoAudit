@@ -89,7 +89,7 @@ Only title and description existence, length and uniqueness failures can be assi
 
 ## Checking one document
 
-Open a published document in **Content**, select the correct language and open **SEO GEO Audit**. Choose **Audit this page**. Review **Page health**, priority totals and expanded findings. Select a priority to narrow the list. **Page history** lets you revisit recent results from both document and site audits for the current variant. The endpoint looks up to 20 recent matching runs. Newly edited unpublished text may differ from the public response.
+Open a published document in **Content**, select the correct language and open **SEO GEO Audit**. Choose **Audit this page**. Findings about the page itself appear first. Checks that read the whole sitemap or call PageSpeed Insights continue in the background, and on a large site they can take minutes. The score appears when they finish. You can edit the page or leave it meanwhile. Starting an audit of another page on the same site cancels your unfinished one. Then review **Page health**, priority totals and expanded findings. Select a priority to narrow the list. **Page history** lets you revisit recent results from both document and site audits for the current variant. The endpoint looks up to 20 recent matching runs. Newly edited unpublished text may differ from the public response.
 
 A document audit evaluates the 89 non-installation checks, including shared origin and language checks. It can therefore fetch robots.txt, a sitemap or other pages for duplicate detection. Its score can differ from a page-only breakdown within a full run. Use a full site audit to confirm a site-wide fix.
 

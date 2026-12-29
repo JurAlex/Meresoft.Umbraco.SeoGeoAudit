@@ -69,3 +69,15 @@ One `AuditPageAsync` call against a loopback site whose pages answer in 10 ms. T
 The audit made three passes over the sitemap of about 54 seconds each: GET for `tech.sitemap.index-bloat`, HEAD for `tech.http.status-4xx` and `tech.http.status-5xx`, and GET again for the duplicate index because the pages did not fit in the 32 MiB response cache. In the rows with 1500 and 400 unique words the duplicate index exceeds 128 MiB, and each of three checks rebuilt it up to the limit. All other checks together took less than a second.
 
 After the change the indexability check runs last and uses the robots metadata recorded while the index was built, and the run remembers an oversized index. Statuses, messages, details and scores were identical for each configuration. The remaining time is one GET and one HEAD per URL at the 25 ms spacing. Running checks in parallel would not shorten it while pages answer faster than that.
+
+### Two stages
+
+The probe then used `POST /page/{id}?background=true`, as the document widget does. Outcome hashes were the same as before.
+
+| URLs | Page KiB | Unique words | First results, seconds | Results | HTTP | Complete audit, seconds | HTTP |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 500 | 100 | 100 | 0.6 | 76 of 89 | 11 | 26.0 | 1007 |
+| 2073 | 40 | 100 | 0.6 | 76 of 89 | 11 | 106.7 | 4154 |
+| 2073 | 40 | 400 | 0.6 | 76 of 89 | 11 | 106.8 | 4153 |
+
+The time to the first results does not depend on the size of the sitemap. On a real site it also includes images, linked language versions and Search Console requests of the page.

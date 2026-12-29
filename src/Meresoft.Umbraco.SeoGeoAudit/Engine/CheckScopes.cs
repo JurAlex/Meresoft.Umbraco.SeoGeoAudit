@@ -19,6 +19,15 @@ internal static class CheckScopes
     /// <summary>Site checks that read a page of the site rather than the origin of its domain.</summary>
     internal static bool ReadsHomePage(string id) => id is "schema.organization" or "schema.website";
 
+    /// <summary>
+    /// Checks whose time depends on the size of the sitemap or on PageSpeed Insights.
+    /// A page audit runs them after it has saved the results of all other checks.
+    /// </summary>
+    internal static bool Deferred(string id) => id is
+        "onpage.title.unique" or "onpage.description.unique" or "content.duplicate" or "geo.topic-depth" or
+        "tech.http.status-4xx" or "tech.http.status-5xx" or "tech.sitemap.consistency" or "tech.sitemap.index-bloat" or
+        "perf.cls" or "perf.fcp" or "perf.inp" or "perf.lcp" or "perf.ttfb";
+
     internal static bool IsPage(string id)
     {
         try { return For(id) == CheckScope.Page; }

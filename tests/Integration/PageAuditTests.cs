@@ -1,7 +1,11 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
+using Meresoft.Umbraco.SeoGeoAudit.Backoffice.Models;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
+using Meresoft.Umbraco.SeoGeoAudit.Security;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -45,6 +49,123 @@ public sealed class PageAuditTests
             .Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).Select(c => c.Id);
         Assert.Equal(expected, page.Results.Select(r => r.CheckId));
         Assert.Equal(page.Results.Count, await scope.ServiceProvider.GetRequiredService<AuditDbContext>().AuditRunCheckResults.CountAsync());
+    }
+
+    private const string Page = TestHost.Api + "/page/";
+
+    // Requests for every page except the audited ones wait until the test opens the gate.
+    private static TestHost Gated(Task gate, params string[] audited) => new()
+    {
+        PageCount = 5, HasTitle = true,
+        ObserveRequest = async (context, next) =>
+        {
+            var path = context.Request.Path.Value!;
+            if (int.TryParse(path.AsSpan(1), out _) && !audited.Contains(path)) await gate.WaitAsync(context.RequestAborted);
+            await next(context);
+        }
+    };
+
+    private static async Task<Guid> StartAsync(HttpClient client, int id, CancellationToken ct)
+    {
+        using var response = await client.PostAsync($"{Page}{id}?culture=en-US&background=true", null, ct);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<RunAuditResponse>(ct))!.RunId;
+    }
+
+    private static async Task<JsonElement> FinishedAsync(HttpClient client, int id, Guid run, CancellationToken ct)
+    {
+        while (true)
+        {
+            var report = await client.GetFromJsonAsync<JsonElement>($"{Page}{id}?culture=en-US&runId={run}", ct);
+            if (report.GetProperty("status").GetString() != "Running") return report;
+            await Task.Delay(50, ct);
+        }
+    }
+
+    private static (string?, string?, string?)[] Outcomes(JsonElement report) => report.GetProperty("results").EnumerateArray()
+        .Select(r => (r.GetProperty("checkId").GetString(), r.GetProperty("status").GetString(), r.GetProperty("message").GetString()))
+        .Order().ToArray();
+
+    [Fact]
+    public async Task PageChecksAreAvailableWhileTheSitemapIsStillBeingRead()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = Gated(gate.Task, "/1");
+        using var client = host.CreateClient();
+
+        var run = await StartAsync(client, 1, ct);
+        var partial = await client.GetFromJsonAsync<JsonElement>($"{Page}1?culture=en-US&runId={run}", ct);
+        Assert.Equal("Running", partial.GetProperty("status").GetString());
+        Assert.False(partial.GetProperty("hasScore").GetBoolean());
+        Assert.Equal(0, partial.GetProperty("coverage").GetDecimal());
+        var early = Outcomes(partial);
+        Assert.Contains(early, r => r.Item1 == "onpage.title.exists" && r.Item2 == "Passed");
+        Assert.DoesNotContain(early, r => CheckScopes.Deferred(r.Item1!));
+
+        // A reopened widget finds the audit, but unfinished results never replace the latest report.
+        var latest = await client.GetFromJsonAsync<JsonElement>($"{Page}1?culture=en-US", ct);
+        Assert.Equal(run, latest.GetProperty("runningRunId").GetGuid());
+        Assert.Empty(latest.GetProperty("results").EnumerateArray());
+        Assert.Empty(latest.GetProperty("history").EnumerateArray());
+
+        gate.SetResult();
+        var finished = await FinishedAsync(client, 1, run, ct);
+        Assert.Equal("Completed", finished.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, finished.GetProperty("runningRunId").ValueKind);
+        Assert.Equal(run, finished.GetProperty("history")[0].GetProperty("id").GetGuid());
+        Assert.Subset(Outcomes(finished).ToHashSet(), early.ToHashSet());
+
+        // The background audit gives the report and the score of the blocking one.
+        using var response = await client.PostAsync(Page + "1?culture=en-US", null, ct);
+        var blocking = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(Outcomes(blocking), Outcomes(finished));
+        foreach (var name in new[] { "healthScore", "coverage", "scoreVersion" })
+            Assert.Equal(blocking.GetProperty(name).GetDecimal(), finished.GetProperty(name).GetDecimal());
+    }
+
+    [Fact]
+    public async Task NextPageAuditReplacesTheUnfinishedOneOfTheSameUser()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = Gated(gate.Task, "/1", "/2");
+        using var client = host.CreateClient();
+        var first = await StartAsync(client, 1, ct);
+        var second = await StartAsync(client, 2, ct);
+        var cancelled = await FinishedAsync(client, 1, first, ct);
+        Assert.Equal("Cancelled", cancelled.GetProperty("status").GetString());
+        Assert.False(cancelled.GetProperty("hasScore").GetBoolean());
+        Assert.Empty(cancelled.GetProperty("history").EnumerateArray());
+        gate.SetResult();
+        Assert.Equal("Completed", (await FinishedAsync(client, 2, second, ct)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task BackgroundPageAuditReportsStartFailures()
+    {
+        await using var host = new TestHost();
+        using var client = host.CreateClient();
+        using (host.Services.GetRequiredService<SiteRunGate>().Enter(1))
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Page + "1?culture=en-US&background=true", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(Page + "1?culture=fr-FR&background=true", null)).StatusCode);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "other");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(Page + "1?culture=en-US&background=true", null)).StatusCode);
+    }
+
+    [Fact]
+    public void EveryCheckThatWalksTheSitemapIsDeferred()
+    {
+        string[] expected = ["content.duplicate", "geo.topic-depth", "onpage.description.unique", "onpage.title.unique",
+            "perf.cls", "perf.fcp", "perf.inp", "perf.lcp", "perf.ttfb",
+            "tech.http.status-4xx", "tech.http.status-5xx", "tech.sitemap.consistency", "tech.sitemap.index-bloat"];
+        using var host = new TestHost();
+        using var client = host.CreateClient();
+        using var scope = host.Services.CreateScope();
+        Assert.Equal(expected, scope.ServiceProvider.GetRequiredService<IAuditCheckRegistry>().GetAll()
+            .Select(c => c.Id).Where(CheckScopes.Deferred).Order(StringComparer.Ordinal));
     }
 
     private sealed record CheckRow(AuditStatus Status, string? Message);

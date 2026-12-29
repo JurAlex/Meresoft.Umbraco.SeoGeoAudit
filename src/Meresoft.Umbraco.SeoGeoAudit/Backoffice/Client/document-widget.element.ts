@@ -25,6 +25,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
     private priority = '';
     private rows: ResultDto[] = [];
     private busy = false;
+    private pending = false;
     private error = '';
 
     constructor() {
@@ -76,6 +77,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
         this.request?.abort();
         const { signal } = this.request = new AbortController();
         this.error = '';
+        this.pending = false;
         if (action === 'latest') { this.selectedRun = resultId; if (!resultId) this.audits = []; }
         if (action === 'latest') { this.rows = []; this.score = undefined; }
         this.busy = !!this.identity;
@@ -85,18 +87,33 @@ export default class DocumentWidgetElement extends UmbLitElement {
             const query = new URLSearchParams({ culture: this.language });
             const path = '/seogeoaudit/page/' + encodeURIComponent(this.identity);
             if (action === 'audit') {
-                await this.send(path + '?' + query, 'POST', signal);
-                this.selectedRun = '';
+                const started = await this.send(path + '?' + query + '&background=true', 'POST', signal);
+                this.priority = '';
+                query.set('runId', started.runId);
             } else if (resultId) query.set('runId', resultId);
-            const result = await this.send(path + '?' + query, 'GET', signal);
-            if (signal.aborted) return;
-            this.score = result;
-            this.priority = '';
-            this.rows = result.results;
-            this.audits = result.history;
-            this.selectedRun = this.rows[0]?.auditRunId ?? '';
+            let result = await this.send(path + '?' + query, 'GET', signal);
+            // Reopened while an audit of this page is running: follow it.
+            if (!signal.aborted && action === 'latest' && !resultId && result.runningRunId) {
+                query.set('runId', result.runningRunId);
+                result = await this.send(path + '?' + query, 'GET', signal);
+            }
+            while (!signal.aborted) {
+                this.pending = result.status === 'Running';
+                this.score = result;
+                if (action === 'latest') this.priority = '';
+                this.rows = result.results;
+                this.audits = result.history;
+                this.selectedRun = this.rows[0]?.auditRunId ?? '';
+                if (result.status === 'Failed' || result.status === 'Cancelled')
+                    this.error = t('The audit did not finish. These results are incomplete.');
+                if (!this.pending) break;
+                this.busy = false;
+                this.requestUpdate();
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                if (!signal.aborted) result = await this.send(path + '?' + query, 'GET', signal);
+            }
         } catch (error) {
-            if (!signal.aborted) this.error = (error as Error).message;
+            if (!signal.aborted) { this.error = (error as Error).message; this.pending = false; }
         } finally {
             if (!signal.aborted) {
                 this.busy = false;
@@ -110,7 +127,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
         const issues = this.rows.filter(r => r.status === 'Failed' || r.status === 'Error').sort(compareIssues);
         return html`
             <header>
-                ${score === null ? html`<strong>${t('No data')}</strong>` : html`<svg viewBox="0 0 80 80" width="80" role="img" aria-label=${t('Health score')}>
+                ${this.pending ? nothing : score === null ? html`<strong>${t('No data')}</strong>` : html`<svg viewBox="0 0 80 80" width="80" role="img" aria-label=${t('Health score')}>
                     <circle cx="40" cy="40" r="34" stroke="#dedfe5"/>
                     <circle cx="40" cy="40" r="34" pathLength="100" transform="rotate(-90 40 40)"
                         stroke=${(score ?? 0) < 50 ? '#c13943' : score! < 80 ? '#d17b00' : '#168351'}
@@ -118,7 +135,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
                     <text x="40" y="46" text-anchor="middle">${score == null ? '—' : num(score)}</text>
                 </svg>`}
                 <h2>${t('Page health')}</h2>
-                ${this.score ? html`<span>${t('Coverage')} ${num(this.score.coverage)}%${this.score.profile ? ' · ' + t('Profile') + ' ' + this.score.profile : ''}</span>` : nothing}
+                ${this.score && !this.pending ? html`<span>${t('Coverage')} ${num(this.score.coverage)}%${this.score.profile ? ' · ' + t('Profile') + ' ' + this.score.profile : ''}</span>` : nothing}
                 <button ?disabled=${this.busy || !this.identity} @click=${() => this.load('audit')}>${t('Audit this page')}</button>
             </header>
             ${this.audits.length ? html`<label>${t('Page history')} <select ?disabled=${this.busy} @change=${(e: Event) =>
@@ -126,7 +143,8 @@ export default class DocumentWidgetElement extends UmbLitElement {
                 ${this.audits.map(a => html`<option value=${a.id} .selected=${a.id === this.selectedRun}>${localDate(a.startedAtUtc)}</option>`)}
             </select></label>` : nothing}
             ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
-            ${this.busy ? html`<p role="status">${t('Working…')}</p>` : !issues.length
+            ${this.busy ? html`<p role="status">${t('Working…')}</p>` : this.pending
+                ? html`<p role="status">${t('Page results are ready. Checks that read the whole sitemap or call PageSpeed Insights are still running. The score appears when they finish.')}</p>` : !issues.length
                 ? html`<p>${this.rows.length ? t('No issues found.') : t('No results for this page in the latest completed audit.')}</p>` : nothing}
             ${this.rows.length ? priorityBar(issueCounts(issues),this.priority,key => { this.priority = key; this.requestUpdate(); }) : nothing}
             ${this.rows.length ? ['Umbraco','Developer','Recommendation','Error'].map(group => {

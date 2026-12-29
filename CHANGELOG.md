@@ -15,6 +15,7 @@
 - Audit profiles by document type, in the configuration file or in Settings. Checks without a meaning for the page are Not applicable and do not lower coverage.
 - The score is limited to 30% while a site is closed to search engines, with the reason next to it.
 - Nine debatable checks are recommendations without influence on the score. Unused media is a CMS diagnostic, also without influence.
+- The document widget shows the findings of a page audit in seconds. Checks that read the whole sitemap or call PageSpeed Insights finish in the background, then the score appears.
 - Audit progress, cancellation, scheduled-run coordination, stale run recovery and retention.
 - Read-only diagnostics and protected provider credentials.
 
