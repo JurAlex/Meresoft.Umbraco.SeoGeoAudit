@@ -1,8 +1,8 @@
 import { priorityBar, label, limits } from './priorities.js';
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit';
-import { AuditApi, localDate, type PageResponse, type ResultDto, type ResultsFilter, type RunDto } from './audit-api.js';
+import { AuditApi, localDate, type PageResponse, type ProblemDto, type ProblemPlace, type ResultDto, type ResultsFilter, type RunDto } from './audit-api.js';
 import { resolution, breakdown } from './resolution.js';
-import { checkTitle } from './localization.js';
+import { checkTitle, t } from './localization.js';
 
 type Group = 'Umbraco' | 'Developer' | 'Recommendation' | 'NotApplicable' | 'Error' | 'Passed' | 'Skipped' | 'All';
 type Page = PageResponse<ResultDto>;
@@ -10,7 +10,13 @@ const labels = { Umbraco: 'Fix in Umbraco', Developer: 'Developer', Recommendati
     Passed: 'Passed', Skipped: 'Skipped', NotApplicable: 'Not applicable', All: 'All results' };
 const levels = { Critical: 'Critical', Warning: 'Warning', Info: 'Info', Recommendation: 'Recommendation' };
 
+/** Pages of an opened problem. */
+interface Opened { place?: ProblemPlace; data?: Page; error?: string; request?: AbortController }
+
 export class LatestSiteAudit {
+    private view: 'problems' | 'findings' = 'problems';
+    private problems: ProblemDto[] = [];
+    private opened = new Map<string, Opened>();
     private request?: AbortController;
     private results = new Map<Group, Page>();
     private status = 'Issues';
@@ -40,6 +46,12 @@ export class LatestSiteAudit {
     dispose() {
         this.cancel();
         this.exportRequest?.abort();
+        this.closeProblems();
+    }
+
+    private closeProblems() {
+        for (const entry of this.opened.values()) entry.request?.abort();
+        this.opened.clear();
     }
 
     constructor(private api: AuditApi, private update: () => void, private run: RunDto,
@@ -65,6 +77,13 @@ export class LatestSiteAudit {
         if (!group) this.results.clear();
         this.update();
         try {
+            if (this.view === 'problems') {
+                this.closeProblems();
+                const { items } = await this.api.problems(this.run.id, { siteId: this.filters.siteId ?? this.scope.siteId,
+                    categories: this.scope.categories, url: this.filters.url }, signal);
+                if (!signal.aborted) this.problems = items;
+                return;
+            }
             const data = await Promise.all((group ? [group] : this.groups()).map(async key => {
                 const criteria: ResultsFilter = key === 'Umbraco' || key === 'Developer' || key === 'Recommendation'
                     ? { target: key } : key === 'All' ? {} : { status: key };
@@ -81,16 +100,93 @@ export class LatestSiteAudit {
     }
 
     select(status = 'Issues', filters: ResultsFilter = {}) {
+        const reload = this.view === 'findings' || filters.exactUrl || (filters.siteId !== this.filters.siteId) || (filters.url ?? '') !== (this.filters.url ?? '');
         this.status = status;
         this.filters = filters;
+        // A single page is easier to read as a list of its findings.
+        if (filters.exactUrl) this.view = 'findings';
+        if (reload || this.error) void this.load(); else this.update();
+    }
+
+    private show(view: 'problems' | 'findings') {
+        if (this.view === view) return;
+        this.view = view;
+        if (view === 'problems') {
+            this.filters.exactUrl = false;
+            if (!['Issues','Failed','Error'].includes(this.status)) this.status = 'Issues';
+        }
         void this.load();
+    }
+
+    // The list is short and already loaded, so these filters need no request.
+    private visibleProblems() {
+        const { priority, severity, category, checkId } = this.filters;
+        return this.problems.filter(p => (this.status === 'Issues' || p.status === this.status) && (!priority || p.priority === priority) &&
+            (!severity || p.severity === severity) && (!category || p.category === category) && (!checkId || p.checkId === checkId));
+    }
+
+    private async openProblem(problem: ProblemDto, page = 1, place?: ProblemPlace) {
+        const key = problem.checkId + problem.status + problem.severity;
+        const entry = this.opened.get(key) ?? {};
+        entry.request?.abort();
+        const { signal } = entry.request = new AbortController();
+        entry.place = place;
+        entry.error = undefined;
+        this.opened.set(key, entry);
+        this.update();
+        try {
+            const data = await this.api.results(this.run.id, { siteId: this.filters.siteId ?? this.scope.siteId, url: this.filters.url,
+                checkId: problem.checkId, status: problem.status, severity: problem.severity, documentType: place?.documentType,
+                templateId: place?.templateId, sort: 'url', page, pageSize: 20 }, signal);
+            if (!signal.aborted) entry.data = data;
+        } catch (e) {
+            if (!signal.aborted) entry.error = (e as Error).message;
+        } finally {
+            if (!signal.aborted) this.update();
+        }
+    }
+
+    private cause(problem: ProblemDto) {
+        if (problem.cause === 'Layout') return t('Likely cause: shared layout. Every affected template shows the problem on nearly all of its pages.');
+        if (problem.cause === 'Pages') return t('Individual pages. No template explains the problem.');
+        const place = problem.places.find(p => p.affected >= 3 && p.affected * 10 >= p.checked * 9);
+        return problem.cause && place ? t('Likely cause: template {0}', place.template ?? place.documentType) : '';
+    }
+
+    private problem(p: ProblemDto) {
+        const entry = this.opened.get(p.checkId + p.status + p.severity);
+        const data = entry?.data;
+        const pages = p.scope === 'Page';
+        return html`<details data-problem=${p.checkId} @toggle=${(e: Event) => {
+                if ((e.target as HTMLDetailsElement).open && e.target === e.currentTarget && !entry) void this.openProblem(p);
+            }}>
+            <summary>
+                <span class="badge" data-level=${p.priority || p.status}>${p.diagnostic ? 'CMS diagnostic' : p.status === 'Error' ? label('Error') : p.priority === 'R' ? label('R') : label(p.priority ?? '') + ' ' + p.severity}</span>
+                <strong>${checkTitle(p.checkId)}</strong> · ${p.category} · ${t(pages ? p.count === 1 ? '{0} page' : '{0} pages' : p.count === 1 ? '{0} place' : '{0} places', p.count)}
+                <small>${this.cause(p)}</small>
+            </summary>
+            <code>${p.checkId}</code>
+            ${p.places.length ? html`<ul>${p.places.map(place => html`<li>
+                ${place.documentType} · ${place.template ?? t('no template')} · ${t('{0} of {1} pages', place.affected, place.checked)}
+                <button class="jump" aria-pressed=${entry?.place === place} @click=${() => this.openProblem(p, 1, entry?.place === place ? undefined : place)}>
+                    ${entry?.place === place ? t('Show all pages') : t('Show only these pages')}</button></li>`)}</ul>
+                ${p.placeCount > p.places.length ? html`<p>${t('{0} more document types and templates are affected.', p.placeCount - p.places.length)}</p>` : nothing}` : nothing}
+            ${entry?.error ? html`<aside role="alert">${entry.error}<button @click=${() => this.openProblem(p, 1, entry.place)}>Retry</button></aside>`
+                : !data ? html`<p role="status">Loading results…</p>` : html`
+                ${data.items.map(row => this.row(row, true))}
+                ${data.total > 20 ? html`<footer>
+                    <button ?disabled=${data.page === 1} @click=${() => this.openProblem(p, data.page - 1, entry?.place)}>${t('Previous pages')}</button>
+                    Page ${data.page} of ${Math.ceil(data.total / 20)}
+                    <button ?disabled=${data.page * 20 >= data.total} @click=${() => this.openProblem(p, data.page + 1, entry?.place)}>${t('Next pages')}</button>
+                </footer>` : nothing}`}
+        </details>`;
     }
 
     private filter(label: string, key: 'severity' | 'category' | 'checkId', values: string[]) {
         return html`<label>${label}<select @change=${(e: Event) => {
             this.filters[key] = (e.target as HTMLSelectElement).value;
             if (key === 'category') this.filters.checkId = '';
-            void this.load();
+            if (this.view === 'problems') this.update(); else void this.load();
         }}><option value="" .selected=${!this.filters[key]}>All</option>
             ${values.map(v => html`<option value=${v} .selected=${this.filters[key] === v}>
                 ${key === 'severity' ? levels[v as keyof typeof levels] : checkTitle(v)}</option>`)}
@@ -108,12 +204,12 @@ export class LatestSiteAudit {
         } catch { return nothing; }
     }
 
-    private row(r: ResultDto) {
-        return html`<details data-result=${r.id} ?open=${this.history}>
-            <summary>
+    private row(r: ResultDto, nested = false) {
+        return html`<details class=${nested ? 'nested' : ''} data-result=${r.id} ?open=${this.history && !nested}>
+            <summary>${nested ? html`<strong>${r.pageUrl || t('Whole installation')}</strong> ${r.culture}` : html`
                 <span class="badge" data-level=${r.priority || r.status}>${r.diagnostic ? 'CMS diagnostic' : r.priority === 'R' ? label('R') : label(r.priority) + ' ' + r.severity}</span>
                 <strong>${checkTitle(r.checkId)}</strong> · ${r.category} · ${r.status === 'NotApplicable' ? 'Not applicable' : r.status}
-                <small>${r.scope} ${r.siteId ? this.siteName(r.siteId) : ''} ${r.culture} · ${r.pageUrl}${r.profile && r.profile !== 'default' ? ' · Profile ' + r.profile : ''}</small>
+                <small>${r.scope} ${r.siteId ? this.siteName(r.siteId) : ''} ${r.culture} · ${r.pageUrl}${r.profile && r.profile !== 'default' ? ' · Profile ' + r.profile : ''}</small>`}
                 ${r.message ? html`<span class="message">${r.message}</span>` : nothing}
             </summary>
             <code>${r.checkId}</code> · ${r.durationMs} ms
@@ -140,7 +236,9 @@ export class LatestSiteAudit {
 
     render(previous: boolean) {
         const run = this.run;
-        const total = [...this.results.values()].reduce((sum, data) => sum + data.total, 0);
+        const grouped = this.view === 'problems';
+        const problems = grouped ? this.visibleProblems() : [];
+        const total = grouped ? problems.length : [...this.results.values()].reduce((sum, data) => sum + data.total, 0);
         const clean = this.status === 'Issues' && !run.failedChecks && !run.errorChecks && run.hasScore;
         return html`<section class="latest" tabindex="-1" data-run=${run.id} aria-label=${this.history ? 'Audit results' : 'Latest site audit'}>
             <header><h2>${this.history ? 'Audit results' : 'Latest site audit'}</h2>
@@ -158,9 +256,13 @@ export class LatestSiteAudit {
                 this.filters.priority || (this.status === 'Error' ? 'Error' : ''), key =>
                     this.select(key === 'Error' ? 'Error' : key ? 'Failed' : 'Issues', key && key !== 'Error' ? {priority:key} : {})) : nothing}
             ${this.filters.siteId ? html`<p>Filtered to ${this.siteName(this.filters.siteId)}</p>` : nothing}
+            <div class="exports views" role="group" aria-label=${t('View')}>
+                <button aria-pressed=${grouped} @click=${() => this.show('problems')}>${t('By problem')}</button>
+                <button aria-pressed=${!grouped} @click=${() => this.show('findings')}>${t('All findings')}</button>
+            </div>
             <div class="filters">
                 <label>${this.history ? 'Check status' : 'Status'}<select @change=${(e: Event) => this.select((e.target as HTMLSelectElement).value, {...this.filters,priority:undefined})}>
-                    ${['Issues','Failed','Error','Passed','Skipped','NotApplicable','All'].map(v => html`<option value=${v} .selected=${v === this.status}>
+                    ${(grouped ? ['Issues','Failed','Error'] : ['Issues','Failed','Error','Passed','Skipped','NotApplicable','All']).map(v => html`<option value=${v} .selected=${v === this.status}>
                         ${v === 'Issues' ? 'Failed + Error' : v === 'NotApplicable' ? 'Not applicable' : v}</option>`)}
                 </select></label>
                 ${this.filter(this.history ? 'Check severity' : 'Severity', 'severity', Object.keys(levels))}
@@ -174,7 +276,7 @@ export class LatestSiteAudit {
                 }}></label>
                 <button @click=${() => this.select()}>Reset filters</button>
             </div>
-            <div class="ordering">
+            ${grouped ? nothing : html`<div class="ordering">
                 <label>Sort by<select @change=${(e: Event) => {
                     this.sort = (e.target as HTMLSelectElement).value;
                     void this.load();
@@ -185,11 +287,11 @@ export class LatestSiteAudit {
                 <button @click=${() => { this.descending = !this.descending; void this.load(); }}>
                     ${this.descending ? '↓ Descending' : '↑ Ascending'}
                 </button>
-            </div>
+            </div>`}
             ${this.error ? html`<aside role="alert">${this.error}<button @click=${() => this.load()}>Retry</button></aside>` :
-            html`<p role="status">${this.loading ? 'Loading results…' : total ? total + ' matching results' :
+            html`<p role="status">${this.loading ? 'Loading results…' : grouped && total ? t('{0} problems · {1} findings', total, problems.reduce((sum, p) => sum + p.count, 0)) : total ? total + ' matching results' :
                 clean ? 'No issues found.' : 'No matching results.'}</p>
-                ${[...this.results].map(([key,data]) => this.section(key,data))}`}
+                ${grouped ? this.loading ? nothing : problems.map(p => this.problem(p)) : [...this.results].map(([key,data]) => this.section(key,data))}`}
         </section>`;
     }
 }
@@ -214,6 +316,9 @@ export const reportStyles = css`
     .badge{display:inline-block;font-size:.86em;font-weight:600;border-radius:5px;padding:2px 8px;margin-right:8px;background:#e6effc;color:#174979}
     .badge[data-level=P1],.badge[data-level=Error]{background:#ffe5e3;color:#932d22}
     .badge[data-level=P2]{background:#fff1cf;color:#704908}
+    .latest .views{margin:8px 0 14px}
+    .views button[aria-pressed=false]{background:transparent;color:inherit;border:1px solid #8796af}
+    .latest .nested{margin-left:18px}
     .limits{margin:12px 0;padding:10px 14px 10px 30px;border-left:3px solid #ca3039;background:#d732381c}
     button.jump{background:transparent;color:inherit;text-decoration:underline;text-align:left;padding:4px 0}
 `;

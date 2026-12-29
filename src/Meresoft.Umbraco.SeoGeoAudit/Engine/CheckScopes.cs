@@ -27,6 +27,13 @@ internal static class CheckScopes
         catch (InvalidOperationException) { return false; }
     }
 
+    /// <summary>Scope shown in reports. Null for checks that no longer exist.</summary>
+    internal static string? Name(string id)
+    {
+        try { return For(id) is var scope && scope == CheckScope.Root ? "Site" : scope.ToString(); }
+        catch (InvalidOperationException) { return null; }
+    }
+
     internal static CheckScope For(string id) => id switch
     {
         "umbraco.content.seo-fields-empty" or

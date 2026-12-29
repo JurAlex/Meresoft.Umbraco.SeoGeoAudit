@@ -54,6 +54,23 @@ export interface ResultDto {
     durationMs: number;
 }
 
+/** Pages of one document type and template. Template ID 0 means no template. */
+export interface ProblemPlace { documentType: string; templateId: number; template: string | null; affected: number; checked: number }
+
+export interface ProblemDto {
+    checkId: string;
+    category: string;
+    severity: string;
+    status: ResultStatus;
+    priority?: string | null;
+    diagnostic: boolean;
+    scope: string | null;
+    count: number;
+    cause: 'Layout' | 'Template' | 'Pages' | null;
+    placeCount: number;
+    places: ProblemPlace[];
+}
+
 export interface PageResponse<T> {
     priorityCounts?: number[];
     items: T[];
@@ -76,7 +93,7 @@ export interface ResultsFilter extends Pagination {
     priority?: string; category?: string; severity?: string; status?: ResultStatus;
     siteId?: number; categories?: string[]; checkId?: string; url?: string; exactUrl?: boolean;
     sort?: string; descending?: boolean;
-    target?: string; issues?: boolean;
+    target?: string; issues?: boolean; documentType?: string; templateId?: number;
 }
 export interface RunsFilter extends Pagination { siteAuditsOnly?: boolean; siteId?: number; status?: RunStatus; from?: string; to?: string }
 
@@ -130,6 +147,10 @@ export class AuditApi {
 
     results(id: string, filter: ResultsFilter = {}, signal?: AbortSignal) {
         return this.request<PageResponse<ResultDto>>('/runs/' + encodeURIComponent(id) + '/results' + query(filter), signal);
+    }
+
+    problems(id: string, filter: Pick<ResultsFilter, 'siteId' | 'categories' | 'url'>, signal?: AbortSignal) {
+        return this.request<{ items: ProblemDto[] }>('/runs/' + encodeURIComponent(id) + '/problems' + query(filter), signal);
     }
 
     async download(id: string, format: string, signal: AbortSignal) {

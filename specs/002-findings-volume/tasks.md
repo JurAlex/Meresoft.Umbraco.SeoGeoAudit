@@ -27,10 +27,10 @@
 
 Независимая проверка: проблема на всех страницах шаблона — одна строка с причиной `Template`.
 
-- [ ] T008 [US2] Тесты группировки, причины, прав, старых строк в `tests/Integration/ProblemsTests.cs` и на SQL Server
-- [ ] T009 [US2] `DocumentType nvarchar(255) NULL`, `TemplateId int NULL`: `src/.../Data/ResultScope.cs`, миграция `ResultTemplates.cs`, запись в `AuditRunner.cs` и `SeoGeoAuditService.cs`
-- [ ] T010 [US2] `src/.../Engine/ProblemReport.cs`, `src/.../Backoffice/Controllers/ProblemsController.cs`, фильтры в `ResultsController.cs`
-- [ ] T011 [US2] Вид по проблемам и переключатель в `src/.../Backoffice/Client/latest-site-audit.ts`; `tests/E2E/problems.spec.ts`
+- [x] T008 [US2] Тесты группировки, причины, прав, старых строк в `tests/Integration/ProblemsTests.cs` и на SQL Server
+- [x] T009 [US2] `DocumentType nvarchar(255) NULL`, `TemplateId int NULL`: `src/.../Data/ResultScope.cs`, миграция `ResultTemplates.cs`, запись в `AuditRunner.cs` и `SeoGeoAuditService.cs`
+- [x] T010 [US2] `src/.../Data/ProblemReport.cs`, `src/.../Backoffice/Controllers/ProblemsController.cs`, фильтры в `ResultsController.cs`
+- [x] T011 [US2] Вид по проблемам и переключатель в `src/.../Backoffice/Client/latest-site-audit.ts`; `tests/E2E/problems.spec.ts`
 
 ## Phase 5: US4 — сравнение (P2)
 

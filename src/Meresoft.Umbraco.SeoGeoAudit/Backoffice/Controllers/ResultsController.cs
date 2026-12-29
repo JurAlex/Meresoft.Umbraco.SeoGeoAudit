@@ -46,7 +46,8 @@ public sealed class ResultsController(AuditDbContext db) : ControllerBase
         AuditCategory? category = null, AuditStatus? status = null, AuditSeverity? severity = null, int page = 1, int pageSize = 50,
         [FromQuery] AuditCategory[]? categories = null, int? siteId = null, string? checkId = null,
         string? url = null, bool exactUrl = false, string? target = null, bool issues = false,
-        string sort = "priority", bool descending = false, string? priority = null)
+        string sort = "priority", bool descending = false, string? priority = null,
+        string? documentType = null, int? templateId = null)
     {
         if (pageSize is < 1 or > 200 || page < 1 || page > int.MaxValue / pageSize)
             return BadRequest("Invalid pagination.");
@@ -67,6 +68,14 @@ public sealed class ResultsController(AuditDbContext db) : ControllerBase
         if (target == "Recommendation")
             query = query.Where(r => r.Status == AuditStatus.Failed && r.Severity == AuditSeverity.Recommendation);
         else if (target != null) query = query.Fixes(db, runId, target == "Umbraco");
+        if (documentType != null)
+            query = query.Where(r => scopes.Any(s => s.ResultId == r.Id && s.RunId == runId && s.DocumentType == documentType));
+        if (templateId is int template)
+        {
+            // Zero selects pages without a template.
+            int? stored = template == 0 ? null : template;
+            query = query.Where(r => scopes.Any(s => s.ResultId == r.Id && s.RunId == runId && s.TemplateId == stored));
+        }
         if (checkId != null) query = query.Where(r => r.CheckId == checkId);
         if (url != null) query = exactUrl ? query.Where(r => r.PageUrl == url)
             : query.Where(r => r.PageUrl != null && r.PageUrl.Contains(url));

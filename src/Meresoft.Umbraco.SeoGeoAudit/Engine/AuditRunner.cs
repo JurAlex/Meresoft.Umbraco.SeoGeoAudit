@@ -122,7 +122,9 @@ public sealed class AuditRunner(
                     for (int i = 0; i < batch.Count; i++)
                         if (batch[i].SiteId is int site)
                             contexts.Add(new ResultScope(rows[i].Id, run.Id, site, batch[i].Culture!)
-                            { SourceRootId = batch[i].SourceRootId, EditorField = batch[i].EditorField, Profile = batch[i].Profile?.Name });
+                            { SourceRootId = batch[i].SourceRootId, EditorField = batch[i].EditorField, Profile = batch[i].Profile?.Name,
+                                DocumentType = batch[i].DocumentId.HasValue ? batch[i].Page?.ContentType.Alias : null,
+                                TemplateId = batch[i].DocumentId.HasValue ? batch[i].Page?.TemplateId : null });
                     db.AddRange(contexts);
                 }
                 // Finish the bounded write even if the user stopped the next work item.

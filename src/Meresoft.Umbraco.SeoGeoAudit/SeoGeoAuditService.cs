@@ -153,7 +153,9 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                         ? await FindingClassification.EditorFieldAsync(ctx, row.CheckId, deadline.Token) : null;
                     db.Add(new ResultScope(row.Id, run.Id, site, culture)
                     {
-                        SourceRootId = root, EditorField = field, Profile = CheckScopes.IsPage(row.CheckId) ? profile.Name : null
+                        SourceRootId = root, EditorField = field, Profile = CheckScopes.IsPage(row.CheckId) ? profile.Name : null,
+                        DocumentType = CheckScopes.IsPage(row.CheckId) ? ctx.Page!.ContentType.Alias : null,
+                        TemplateId = CheckScopes.IsPage(row.CheckId) ? ctx.Page!.TemplateId : null
                     });
                 }
             }

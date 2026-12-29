@@ -15,7 +15,7 @@ export function violations(row: ResultDto) {
     if (!list?.items?.length) return nothing;
     const total = list.complete ? String(list.total) : t('at least {0}', list.total);
     return html`<div class="violations"><b>${t('Affected elements')} · ${total}</b>
-        <ul>${list.items.map(item => html`<li><code>${item.target || t('no address')}</code>${item.note ? ' · ' + item.note : ''}</li>`)}</ul>
+        <ul>${list.items.map(item => html`<li><span><code>${item.target || t('no address')}</code>${item.note ? ' · ' + item.note : ''}</span></li>`)}</ul>
         ${list.total > list.items.length ? html`<p>${t('The first {0} are listed.', list.items.length)}</p>` : nothing}
     </div>`;
 }

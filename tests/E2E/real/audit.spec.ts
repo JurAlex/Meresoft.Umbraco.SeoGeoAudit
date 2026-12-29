@@ -131,6 +131,7 @@ test('History supports keyboard inspection and returns focus on Escape', async (
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button', { name: 'CSV' })).toBeFocused();
+    await dialog.getByRole('button',{name:'All findings'}).click();
     await dialog.getByLabel('Check category').selectOption('OnPage');
     await expect(dialog.getByText('Loading results…')).toHaveCount(0);
     await expect(dialog.getByText('Open document').first()).toBeVisible();
