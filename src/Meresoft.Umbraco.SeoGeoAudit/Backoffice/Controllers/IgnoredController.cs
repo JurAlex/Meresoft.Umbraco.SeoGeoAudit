@@ -105,10 +105,13 @@ public sealed class IgnoredController(AuditDbContext db, IUmbracoContextFactory 
     private static async Task<IPublishedContent?> PageAsync(UmbracoContextReference reference, int id) =>
         reference.UmbracoContext.Content is { } cache ? await cache.GetByIdAsync(id) : null;
 
-    /// <summary>A site check describes every root that shares the site. A page check stays within the root of the page.</summary>
+    /// <summary>
+    /// A site check describes every root that shares the site. A page check stays within the root of the page.
+    /// The result is empty when the site is not published now, because its other roots are then unknown.
+    /// </summary>
     private static int[] Affected(IgnoreRule rule, AuditSite[] sites) =>
-        CheckScopes.IsPage(rule.CheckId) ? [rule.RootId] : sites.FirstOrDefault(site => site.Contains(rule.RootId))?.Ids ?? [rule.RootId];
+        CheckScopes.IsPage(rule.CheckId) ? [rule.RootId] : sites.FirstOrDefault(site => site.Contains(rule.RootId))?.Ids ?? [];
 
     private bool CanManage(IgnoreRule rule, IPublishedContent? page, AuditSite[] sites) =>
-        Affected(rule, sites).All(root => User.HasSite(root)) || rule.DocumentId != null && page != null && User.CanAudit(page);
+        (Affected(rule, sites) is { Length: > 0 } roots ? roots.All(root => User.HasSite(root)) : User.HasAllSites()) || rule.DocumentId != null && page != null && User.CanAudit(page);
 }

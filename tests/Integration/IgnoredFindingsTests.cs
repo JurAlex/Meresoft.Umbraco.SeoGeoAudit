@@ -157,5 +157,16 @@ public sealed class IgnoredFindingsTests
         Assert.Equal(NotFound, (await client.DeleteAsync($"{Rules}/{rule.GetProperty("id").GetGuid()}")).StatusCode);
         host.SignIn(true, 1, 3);
         Assert.Equal(NoContent, (await client.DeleteAsync($"{Rules}/{rule.GetProperty("id").GetGuid()}")).StatusCode);
+
+        // The other roots of an unpublished site are unknown, so only access to all sites is enough.
+        var orphan = Guid.NewGuid();
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Data.AuditDbContext>();
+        db.Add(new Data.IgnoreRule { Id = orphan, RootId = 2, CheckId = "tech.robots.exists", Reason = "x", CreatedBy = "x" });
+        await db.SaveChangesAsync();
+        host.SignIn(true, 2);
+        Assert.Equal(NotFound, (await client.DeleteAsync($"{Rules}/{orphan}")).StatusCode);
+        host.SignIn(true, -1);
+        Assert.Equal(NoContent, (await client.DeleteAsync($"{Rules}/{orphan}")).StatusCode);
     }
 }
