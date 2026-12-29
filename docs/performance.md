@@ -95,6 +95,18 @@ The same protocol after reports became streams and results started to keep the d
 
 The additional request reads robots.txt, which the score uses to recognize a site closed to search. The audit time and the number of SQL commands did not change. All checks of limits, cancellation, recovery and retention passed.
 
+## Every check on SQL Server, December 30, 2026
+
+`--full-audit` runs every check that needs no external provider, 90 at the time, against loopback pages and SQL Server 2022 in Docker. See [the command](testing.md#synthetic-load). The machine also ran builds and tests during the two larger audits.
+
+| Pages | Seconds | HTTP | Peak RSS MiB | Results | Check errors | Duplicate rows |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 12.9 | | | 7,020 | 0 | 0 |
+| 1,000 | 168.6 | 6,024 | 353 | 70,020 | 0 | 0 |
+| 10,000 | 1,599.3 | 52,145 | 1,670 | 700,020 | 30,003 | 0 |
+
+At 10,000 pages the texts did not fit in the 128 MiB of the duplicate index, and the checks of unique titles, unique descriptions and similar texts failed on every page. Titles and descriptions no longer depend on the texts, so only `content.duplicate` ends with an error at this size. Three checks that read every sitemap address, `tech.http.status-4xx`, `tech.http.status-5xx` and `tech.sitemap.index-bloat`, reached the five-minute limit of one check. Raise `Engine.CheckTimeoutMinutes` for sites of this size.
+
 ## Large reports
 
 Measured on December 29, 2026 with SQL Server 2022 in a Docker container limited to 6 GB on Apple Silicon (x64 emulation), .NET 10, Release. Two generated runs of the same size are compared. Every tenth check fails and a finding holds from 1 to 50 affected elements. The client reads responses over loopback. Heap growth is the largest managed heap size seen during the request minus the size before it, sampled every 20 ms. Each step ran once, so treat differences of a few tens of percent as noise.

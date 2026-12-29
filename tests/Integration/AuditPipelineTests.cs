@@ -60,8 +60,8 @@ public sealed class AuditPipelineTests
         var db = services.GetRequiredService<AuditDbContext>();
         Assert.Equal(run.Id, await db.AuditRuns.Select(r => r.Id).SingleAsync(ct));
         var rows = await db.AuditRunCheckResults.AsNoTracking().ToListAsync(ct);
-        Assert.Equal(75 * 3 + 13 + 4 + 7, rows.Count);
-        Assert.Equal(99, rows.Select(r => r.CheckId).Distinct().Count());
+        Assert.Equal(77 * 3 + 16 + 7 + 7, rows.Count);
+        Assert.Equal(107, rows.Select(r => r.CheckId).Distinct().Count());
         Assert.All(rows, row =>
         {
             Assert.Equal(run.Id, row.AuditRunId);
@@ -73,7 +73,7 @@ public sealed class AuditPipelineTests
         foreach (var id in new[] { 1, 2, 3 })
         {
             var page = rows.Where(r => r.DocumentId == id).ToList();
-            Assert.Equal(75, page.Select(r => r.CheckId).Distinct().Count());
+            Assert.Equal(77, page.Select(r => r.CheckId).Distinct().Count());
             Assert.All(page, r => Assert.Equal($"{client.BaseAddress}{id}", r.PageUrl));
             var title = Assert.Single(page, r => r.CheckId == "onpage.title.exists");
             Assert.Equal(id == 1 ? AuditStatus.Failed : AuditStatus.Passed, title.Status);
@@ -200,7 +200,7 @@ public sealed class AuditPipelineTests
             new AuditOptions { Full = true, IncludeGeo = true, IncludePerformance = true, CheckTimeoutMinutes = 0 });
         Assert.Equal(AuditRunStatus.Completed, run.Status);
         var rows = await scope.ServiceProvider.GetRequiredService<ICheckResultRepository>().GetByRunAsync(run.Id, default);
-        Assert.Equal(75 * 8 + 24, rows.Count);
+        Assert.Equal(77 * 8 + 30, rows.Count);
         Assert.Equal(rows.Count, run.TotalChecks);
         Assert.All(rows, r =>
         {

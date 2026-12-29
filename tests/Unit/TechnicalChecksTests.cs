@@ -11,10 +11,10 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Tests;
 public sealed class TechnicalChecksTests
 {
     [Fact]
-    public void RegistrationProvidesTwentyOneDistinctTransientChecks()
+    public void RegistrationProvidesDistinctTransientChecks()
     {
         var services = new ServiceCollection().AddTechnicalChecks();
-        services.Should().HaveCount(21).And.OnlyContain(s => s.Lifetime == ServiceLifetime.Transient);
+        services.Should().HaveCount(27).And.OnlyContain(s => s.Lifetime == ServiceLifetime.Transient);
         using var provider = services.BuildServiceProvider();
         var checks = provider.GetServices<IAuditCheck>().ToList();
         checks.Should().OnlyHaveUniqueItems(c => c.Id);

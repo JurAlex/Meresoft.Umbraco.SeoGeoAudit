@@ -10,6 +10,9 @@ internal sealed class PageSignals
 {
     private readonly ConcurrentDictionary<string, PageState> pages = new(StringComparer.Ordinal);
 
+    /// <summary>Collects the links of the pages when a check of this run needs them.</summary>
+    internal LinkGraph? Graph { get; set; }
+
     internal void Track(string url) => pages.TryAdd(new Uri(url).AbsoluteUri, PageState.Unread);
 
     internal PageState State(string url) => pages.GetValueOrDefault(new Uri(url).AbsoluteUri);
@@ -27,12 +30,13 @@ internal sealed class PageSignals
             return;
         }
         var noindex = TechnicalHelpers.HasDirective(response, "noindex");
-        if (!noindex)
+        if (!noindex || Graph != null)
         {
             try
             {
                 using var document = TechnicalHelpers.ParseHtml(await response.Content.ReadAsStringAsync(ct));
-                noindex = TechnicalHelpers.HasNoindex(document);
+                noindex |= TechnicalHelpers.HasNoindex(document);
+                Graph?.Collect(uri, response.RequestMessage?.RequestUri ?? uri, document);
             }
             catch (InvalidOperationException)
             {

@@ -9,6 +9,15 @@
 - Findings can be ignored for a page, a document type or a site, with a reason and an optional end date. They return after that date.
 - Audit profiles can be created and changed in Settings, including limits and the severity of page checks.
 - **Fix in Umbraco** also covers missing main headings, content length, image alternatives, link texts and broken links when the affected text comes from a mapped field.
+- Links between pages: pages that nothing links to, pages with a single link and pages more than three clicks from the home page.
+- Addresses: a missing page must answer HTTP 404, and a site or a page must not open at two addresses that differ in www or a trailing slash.
+- Open Graph images must open as pictures. Broken links to other sites are found when `Scope.CheckExternalLinks` is on. It is off by default.
+- The eight new checks are recommendations and do not change the score.
+
+### Changes
+
+- On large sites, long texts no longer stop the checks of unique titles and descriptions. Only the comparison of texts ends with an error.
+- The document widget no longer misses a page audit that ends while its report is being read.
 
 ## [1.0.0]
 

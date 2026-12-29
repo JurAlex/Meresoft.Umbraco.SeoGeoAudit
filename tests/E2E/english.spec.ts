@@ -17,7 +17,7 @@ test('English resources cover the registry and preserve template arguments', () 
             }
         }
     }
-    expect(ids.size).toBe(99);
+    expect(ids.size).toBe(107);
     for (const [key, value] of Object.entries(english)) {
         expect(value.trim()).not.toBe('');
         expect(value.match(/\{\d+\}/g)).toEqual(key.match(/\{\d+\}/g));

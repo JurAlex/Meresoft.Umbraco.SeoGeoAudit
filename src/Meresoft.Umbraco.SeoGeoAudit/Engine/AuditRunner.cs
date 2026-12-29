@@ -196,10 +196,14 @@ public sealed class AuditRunner(
                 var first = true;
                 var psi = seo.Integrations.PageSpeedInsights;
                 var slots = 0;
+                var closing = checks.Where(c => CheckScopes.AfterCrawl(c.Id)).ToArray();
+                var graph = closing.Length > 0 ? cache.Pages.Signals.Graph = new LinkGraph() : null;
+                var ends = new List<Crawler.Target>();
                 var truncated = await crawler.CrawlAsync(options, async target =>
                 {
                     pages++;
                     blockers.Track(target.Root.Id, target.Domain, target.Culture, target.Url);
+                    graph?.Add(new LinkGraph.Page(target.Url, target.Root.Id, target.Domain, target.Home));
                     var profile = profiles.For(target.Page.ContentType.Alias);
                     if (progress != null) Interlocked.Increment(ref progress.Planned);
                     var psiReason = !psi.Enabled ? "PageSpeed Insights disabled"
@@ -208,6 +212,7 @@ public sealed class AuditRunner(
                     {
                         foreach (var check in groups[area])
                         {
+                            if (CheckScopes.AfterCrawl(check.Id)) continue;
                             var work = Work.For(check, area, target);
                             if (check.Id is "perf.lcp" or "perf.inp" or "perf.cls" or "perf.fcp" or "perf.ttfb")
                                 work = work with { SkipReason = psiReason };
@@ -221,7 +226,11 @@ public sealed class AuditRunner(
                     if (first && options.SiteId == null) Queue(CheckScope.Installation);
                     first = false;
                     if (domains.Add(target.Domain)) Queue(CheckScope.Domain);
-                    if (roots.Add((target.Root.Id, target.Domain))) Queue(CheckScope.Root);
+                    if (roots.Add((target.Root.Id, target.Domain)))
+                    {
+                        Queue(CheckScope.Root);
+                        ends.Add(target);
+                    }
                     Queue(CheckScope.Page);
                     if (progress != null)
                     {
@@ -238,6 +247,20 @@ public sealed class AuditRunner(
                 }, token);
                 if (truncated) run.ErrorMessage = $"Truncated: MaxPagesPerRun={seo.Engine.MaxPagesPerRun}";
                 await FlushAsync();
+                if (graph != null)
+                {
+                    using var http = cache.Client(options.Culture ?? "en-US");
+                    if (!truncated)
+                        await graph.CompleteAsync(http, url => cache.Pages.Signals.State(url) == PageState.Unread,
+                            uri => seo.Scope.ExcludePaths.Any(path => Crawler.MatchesPath(uri.AbsolutePath, path)), cache.Links.Start(), token);
+                    foreach (var target in ends)
+                        batch.AddRange(closing.Select(check => Work.For(check, CheckScope.Root, target) with
+                        {
+                            SourceRootId = Security.AuditAccess.Root(target.Page),
+                            SkipReason = truncated ? "The audit stopped at the page limit, so some links are unknown" : null
+                        }));
+                    await FlushAsync();
+                }
                 Limit(await blockers.FinishAsync(token), blockers.Sites);
             }
             else

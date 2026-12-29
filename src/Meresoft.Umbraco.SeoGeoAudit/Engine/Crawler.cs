@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.Routing;
+using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Services.Navigation;
 using Umbraco.Cms.Core.Web;
 using Umbraco.Extensions;
@@ -42,7 +43,7 @@ public sealed class Crawler(
         }
     }
 
-    internal sealed record Target(IPublishedContent Page, IPublishedContent Root, string Url, string Domain, string Culture);
+    internal sealed record Target(IPublishedContent Page, IPublishedContent Root, string Url, string Domain, string Culture, bool Home = false);
 
     // Await the consumer before visiting more nodes so a full audit need not retain the entire tree.
     internal async Task<bool> CrawlAsync(AuditOptions options, Func<Target, Task> consume, CancellationToken ct)
@@ -55,6 +56,8 @@ public sealed class Crawler(
         var urls = services.GetRequiredService<IPublishedUrlProvider>();
         var discovery = services.GetRequiredService<IOptions<SiteDiscoveryOptions>>().Value;
         var seen = new HashSet<(int, int, string, string)>();
+        // A site usually starts at its tree root. A bound domain or path starts a site or a language deeper in the tree.
+        var bound = (await services.GetRequiredService<IDomainService>().GetAllAsync(false)).Select(d => d.RootContentId).ToHashSet();
         bool truncated = false;
 
         foreach (var site in await SiteDiscovery.ReadAsync(services, ct))
@@ -83,7 +86,8 @@ public sealed class Crawler(
                 {
                     if (!seen.Add((root.Id, node.Id, culture ?? "en-US", url))) continue;
                     if (seen.Count > seo.Engine.MaxPagesPerRun) { truncated = true; return; }
-                    await consume(new Target(node, root, url, uri.GetLeftPart(UriPartial.Authority), culture ?? "en-US"));
+                    await consume(new Target(node, root, url, uri.GetLeftPart(UriPartial.Authority), culture ?? "en-US",
+                        Security.AuditAccess.Root(node) == node.Id || bound.Contains(node.Id) || uri.AbsolutePath == "/"));
                 }
             }
 

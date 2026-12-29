@@ -10,9 +10,9 @@ var registry = new AuditCheckRegistry(services.GetServices<IAuditCheck>());
 var checks = registry.GetAll().OrderBy(c => c.Category).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
 var assembly = typeof(AuditCheckRegistry).Assembly;
 var concrete = assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract).ToArray();
-if (checks.Count != 99 || !concrete.Where(typeof(IAuditCheck).IsAssignableFrom).ToHashSet()
+if (checks.Count != 107 || !concrete.Where(typeof(IAuditCheck).IsAssignableFrom).ToHashSet()
     .SetEquals(checks.Select(c => c.GetType())))
-    throw new InvalidOperationException("The assembly and registry must contain the same 99 checks.");
+    throw new InvalidOperationException("The assembly and registry must contain the same 107 checks.");
 
 const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
 var classifier = assembly.GetType(typeof(AuditRunner).Namespace + ".FindingClassification", true)!;
@@ -111,14 +111,19 @@ tech.canonical.conflict Fail on multiple canonical links or when a single canoni
 tech.canonical.self Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate. Not applicable when tech.canonical.target reports the same URL.
 tech.canonical.target Take the single canonical URL on the same host. One equal to the final page URL passes without a request. Otherwise read it once per run without following redirects and fail on HTTP 400 or above, a redirect or noindex. Not applicable to a missing, repeated or external canonical and to an audited page whose failure tech.http.page-status reports. Skip on HTTP 429 or no answer.
 tech.domains.multisite With two or more cultures, require an assigned non-wildcard domain for each culture. Use root cultures when available, otherwise configured languages. Skip a single culture.
+tech.host.www Request the home page at the same host with www added or removed. Pass when it redirects to the main host or names another address in its canonical link. Not applicable to IP addresses, custom ports and hosts without a dot, and when the variant does not answer or shows no page.
 tech.hreflang.present With two or more cultures require at least one alternate link with a hreflang attribute. Skip a single culture.
 tech.hreflang.reciprocal Each declared alternate language link must resolve to HTTP(S), return a successful GET and have an alternate language link back to this page. No alternates means no reciprocity failure.
 tech.http.page-status Open every audited page with GET. Fail on HTTP 400 or above, a redirect loop or a redirect from HTTPS to HTTP and show the redirects. Skip on HTTP 429. A network failure is an execution error. Other checks do not report the same failure again.
 tech.http.redirect-chain Follow HEAD redirects with Location (301, 302, 303, 307 and 308). Fail above one hop. Stop on a repeated URL or after 50 hops. Not applicable to a loop or a redirect to HTTP that tech.http.page-status reports.
+tech.http.soft-404 Request a random address that does not exist. Pass on HTTP 404 or 410. Fail on a successful answer, also after a redirect, and on HTTP 500 or above. Skip other answers.
 tech.http.status-4xx Send HEAD requests to sitemap locations. Fail on the first status from 400 through 499, even if a browser GET succeeds. Audited pages are left to tech.http.page-status.
 tech.http.status-5xx Send HEAD requests to sitemap locations. Fail on the first status from 500 through 599. Audited pages are left to tech.http.page-status.
 tech.https.final Require a final HTTPS request URI after following HEAD redirects. This checks the scheme separately from the response status.
 tech.https.mixed-content On HTTPS pages fail on an explicit http:// source in img, script or iframe, or href in link. Skip HTTP pages.
+tech.links.depth List pages more than three clicks from the home page and linked pages that no path from it reaches. Links are collected as described in tech.links.orphans.
+tech.links.inbound List pages that exactly one other page links to. Links are collected as described in tech.links.orphans.
+tech.links.orphans List pages that no other page links to. Collected from the HTML of all audited pages at the end of a site audit. Scheme, letter case, trailing slash and fragment do not matter, and a link with parameters also counts for the page without them. Up to 500 other internal addresses without rel="nofollow", such as later pages of a list, are opened to read their links. Home pages, noindex pages and pages that do not open are not reported. Skip when the audit stopped at the page limit, the home page has no links in its HTML, or links remain unread and there would be a finding.
 tech.meta-robots.follow Fail when a robots meta tag or an X-Robots-Tag response header contains nofollow or none. Links with rel="nofollow" belong to onpage.links.nofollow-internal.
 tech.meta-robots.noindex Skip excluded paths. Fail on noindex or none in robots metadata or any X-Robots-Tag response header.
 tech.robots.exists Require HTTP 200 from /robots.txt and a media type containing text.
@@ -128,6 +133,7 @@ tech.sitemap.consistency Each sitemap location must be an absolute URL outside e
 tech.sitemap.exists Require HTTP 200 from /sitemap.xml and a media type containing xml.
 tech.sitemap.index-bloat Fail when more than 5% of sitemap URLs have noindex in HTML metadata. An empty set counts as zero. Response headers are checked separately on individual pages.
 tech.sitemap.valid Require parseable XML with a sitemapindex root or a urlset root whose namespace contains sitemaps.org/schemas/sitemap. A DTD is rejected. Sitemap consumers follow same-host HTTP(S) child maps once each, up to 500 files, and record an error beyond that.
+tech.url.trailing-slash Take the first three sitemap pages of this host without a file extension or a query. Request each with the trailing slash added or removed. Pass when the variant does not open, redirects or names the main address in its canonical link. Not applicable without a readable sitemap or suitable pages.
 onpage.breadcrumbs Require a nav with aria-label="breadcrumb" or a BreadcrumbList type in JSON-LD.
 onpage.charset Require a nonblank meta charset or a content-type http-equiv declaration specifying a charset within the first 1,024 response bytes.
 onpage.description.exists Require nonempty trimmed content in meta name="description".
@@ -141,9 +147,11 @@ onpage.images.alt-empty Fail on an empty alt string unless role="presentation" o
 onpage.images.alt-missing Fail on an absent alt attribute unless role="presentation". The header and footer exception applies only to explicitly empty alt text.
 onpage.lang.attribute Compare the part before the first hyphen of HTML lang and the page culture, ignoring case. Use the site default when culture is blank. Skip if neither culture is available.
 onpage.links.anchors Require trimmed internal anchor text of at least three characters. Reject click here, read more, here, this, link and more, ignoring case.
+onpage.links.broken-external Not applicable unless `Scope.CheckExternalLinks` is on. Request links to other hosts with HEAD and confirm with GET, following redirects. Fail only on HTTP 404 or 410, or when the domain does not exist while another site answered. Sites often refuse automated requests, so HTTP 401, 403, 429, 5xx and no answer within 15 seconds are not findings. Skip when no site gave a clear answer. Private addresses are never requested.
 onpage.links.broken-internal Request every link and image on the same host and port, except excluded paths, with HEAD. Confirm HTTP 400 or above with GET. Each address is requested once per run, and pages already read are not requested. HTTP 401 and 403 count as existing. Skip when some addresses did not answer, answered HTTP 429 or were left out for lack of time and no broken one was found. Links to audited pages that report their own failure are left out. Other hosts are never requested.
 onpage.links.internal-count Require at least `MinInternalLinks` anchors (default 3) whose href resolves to the same host. Repeated destinations count separately.
 onpage.links.nofollow-internal Fail on a same-host link with a nofollow rel token, ignoring case.
+onpage.og.image Require a full http(s) address in og:image or og:image:url that opens with an image media type other than SVG. Only the headers are read. An image on another host is requested when `Scope.CheckExternalLinks` is on, otherwise the check is not applicable, as without the tag. Skip when there is no clear answer.
 onpage.og.tags Require nonblank content for all three Open Graph properties og:title, og:description and og:image.
 onpage.title.exists Require nonempty trimmed title text.
 onpage.title.keyword-position Require the first whitespace-separated title token to occur in an H1 or meta description as a case-insensitive substring. Not applicable without a title, or when the page has neither an H1 nor a description.

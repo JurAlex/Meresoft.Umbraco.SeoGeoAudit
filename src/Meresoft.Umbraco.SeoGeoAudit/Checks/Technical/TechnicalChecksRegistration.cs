@@ -30,6 +30,12 @@ public static class TechnicalChecksRegistration
         s.AddTransient<IAuditCheck, DomainsMultisiteCheck>();
         s.AddTransient<IAuditCheck, HreflangPresentCheck>();
         s.AddTransient<IAuditCheck, HreflangReciprocalCheck>();
+        s.AddTransient<IAuditCheck, SoftNotFoundCheck>();
+        s.AddTransient<IAuditCheck, HostVariantCheck>();
+        s.AddTransient<IAuditCheck, TrailingSlashCheck>();
+        s.AddTransient<IAuditCheck, OrphanPagesCheck>();
+        s.AddTransient<IAuditCheck, PageDepthCheck>();
+        s.AddTransient<IAuditCheck, SingleLinkCheck>();
         return s;
     }
 }

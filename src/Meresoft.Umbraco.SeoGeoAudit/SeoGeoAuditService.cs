@@ -104,7 +104,7 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             var ignored = await IgnoredFindings.LoadAsync(db, deadline.Token);
             var home = ctx.With(target.HomeUrl, ctx.Thresholds);
             var errors = new CheckErrorLog(logger, run.Id);
-            var checks = registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).ToArray();
+            var checks = registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation && !CheckScopes.AfterCrawl(c.Id)).ToArray();
             var rows = new AuditRunCheckResult[checks.Length];
             var progress = state.Progress;
             if (progress != null) progress.PlannedChecks = checks.Length;

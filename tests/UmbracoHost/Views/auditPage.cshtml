@@ -1,6 +1,13 @@
 @inherits Umbraco.Cms.Web.Common.Views.UmbracoViewPage
+@using Umbraco.Extensions
 <!doctype html>
 <html lang="@System.Globalization.CultureInfo.CurrentUICulture.Name">
 <head><title>@Model.Name</title></head>
-<body><main><h1>@Model.Name</h1></main></body>
+<body><main><h1>@Model.Name</h1>
+@* Only French pages link to their children, so the English child has no links. *@
+@if (System.Globalization.CultureInfo.CurrentUICulture.Name == "fr-FR")
+{
+    foreach (var child in Model.Children()) { <a href="@child.Url()">@child.Name</a> }
+}
+</main></body>
 </html>

@@ -1,7 +1,7 @@
 {
   "$schema": "https://marketplace.umbraco.com/umbraco-marketplace-schema.json",
   "Title": "Meresoft SEO GEO Audit",
-  "Description": "A free, read-only SEO and GEO audit for Umbraco 17: 99 checks for search engines and AI answers, findings grouped by cause, a dashboard, history, exports and an audit tab on every document.",
+  "Description": "A free, read-only SEO and GEO audit for Umbraco 17: 107 checks for search engines and AI answers, findings grouped by cause, a dashboard, history, exports and an audit tab on every document.",
   "AuthorDetails": {
     "Name": "Meresoft",
     "Description": "Open source tools for Umbraco.",
@@ -31,7 +31,7 @@
   "Screenshots": [
     {
       "ImageUrl": "https://raw.githubusercontent.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/01-cover.png",
-      "Caption": "One package: 99 read-only checks, the likely cause and the affected pages in the backoffice."
+      "Caption": "One package: 107 read-only checks, the likely cause and the affected pages in the backoffice."
     },
     {
       "ImageUrl": "https://raw.githubusercontent.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/02-dashboard.png",
