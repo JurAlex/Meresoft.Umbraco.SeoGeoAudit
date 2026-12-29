@@ -1,5 +1,6 @@
 import { expect, test } from './host';
 
+const supplied = (name: string) => ({ name, exclude: [] as string[], thresholds: {}, severities: {}, source: 'Supplied', removable: false });
 const score = { healthScore: 30, hasScore: true, coverage: 100 };
 
 test('A closed site shows the reason next to its limited score', async ({ mount, page }) => {
@@ -41,8 +42,7 @@ test('Settings assign a profile to a document type', async ({ mount, page }) => 
             return route.fulfill({ status: 204 });
         }
         return route.fulfill({ json: { types: ['article', 'contactPage'], file: { article: 'article' }, saved, profiles: [
-            { name: 'default', exclude: [], thresholds: {} }, { name: 'article', exclude: [], thresholds: {} },
-            { name: 'contact', exclude: ['content.thin'], thresholds: {} }] } });
+            supplied('default'), supplied('article'), { ...supplied('contact'), exclude: ['content.thin'] }], checks: [], thresholds: {} } });
     });
     await mount('settings');
     const form = page.locator('seogeoaudit-settings form').filter({ hasText: 'Audit profiles' });

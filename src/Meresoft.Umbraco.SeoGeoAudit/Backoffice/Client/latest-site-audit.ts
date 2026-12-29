@@ -2,6 +2,7 @@ import { priorityBar, label, limits } from './priorities.js';
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit';
 import { AuditApi, localDate, type PageResponse, type ProblemDto, type ProblemPlace, type ResultDto, type ResultsFilter, type RunDto } from './audit-api.js';
 import { resolution, breakdown } from './resolution.js';
+import { Ignoring, ignoreStyles } from './ignore.js';
 import { checkTitle, t } from './localization.js';
 
 type Group = 'Umbraco' | 'Developer' | 'Recommendation' | 'NotApplicable' | 'Error' | 'Passed' | 'Skipped' | 'All';
@@ -56,7 +57,8 @@ export class LatestSiteAudit {
 
     constructor(private api: AuditApi, private update: () => void, private run: RunDto,
         private pages: number, private site: string, private siteName: (id: number) => string,
-        private scope: { siteId?: number; categories: string[] }, private checks: string[], private history = false) {}
+        private scope: { siteId?: number; categories: string[] }, private checks: string[], private history = false,
+        private ignoring = new Ignoring(api, update)) {}
 
     cancel() {
         this.request?.abort();
@@ -215,6 +217,7 @@ export class LatestSiteAudit {
             <code>${r.checkId}</code> · ${r.durationMs} ms
             ${resolution(r)}
             ${this.measurements(r)}
+            ${this.ignoring.form(r)}
             ${r.documentKey ? html`<a href=${'/umbraco/section/content/workspace/document/edit/' + r.documentKey}>Open document</a>` : nothing}
         </details>`;
     }
@@ -296,7 +299,7 @@ export class LatestSiteAudit {
     }
 }
 
-export const reportStyles = css`
+export const reportStyles = css`${ignoreStyles}
     .latest{display:block;grid-column:1/-1;scroll-margin-top:24px}
     .latest .filters,.latest footer{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
     .priorities{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}

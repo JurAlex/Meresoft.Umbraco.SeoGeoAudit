@@ -137,7 +137,7 @@ dotnet test tests/RealHost
 npx playwright test --config tests/E2E/real/playwright.config.ts
 ```
 
-The SQL test replays the nine migration sources in order under unique table names inside a rolled-back transaction. It inserts a legacy report after InitialCreate and checks it after the upgrade. This tests SQL compatibility and data preservation. The existing Umbraco installation already has the latest schema, so its migration tracking key is left alone. A persisted site report and versioned snapshot must survive a restart. Separate tests exercise a two-process lease, stale run recovery and batched retention. The browser test uses the local administrator. Access restrictions and multiple sites are covered by the integration tests with simulated identities and trees.
+The SQL test replays the ten migration sources in order under unique table names inside a rolled-back transaction. It inserts a legacy report after InitialCreate and checks it after the upgrade. This tests SQL compatibility and data preservation. The existing Umbraco installation already has the latest schema, so its migration tracking key is left alone. A persisted site report and versioned snapshot must survive a restart. Separate tests exercise a two-process lease, stale run recovery and batched retention. The browser test uses the local administrator. Access restrictions and multiple sites are covered by the integration tests with simulated identities and trees.
 
 ## Synthetic load
 

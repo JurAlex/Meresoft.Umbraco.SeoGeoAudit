@@ -52,6 +52,13 @@ export interface ResultDto {
     scope?: string;
     detailsJson: string | null;
     durationMs: number;
+    ignoreScopes?: IgnoreScope[];
+}
+
+export type IgnoreScope = 'Page' | 'DocumentType' | 'Site';
+export interface IgnoredDto {
+    id: string; siteId: number; checkId: string; documentType: string | null; documentId: number | null; documentKey?: string | null;
+    documentName?: string | null; reason: string; expiresAtUtc: string | null; createdAtUtc: string; createdBy: string; expired: boolean;
 }
 
 /** Pages of one document type and template. Template ID 0 means no template. */
@@ -121,21 +128,28 @@ export async function unavailable(response: Response): Promise<string | undefine
 export class AuditApi {
     constructor(private readonly token: () => Promise<string>) {}
 
-    async request<T>(path: string, signal?: AbortSignal, body?: RunAuditRequest): Promise<T> {
+    async request<T>(path: string, signal?: AbortSignal, body?: object, method = body ? 'POST' : 'GET'): Promise<T> {
         const token = await this.token();
         if (!token) throw new Error(t('Sign in to the backoffice to continue.'));
         const headers = new Headers({ Authorization: 'Bearer ' + token, Accept: 'application/json' });
         if (body) headers.set('Content-Type', 'application/json');
         const response = await fetch(root + path, {
-            method: body ? 'POST' : 'GET', headers, signal, cache: 'no-store',
+            method, headers, signal, cache: 'no-store',
             body: body ? JSON.stringify(body) : undefined,
         });
         if (!response.ok) {
             if (response.status === 401) throw new Error(t('Session expired. Sign in again.'));
             if (response.status === 403) throw new Error(t('You do not have permission for this action.'));
+            if (response.status === 400 || response.status === 409) {
+                // The reason arrives as plain text or as a JSON string, depending on the formatters of the site.
+                const text = await response.text();
+                let reason: unknown = text;
+                try { reason = JSON.parse(text); } catch { /* plain text */ }
+                if (typeof reason === 'string' && reason) throw new Error(reason);
+            }
             throw new Error(await unavailable(response) ?? t('Audit request failed (HTTP {0}).', response.status));
         }
-        return response.json();
+        return response.status === 204 ? undefined as T : response.json();
     }
 
     runs(filter: RunsFilter = {}, signal?: AbortSignal) {

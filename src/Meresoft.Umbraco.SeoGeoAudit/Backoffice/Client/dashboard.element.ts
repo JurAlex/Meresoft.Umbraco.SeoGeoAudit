@@ -1,5 +1,6 @@
 import { priorities, label, limits } from './priorities.js';
 import { LatestSiteAudit, reportStyles } from './latest-site-audit.js';
+import { Ignoring } from './ignore.js';
 import { t, num, checkTitle } from './localization.js';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth';
@@ -16,6 +17,7 @@ interface Progress { processed: number; planned: number; status: string; canCanc
 @customElement('seogeoaudit-dashboard')
 export default class DashboardElement extends UmbLitElement {
     private readonly api = new AuditApi(async () => (await this.getContext(UMB_AUTH_CONTEXT))?.getLatestToken() ?? '');
+    private readonly ignoring = new Ignoring(this.api, () => this.requestUpdate());
     private request?: AbortController;
     private timer?: number;
     private report?: LatestSiteAudit;
@@ -111,7 +113,7 @@ export default class DashboardElement extends UmbLitElement {
             this.report = run ? new LatestSiteAudit(this.api, () => this.requestUpdate(), run, report.pageCount,
                 this.singleSite?.name ?? (this.siteId ? this.siteName(this.siteId) : 'All sites'), id => this.siteName(id),
                 { siteId: this.siteId, categories: [...this.categories] },
-                [...this.categories].flatMap(c => scope.categories[c]).sort()) : undefined;
+                [...this.categories].flatMap(c => scope.categories[c]).sort(), false, this.ignoring) : undefined;
             void this.report?.load();
         } catch (error) {
             if (signal.aborted) return;
@@ -319,6 +321,7 @@ export default class DashboardElement extends UmbLitElement {
                 ${this.report?.render(this.running || !!this.error)}
                 ${this.ranking(t('Top 10 problems'), this.problems, t('No failed checks.'))}
                 ${this.ranking(t('Top 10 pages by issues'), this.pages, t('No page-level failures.'))}
+                ${this.ignoring.list(id => this.siteName(id))}
             </main>`}
         `;
     }

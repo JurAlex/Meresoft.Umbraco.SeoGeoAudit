@@ -25,7 +25,7 @@ public sealed class MigrationPlanTests
         Assert.Single(Steps(string.Empty), Grant);
         // Every state that a released or preview version could have stored.
         foreach (var state in new[] { "InitialCreate", "ResultScopes", "ScoreMetrics", "AuditLifecycle",
-                     "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles", "ResultTemplates" })
+                     "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles", "ResultTemplates", "IgnoreRules" })
             Assert.DoesNotContain(Grant, Steps("Meresoft.SeoGeoAudit." + state));
     }
 }

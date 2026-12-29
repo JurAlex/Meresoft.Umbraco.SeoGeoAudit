@@ -37,7 +37,7 @@ internal static class Preview
                 await cmd.ExecuteNonQueryAsync(ct);
             }
             foreach (var migration in new[] { "InitialCreate", "ResultScopes", "ScoreMetrics", "AuditLifecycle",
-                         "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles", "ResultTemplates" })
+                         "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles", "ResultTemplates", "IgnoreRules" })
             {
                 var source = await File.ReadAllTextAsync(Path.Combine(root, "src/Meresoft.Umbraco.SeoGeoAudit/Data/Migrations",
                     migration + ".cs"), ct);
@@ -65,7 +65,7 @@ internal static class Preview
         {
             Assert.Contains("<h1", await http.GetStringAsync("/",ct));
             await using var cmd = new SqlCommand("""
-                IF (SELECT COUNT(*) FROM sys.tables WHERE name LIKE 'SeoGeoAudit%') <> 7
+                IF (SELECT COUNT(*) FROM sys.tables WHERE name LIKE 'SeoGeoAudit%') <> 8
                     THROW 50000, 'Unexpected schema', 1;
                 IF EXISTS (SELECT 1 FROM SeoGeoAuditRuns WHERE Status=0)
                     THROW 50001, 'An audit is active', 1;

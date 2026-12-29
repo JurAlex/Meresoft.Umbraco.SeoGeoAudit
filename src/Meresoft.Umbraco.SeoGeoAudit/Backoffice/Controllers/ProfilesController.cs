@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
+using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
@@ -13,17 +15,27 @@ using Umbraco.Cms.Core.Services;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
-/// <summary>Assigns audit profiles to document types. Profiles themselves are defined in configuration.</summary>
+/// <summary>Defines audit profiles and assigns them to document types.</summary>
 [Authorize(Policy = SeoGeoAuditPermissions.Settings)]
 [Route("umbraco/management/api/v1/seogeoaudit/settings/profiles")]
 public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profiles, IOptions<ProfileOptions> file,
+    IValidateOptions<ProfileOptions> validator, IAuditCheckRegistry registry, IOptions<SeoGeoAuditOptions> options,
     IContentTypeService documents, IBackOfficeSecurityAccessor security, DistributedCache servers) : AuditControllerBase
 {
     [HttpGet]
     public IActionResult Get() => Ok(new
     {
         types = documents.GetAll().Select(t => t.Alias).Distinct().Order(),
-        profiles = profiles.Current.All.Select(p => new { p.Name, exclude = p.Exclude.Order(StringComparer.Ordinal), p.Thresholds }),
+        profiles = profiles.Current.All.Select(p => new
+        {
+            p.Name, exclude = p.Exclude.Order(StringComparer.Ordinal), p.Thresholds,
+            severities = p.Severities.ToDictionary(s => s.Key, s => s.Value.ToString()),
+            source = profiles.SavedDefinitions.Contains(p.Name) ? "Settings" : InFile(p.Name) ? "Configuration" : "Supplied",
+            removable = !InFile(p.Name) && !ProfileSet.IsSupplied(p.Name)
+        }),
+        checks = registry.GetAll().Where(c => CheckScopes.IsPage(c.Id)).OrderBy(c => c.Id, StringComparer.Ordinal)
+            .Select(c => new { c.Id, severity = c.Severity.ToString() }),
+        thresholds = AuditRunner.BuildThresholds(options.Value).ToDictionary(t => t.Key, t => int.Parse(t.Value, CultureInfo.InvariantCulture)),
         file = file.Value.DocumentTypes, saved = profiles.Saved
     });
 
@@ -40,13 +52,64 @@ public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profi
         {
             if (row != null) db.Remove(row);
         }
-        else
+        else Store(row, key, JsonSerializer.Serialize(profiles.Current.Named(profile).Name), user.Id);
+        return await ApplyAsync(ct);
+    }
+
+    /// <summary>A complete profile. It replaces the supplied one or the one from the file with the same name.</summary>
+    public sealed record Definition(string[]? Exclude, Dictionary<string, int>? Thresholds, Dictionary<string, string>? Severities);
+
+    [HttpPut("definitions/{name}")]
+    public async Task<IActionResult> Define(string name, Definition input, CancellationToken ct)
+    {
+        if (security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
+        var definition = new ProfileDefinition { Exclude = input.Exclude };
+        foreach (var (key, value) in input.Thresholds ?? []) definition.Thresholds[key] = value;
+        foreach (var (id, value) in input.Severities ?? [])
         {
-            if (row == null) db.Add(row = new AuditSetting { Id = Guid.NewGuid(), Key = key, ValueJson = "" });
-            row.ValueJson = JsonSerializer.Serialize(profiles.Current.Named(profile).Name);
-            row.UpdatedAtUtc = DateTime.UtcNow;
-            row.UpdatedByUserId = user.Id;
+            // Numbers would pass Enum.TryParse.
+            if (!Enum.GetNames<AuditSeverity>().Contains(value)) return BadRequest($"Unknown severity '{value}'.");
+            definition.Severities[id] = Enum.Parse<AuditSeverity>(value);
         }
+        name = profiles.Current.Contains(name) ? profiles.Current.Named(name).Name : name.Trim();
+        var checkedOptions = new ProfileOptions();
+        checkedOptions.Definitions[name] = definition;
+        var result = validator.Validate(null, checkedOptions);
+        if (result.Failed) return BadRequest(string.Join(" ", result.Failures));
+        var row = await FindAsync(name, ct);
+        Store(row, DocumentProfiles.DefinitionKey + "." + name, DocumentProfiles.Serialize(definition), user.Id);
+        return await ApplyAsync(ct);
+    }
+
+    /// <summary>Restores the original profile, or removes one that exists in Settings only.</summary>
+    [HttpDelete("definitions/{name}")]
+    public async Task<IActionResult> Reset(string name, CancellationToken ct)
+    {
+        if (await FindAsync(name, ct) is not { } row) return NotFound();
+        var types = profiles.Current.TypesOf(name).ToArray();
+        if (types.Length > 0 && !InFile(name) && !ProfileSet.IsSupplied(name))
+            return Conflict($"The profile is assigned to {string.Join(", ", types)}.");
+        db.Remove(row);
+        return await ApplyAsync(ct);
+    }
+
+    private bool InFile(string name) => file.Value.Definitions.Keys.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    // Names differ from each other in more than case, whatever the collation of the database is.
+    private async Task<AuditSetting?> FindAsync(string name, CancellationToken ct) =>
+        (await db.AuditSettings.Where(s => s.Key.StartsWith(DocumentProfiles.DefinitionKey + ".") && s.SiteId == null && s.Culture == null).ToListAsync(ct))
+        .FirstOrDefault(s => s.Key.Equals(DocumentProfiles.DefinitionKey + "." + name, StringComparison.OrdinalIgnoreCase));
+
+    private void Store(AuditSetting? row, string key, string json, int user)
+    {
+        if (row == null) db.Add(row = new AuditSetting { Id = Guid.NewGuid(), Key = key, ValueJson = "" });
+        row.ValueJson = json;
+        row.UpdatedAtUtc = DateTime.UtcNow;
+        row.UpdatedByUserId = user;
+    }
+
+    private async Task<IActionResult> ApplyAsync(CancellationToken ct)
+    {
         await db.SaveChangesAsync(ct);
         await profiles.LoadAsync(db, ct);
         servers.RefreshAll(SettingsCacheRefresher.Id);

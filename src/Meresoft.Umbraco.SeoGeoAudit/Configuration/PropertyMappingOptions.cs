@@ -15,6 +15,8 @@ public sealed class PropertyMappingOptions
         {
             Title = aliases?.Title ?? ["metaTitle", "seoTitle", "pageTitle"],
             Description = aliases?.Description ?? ["metaDescription", "seoDescription"],
+            Heading = aliases?.Heading ?? ["heading", "pageHeading"],
+            Body = aliases?.Body ?? ["bodyText", "mainContent", "content"],
         };
     }
 }
@@ -24,10 +26,18 @@ public sealed class PropertyAliases
 {
     public string[]? Title { get; set; }
     public string[]? Description { get; set; }
+
+    /// <summary>Fields rendered as the main heading.</summary>
+    public string[]? Heading { get; set; }
+
+    /// <summary>Text and rich text fields rendered as page content.</summary>
+    public string[]? Body { get; set; }
 }
 
 internal sealed class ResolvedAliases
 {
     internal required string[] Title { get; init; }
     internal required string[] Description { get; init; }
+    internal required string[] Heading { get; init; }
+    internal required string[] Body { get; init; }
 }

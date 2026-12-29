@@ -24,6 +24,9 @@ public sealed class ProfileDefinition
 
     /// <summary>Threshold values by name.</summary>
     public Dictionary<string, int> Thresholds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Severity by page check ID. Other checks keep their own.</summary>
+    public Dictionary<string, AuditSeverity> Severities { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Rejects unknown profiles, checks and thresholds at startup.</summary>
@@ -43,9 +46,17 @@ public sealed class ProfileOptionsValidator(IServiceScopeFactory scopes) : IVali
             var path = $"Profiles.Definitions.{key}";
             if (string.IsNullOrWhiteSpace(key) || key.Length > ProfileSet.MaxNameLength)
                 errors.Add($"{path} must have a name of at most {ProfileSet.MaxNameLength} characters.");
-            foreach (var id in definition.Exclude ?? [])
-                if (checks.GetById(id) is not { } check) errors.Add($"{path}.Exclude contains the unknown check '{id}'.");
-                else if (!CheckScopes.IsPage(check.Id)) errors.Add($"{path}.Exclude contains '{id}', which does not check a page.");
+            void PageCheck(string list, string id)
+            {
+                if (checks.GetById(id) is not { } check) errors.Add($"{path}.{list} contains the unknown check '{id}'.");
+                else if (!CheckScopes.IsPage(check.Id)) errors.Add($"{path}.{list} contains '{id}', which does not check a page.");
+            }
+            foreach (var id in definition.Exclude ?? []) PageCheck("Exclude", id);
+            foreach (var (id, severity) in definition.Severities)
+            {
+                PageCheck("Severities", id);
+                if (!Enum.IsDefined(severity)) errors.Add($"{path}.Severities.{id} must be Critical, Warning, Info or Recommendation.");
+            }
             foreach (var (threshold, value) in definition.Thresholds)
                 if (!limits.ContainsKey(threshold)) errors.Add($"{path}.Thresholds contains the unknown threshold '{threshold}'.");
                 else if (value < 0) errors.Add($"{path}.Thresholds.{threshold} must not be negative.");

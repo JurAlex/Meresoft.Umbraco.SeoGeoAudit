@@ -69,6 +69,8 @@ public sealed class AuditRunner(
                     && (options.IncludeGeo || c.Category != AuditCategory.Geo)).ToList();
             var thresholds = BuildThresholds(seo);
             var profiles = documentProfiles.Current;
+            // Rules belong to a site, which only a full audit has.
+            var ignored = options.Full ? await IgnoredFindings.LoadAsync(db, token) : null;
             using var cache = observed = new AuditRunCache(httpFactory.CreateClient("SeoGeoAudit"));
             cache.Links.Limit(TimeSpan.FromMinutes(seo.Engine.AuditTimeoutMinutes), timeout);
             var evaluated = checks.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
@@ -171,12 +173,13 @@ public sealed class AuditRunner(
                     result = CheckResult.Error(ex);
                 }
                 errors.Report(check.Id, work.Url, result.Exception);
+                result = ignored?.Apply(result, check.Id, work.SourceRootId, work.Page?.ContentType.Alias, work.DocumentId) ?? result;
                 if (result.Status == AuditStatus.Failed && work.DocumentId.HasValue)
-                    work.EditorField = await FindingClassification.EditorFieldAsync(ctx, check.Id, workerToken);
+                    work.EditorField = await FindingClassification.EditorFieldAsync(ctx, check.Id, result.DetailsJson, workerToken);
                 return new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run.Id, CheckId = check.Id,
-                    Category = check.Category, Severity = check.Severity,
+                    Category = check.Category, Severity = work.Profile?.Severity(check) ?? check.Severity,
                     DocumentId = work.DocumentId, PageUrl = work.Url,
                     Status = result.Status, Message = result.Message,
                     DetailsJson = result.DetailsJson, DurationMs = result.DurationMs

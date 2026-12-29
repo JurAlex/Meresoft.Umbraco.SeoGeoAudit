@@ -6,7 +6,8 @@ import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth';
 import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document';
 import { UMB_VARIANT_CONTEXT } from '@umbraco-cms/backoffice/variant';
 import { css, customElement, html, nothing, property, state } from '@umbraco-cms/backoffice/external/lit';
-import { localDate, unavailable, type ResultDto, type ScoreDto } from './audit-api.js';
+import { Ignoring, ignoreStyles } from './ignore.js';
+import { AuditApi, localDate, unavailable, type ResultDto, type ScoreDto } from './audit-api.js';
 
 const root = '/umbraco/management/api/v1';
 
@@ -18,6 +19,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
     @state() private accessor variant = '';
 
     private readonly token = async () => (await this.getContext(UMB_AUTH_CONTEXT))?.getLatestToken() ?? '';
+    private readonly ignoring = new Ignoring(new AuditApi(this.token), () => this.requestUpdate());
     private audits: { id: string; startedAtUtc: string }[] = [];
     private selectedRun = '';
     private request?: AbortController;
@@ -194,13 +196,13 @@ export default class DocumentWidgetElement extends UmbLitElement {
                     <h3>${group === 'Umbraco' ? 'Fix in Umbraco' : group === 'Error' ? 'Check errors' : group === 'Recommendation' ? 'Recommendations' : group} · ${rows.length}</h3>
                     ${group === 'Error' || group === 'Recommendation' ? nothing : breakdown(issueCounts(rows))}
                     ${rows.map(row => html`<article><details><summary>${row.diagnostic ? t('CMS diagnostic') : row.priority === 'R' ? label('R') : label(row.priority) + ' ' + t(row.severity)} · ${checkTitle(row.checkId)}</summary>
-                        <code>${row.checkId}</code><p>${row.message}</p>${resolution(row)}</details></article>`)}
+                        <code>${row.checkId}</code><p>${row.message}</p>${resolution(row)}${this.ignoring.form(row)}</details></article>`)}
                 </section>`;
             }) : nothing}
         `;
     }
 
-    static override styles = css`
+    static override styles = css`${ignoreStyles}
         :host{overflow-wrap:anywhere}button,select{max-width:100%;white-space:normal}header,footer{flex-wrap:wrap}
         :host{display:block;padding:24px;background:var(--uui-color-surface,white)}
         header,article{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
