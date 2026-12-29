@@ -30,6 +30,8 @@ After changing a NuGet reference run `dotnet restore` and commit the changed `pa
 
 `.github/workflows/release.yml` publishes the package to nuget.org when a tag such as `v1.0.0` arrives. The tag must be on `main`, match `Version` in the project file and point to a commit whose CI run succeeded. Publishing uses NuGet Trusted Publishing, so the repository stores no key.
 
+Before the first release create the GitHub environment `nuget` with a required reviewer and allow only `v*` tags in it. Name the same environment in the Trusted Publishing policy on nuget.org. Without this protection anyone who can write to the repository could publish a package. Add a ruleset that limits who can create `v*` tags.
+
 ## Verify the documentation
 
 Run from the repository root. The generator resolves the production registry and checks the assembly for unexpected handlers, missing evaluation rules, duplicate IDs, priorities and routing coverage. It prints Markdown to standard output. Review the diff before replacing the catalog when a rule changes.
