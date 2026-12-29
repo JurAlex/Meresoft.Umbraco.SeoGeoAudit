@@ -34,6 +34,6 @@
 ## Phase 5: Завершение
 
 - [x] T010 [P] 99 проверок: `tools/GenerateChecksDoc/Program.cs`, `docs/checks.md`, `tests/UmbracoHost/Program.cs`, `tests/Integration`, `tests/E2E/english.spec.ts`, `README.md`, `docs/`, `CHANGELOG.md`
-- [ ] T011 Сборка без предупреждений, Unit, Integration, SQL Server, типы клиента, E2E, сверка каталога, одноразовый Umbraco
+- [x] T011 Сборка без предупреждений, Unit, Integration, SQL Server, типы клиента, E2E, сверка каталога, одноразовый Umbraco
 
 Порядок: Phase 1 → 5. US3 не зависит от US2. Минимальный полезный объём: Phase 1–2.
