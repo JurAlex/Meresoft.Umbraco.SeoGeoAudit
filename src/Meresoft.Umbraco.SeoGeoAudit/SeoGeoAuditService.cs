@@ -4,6 +4,7 @@ using Meresoft.Umbraco.SeoGeoAudit.Engine;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Meresoft.Umbraco.SeoGeoAudit.Reporting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.Routing;
@@ -97,6 +98,7 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
         try
         {
             var rows = new List<AuditRunCheckResult>();
+            var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
             foreach (var check in registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation))
             {
                 deadline.Token.ThrowIfCancellationRequested();
@@ -113,8 +115,9 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    outcome = CheckResult.Error(ex.GetType().Name);
+                    outcome = CheckResult.Error(ex);
                 }
+                errors.Report(check.Id, ctx.Url, outcome.Exception);
                 rows.Add(new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run.Id, DocumentId = documentId, PageUrl = ctx.Url,
@@ -152,6 +155,8 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             run.Status = ct.IsCancellationRequested ? AuditRunStatus.Cancelled : AuditRunStatus.Failed;
             run.FinishedAtUtc = DateTime.UtcNow;
             run.ErrorMessage = ex.GetType().Name;
+            if (run.Status == AuditRunStatus.Failed)
+                services.GetService<ILogger<SeoGeoAuditService>>()?.LogError(ex, "Page audit {RunId} failed", run.Id);
             await runs.UpdateAsync(run, CancellationToken.None);
             throw;
         }

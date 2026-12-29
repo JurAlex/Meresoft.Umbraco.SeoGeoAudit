@@ -26,7 +26,7 @@ public sealed class QuotesDataBackedCheck : AuditCheckBase
 
         using var document = TechnicalHelpers.ParseHtml(html);
         var main = ContentHelpers.Main(document);
-        var facts = Regex.Count(ContentHelpers.ReadText(main), @"\b\d+(?:[.,]\d+)*\b");
+        var facts = SafeRegex.Count(ContentHelpers.ReadText(main), @"\b\d+(?:[.,]\d+)*\b");
         return facts >= 3 || main.QuerySelector("blockquote, cite") is not null
             ? CheckResult.Pass() : CheckResult.Fail("Content lacks data-backed facts on {0}", ctx.Url);
     }

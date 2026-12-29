@@ -65,12 +65,14 @@ public sealed class PageSpeedInsightsClient(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            throw;
+            // Callers log exceptions with their inner ones, so do not pass on anything that saw the request URI.
+            throw new OperationCanceledException(ct);
         }
         catch (Exception ex)
         {
             // The request URI contains the API key. Never log the URI or exception message.
-            logger.LogWarning("PageSpeed Insights unavailable ({ErrorType})", ex.GetType().Name);
+            logger.LogWarning("PageSpeed Insights unavailable ({ErrorType}, status {StatusCode})",
+                ex.GetType().Name, (ex as HttpRequestException)?.StatusCode);
             return PsiResult.Empty;
         }
     }

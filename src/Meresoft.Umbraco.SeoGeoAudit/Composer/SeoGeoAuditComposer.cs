@@ -55,8 +55,7 @@ public sealed class SeoGeoAuditComposer : IComposer
         services.AddScoped<ISeoGeoAuditService>(sp => sp.GetRequiredService<SeoGeoAuditService>());
         services.Configure<PropertyMappingOptions>(builder.Config.GetSection("Meresoft:SeoGeoAudit:PropertyMapping"));
         services.AddSingleton(TimeProvider.System);
-        services.AddScoped<Diagnostics.AuditHealthCheck>();
-        services.AddHealthChecks().AddCheck<Diagnostics.AuditHealthCheck>("Meresoft.SeoGeoAudit");
+        Diagnostics.AuditHealthCheck.Register(services, builder.Config);
         services.AddSingleton<RunActivity>();
         services.AddScoped<AuditRecoveryService>();
         services.AddScoped<AuditRetentionService>();

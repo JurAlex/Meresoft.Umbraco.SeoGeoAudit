@@ -1,5 +1,4 @@
 using System.Xml;
-using System.Xml.Linq;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
 
@@ -22,7 +21,7 @@ public sealed class SitemapValidCheck : AuditCheckBase
         var body = await ctx.Http.GetStringAsync($"{ctx.SiteDomain}/sitemap.xml", ct);
         try
         {
-            var root = XDocument.Parse(body).Root!;
+            var root = TechnicalHelpers.ParseXml(body).Root!;
             if (root.Name.LocalName == "sitemapindex")
                 return CheckResult.Pass();
             if (root.Name.LocalName != "urlset")

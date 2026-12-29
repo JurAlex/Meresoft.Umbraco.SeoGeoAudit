@@ -32,7 +32,7 @@ public abstract class AuditCheckBase : IAuditCheck
         }
         catch (Exception ex)
         {
-            result = CheckResult.Error(ex.GetType().Name);
+            result = CheckResult.Error(ex);
         }
 
         result.DurationMs = timer.ElapsedMilliseconds;

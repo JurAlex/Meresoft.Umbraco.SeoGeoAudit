@@ -1,5 +1,6 @@
 using Meresoft.Umbraco.SeoGeoAudit.Engine;
 using System.Runtime.CompilerServices;
+using System.Xml;
 using System.Xml.Linq;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
@@ -67,20 +68,30 @@ public static class TechnicalHelpers
         }
     }
 
+    /// <summary>Parses XML from the site without DTD processing or external resources.</summary>
+    internal static XDocument ParseXml(string text)
+    {
+        using var reader = XmlReader.Create(new StringReader(text), new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreWhitespace = true
+        });
+        return XDocument.Load(reader);
+    }
+
+    /// <summary>Most sitemap files read for one site, including the index itself.</summary>
+    internal const int MaxSitemapFiles = 500;
+
     internal static async IAsyncEnumerable<string> ReadMapsAsync(
         AuditContext ctx, [EnumeratorCancellation] CancellationToken ct)
     {
         var pending = new Queue<Uri>();
-        var seen = new HashSet<Uri>();
         var root = new Uri($"{ctx.SiteDomain}/sitemap.xml");
+        var seen = new HashSet<Uri> { root };
         pending.Enqueue(root);
         while (pending.TryDequeue(out var map))
         {
             ct.ThrowIfCancellationRequested();
-            if (!seen.Add(map))
-                continue;
-
-            var xml = XDocument.Parse(await ctx.Http.GetStringAsync(map, ct));
+            var xml = ParseXml(await ctx.Http.GetStringAsync(map, ct));
             var index = xml.Root?.Name.LocalName == "sitemapindex";
             foreach (var loc in xml.Descendants().Where(e => e.Name.LocalName == "loc"))
             {
@@ -90,7 +101,12 @@ public static class TechnicalHelpers
                     yield return url;
                 else if (Uri.TryCreate(url, UriKind.Absolute, out var child) &&
                          child.Scheme is "http" or "https" && child.Host == root.Host)
+                {
+                    if (!seen.Add(child)) continue;
+                    if (seen.Count > MaxSitemapFiles)
+                        throw new InvalidDataException($"Sitemap index lists more than {MaxSitemapFiles} files.");
                     pending.Enqueue(child);
+                }
                 else
                     throw new InvalidDataException($"Invalid sitemap location: {url}");
             }

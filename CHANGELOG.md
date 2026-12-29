@@ -19,6 +19,13 @@
 
 - Concurrent requests share a load when the response cache reaches capacity. The repeated [load tests](docs/performance.md) recorded one request per page and one sitemap request in each pass.
 
+- The server log records the stack trace of failed runs, scheduled audits, maintenance and checks together with the run ID. A failing check is logged once per run. Reports and API responses still show only the exception type.
+- Saved settings that cannot be decrypted after a Data Protection key loss no longer break startup. Scheduled audits stay off and diagnostics report `Unreadable` until the keys are restored or the settings are saved again.
+- Schedules with more than 49 days between runs, such as quarterly ones, now start. A changed schedule takes effect within an hour.
+- Diagnostics no longer require exactly 97 checks. The host health registration has the tag `seogeoaudit` and can be turned off with `HealthCheck:Enabled`.
+- Regular expressions over site content stop after two seconds. The affected check records an error instead of occupying a worker.
+- Sitemaps with a DTD are rejected and a sitemap index is limited to 500 files. Checks that need a larger sitemap record an error.
+
 ### Quality checks
 
 - Three scenarios per audit check. Integration tests cover published documents, comparisons, read-only audit behavior and simulated provider responses.

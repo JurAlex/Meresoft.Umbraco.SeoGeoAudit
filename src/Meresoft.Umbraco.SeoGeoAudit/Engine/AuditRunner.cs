@@ -60,6 +60,7 @@ public sealed class AuditRunner(
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var pages = 0;
         AuditRunCache? observed = null;
+        var errors = new CheckErrorLog(logger, run.Id);
         RunMetrics.MarkScope(services.GetService<AuditDbContext>(), run, options.Full);
         await runs.CreateAsync(run, ct);
         logger.LogInformation("Audit {RunId} started by {Trigger}", run.Id, run.Trigger);
@@ -162,8 +163,9 @@ public sealed class AuditRunner(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    result = CheckResult.Error(ex.GetType().Name);
+                    result = CheckResult.Error(ex);
                 }
+                errors.Report(check.Id, work.Url, result.Exception);
                 if (result.Status == AuditStatus.Failed && work.DocumentId.HasValue)
                     work.EditorField = await FindingClassification.EditorFieldAsync(ctx, check.Id, workerToken);
                 return new AuditRunCheckResult
@@ -249,14 +251,15 @@ public sealed class AuditRunner(
             run.ErrorMessage = run.Status == AuditRunStatus.Cancelled ? "Audit cancelled. Partial results retained."
                 : deadline.IsCancellationRequested && !ct.IsCancellationRequested
                 ? "Audit timeout" : ex.GetType().Name;
-            logger.LogError("Audit failed");
+            // Only the server log receives the exception. The report keeps its type name.
+            if (run.Status == AuditRunStatus.Failed) logger.LogError(ex, "Audit {RunId} failed", run.Id);
             try
             {
                 await runs.UpdateAsync(run, CancellationToken.None);
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                logger.LogError( "Could not persist failed audit");
+                logger.LogError(error, "Could not persist failed audit {RunId}", run.Id);
             }
             throw;
         }

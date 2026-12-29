@@ -26,7 +26,7 @@ public sealed class ImagesDimensionsCheck : AuditCheckBase
                 continue;
 
             var style = image.GetAttribute("style") ?? string.Empty;
-            if (!Regex.IsMatch(style, @"(?:^|;)\s*aspect-ratio\s*:\s*[^;\s]", RegexOptions.IgnoreCase))
+            if (!SafeRegex.IsMatch(style, @"(?:^|;)\s*aspect-ratio\s*:\s*[^;\s]", RegexOptions.IgnoreCase))
                 return CheckResult.Fail("Image {0} on {1} missing width/height attributes", image.GetAttribute("src") ?? string.Empty, ctx.Url);
         }
         return CheckResult.Pass();

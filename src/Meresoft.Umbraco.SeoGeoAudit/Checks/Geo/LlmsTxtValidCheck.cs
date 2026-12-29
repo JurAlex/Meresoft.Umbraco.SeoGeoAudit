@@ -21,7 +21,7 @@ public sealed class LlmsTxtValidCheck : AuditCheckBase
         if (response.StatusCode != System.Net.HttpStatusCode.OK)
             return CheckResult.Skip("llms.txt unavailable");
 
-        var sections = GeoHelpers.ParseLlmsTxt(await response.Content.ReadAsStringAsync(ct));
+        var sections = GeoHelpers.ParseLlmsTxt(await response.Content.ReadAsStringAsync(ct), ct);
         if (!sections.Any(section => section.Links.Count > 0))
             return CheckResult.Fail("llms.txt invalid: {0}", "expected a section with at least one link");
 

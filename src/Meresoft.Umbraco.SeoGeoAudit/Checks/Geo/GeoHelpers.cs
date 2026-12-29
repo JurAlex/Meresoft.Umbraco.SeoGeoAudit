@@ -15,13 +15,15 @@ public static partial class GeoHelpers
         Array.AsReadOnly<string>(["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended", "CCBot", "Bytespider"]);
 
     /// <summary>Groups Markdown links under their nearest preceding heading.</summary>
-    public static IReadOnlyList<LlmsSection> ParseLlmsTxt(string text)
+    public static IReadOnlyList<LlmsSection> ParseLlmsTxt(string text, CancellationToken ct = default)
     {
         var sections = new List<LlmsSection>();
         List<string>? links = null;
         foreach (var line in text.TrimStart('\uFEFF').ReplaceLineEndings("\n").Split('\n'))
         {
-            var heading = Regex.Match(line, @"^\s*#{1,6}\s+(.+?)\s*$");
+            // The regex limit covers one search. The token bounds the whole file.
+            ct.ThrowIfCancellationRequested();
+            var heading = SafeRegex.Match(line, @"^\s*#{1,6}\s+(.+?)\s*$");
             if (heading.Success)
             {
                 links = [];
@@ -32,8 +34,11 @@ public static partial class GeoHelpers
             if (links is null)
                 continue;
 
-            foreach (Match match in Regex.Matches(line, @"(?<!!)\[[^\]]*\]\(\s*<?([^\s)>]*)>?(?:\s+[^)]*)?\)"))
+            foreach (Match match in SafeRegex.Matches(line, @"(?<!!)\[[^\]]*\]\(\s*<?([^\s)>]*)>?(?:\s+[^)]*)?\)"))
+            {
+                ct.ThrowIfCancellationRequested();
                 links.Add(match.Groups[1].Value);
+            }
         }
         return sections;
     }

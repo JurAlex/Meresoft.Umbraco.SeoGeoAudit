@@ -25,7 +25,7 @@ public sealed class RobotsValidCheck : AuditCheckBase
             if (line.Length == 0 || line.StartsWith('#'))
                 continue;
 
-            if (!Regex.IsMatch(line, @"^(User-agent|Disallow|Allow|Sitemap|Crawl-delay|Host):\s*.+$",
+            if (!SafeRegex.IsMatch(line, @"^(User-agent|Disallow|Allow|Sitemap|Crawl-delay|Host):\s*.+$",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 return CheckResult.Fail("Invalid robots.txt line {0}: '{1}'", i + 1, line);
         }

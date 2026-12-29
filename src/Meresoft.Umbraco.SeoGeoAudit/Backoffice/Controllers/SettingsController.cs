@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Security;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,7 +62,8 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
         var current = options.CurrentValue.Integrations;
         var next = input.Integrations;
         next.AiVisibility = new();
-        if (JsonSerializer.Serialize(Sanitized().Integrations) != JsonSerializer.Serialize(next)
+        // Unreadable settings cannot be compared, and saving replaces any provider credentials they hold.
+        if ((overrides.Unreadable || JsonSerializer.Serialize(Sanitized().Integrations) != JsonSerializer.Serialize(next))
             && !(await authorization.AuthorizeAsync(User, HttpContext, SeoGeoAuditPermissions.Integrations)).Succeeded)
             return Forbid();
         if (string.IsNullOrEmpty(next.GoogleSearchConsole.ClientSecret))
@@ -77,14 +79,18 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
 
 /// <summary>Persists protected runtime options and refreshes the options monitor after writes.</summary>
 public sealed class SettingsOverrides(IDataProtectionProvider protection,
-    IOptionsMonitorCache<SeoGeoAuditOptions> cache) : IPostConfigureOptions<SeoGeoAuditOptions>
+    IOptionsMonitorCache<SeoGeoAuditOptions> cache, ILogger<SettingsOverrides> logger) : IPostConfigureOptions<SeoGeoAuditOptions>
 {
     private const string Key = "SeoGeoAudit.RuntimeOptions";
     private readonly IDataProtector _protector = protection.CreateProtector(Key);
     private volatile string? _snapshot;
 
+    /// <summary>The stored settings exist but could not be decrypted. Scheduled audits stay off until they are saved again.</summary>
+    internal volatile bool Unreadable;
+
     public void PostConfigure(string? name, SeoGeoAuditOptions options)
     {
+        if (Unreadable) options.Schedule.Enabled = false;
         if (_snapshot is not { } json) return;
         var saved = JsonSerializer.Deserialize<SeoGeoAuditOptions>(json)!;
         options.Enabled = saved.Enabled;
@@ -102,7 +108,18 @@ public sealed class SettingsOverrides(IDataProtectionProvider protection,
     internal async Task LoadAsync(AuditDbContext db, CancellationToken ct)
     {
         if (await FindAsync(db, ct) is not { } row) return;
-        _snapshot = _protector.Unprotect(JsonSerializer.Deserialize<string>(row.ValueJson)!);
+        try
+        {
+            _snapshot = _protector.Unprotect(JsonSerializer.Deserialize<string>(row.ValueJson)!);
+            Unreadable = false;
+        }
+        catch (CryptographicException ex)
+        {
+            // Keep the stored row: it becomes readable again once the original key ring is back.
+            Unreadable = true;
+            logger.LogError(ex, "Saved SEO/GEO settings could not be decrypted. Application configuration is in use and scheduled audits " +
+                "are off. Restore the Data Protection keys and restart, or save the settings again");
+        }
         cache.TryRemove(Options.DefaultName);
     }
 
@@ -120,6 +137,7 @@ public sealed class SettingsOverrides(IDataProtectionProvider protection,
         row.UpdatedByUserId = userId;
         await db.SaveChangesAsync(ct);
         _snapshot = json;
+        Unreadable = false;
         cache.TryRemove(Options.DefaultName);
     }
 }

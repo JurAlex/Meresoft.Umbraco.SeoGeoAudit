@@ -246,10 +246,10 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
         }
         catch (OperationCanceledException) when (progress.Stop.IsCancellationRequested) { started.TrySetResult(id); }
         catch (SiteBusyException ex) { started.TrySetException(ex); }
-        catch (Exception)
+        catch (Exception ex)
         {
             started.TrySetResult(Guid.Empty);
-            logger.LogError("Background SEO/GEO audit failed");
+            logger.LogError(ex, "Background SEO/GEO audit {RunId} failed", id);
         }
         finally { active?.TryRemove(id, out _); }
     }

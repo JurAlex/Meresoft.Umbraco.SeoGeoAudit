@@ -67,7 +67,7 @@ internal sealed class AuditMaintenance(IServiceScopeFactory factory, RunActivity
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                logger.LogError("Audit maintenance failed ({ErrorType})", ex.GetType().Name);
+                logger.LogError(ex, "Audit maintenance failed");
             }
             await Task.Delay(TimeSpan.FromMinutes(1), clock, ct);
         }

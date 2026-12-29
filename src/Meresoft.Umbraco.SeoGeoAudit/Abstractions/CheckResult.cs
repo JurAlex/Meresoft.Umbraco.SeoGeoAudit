@@ -8,6 +8,9 @@ public sealed class CheckResult
     public string? DetailsJson { get; init; }
     public long DurationMs { get; set; }
 
+    /// <summary>Cause of an execution error, for the server log only.</summary>
+    internal Exception? Exception { get; init; }
+
     /// <summary>Creates a passing result.</summary>
     public static CheckResult Pass() => new() { Status = AuditStatus.Passed };
 
@@ -20,4 +23,8 @@ public sealed class CheckResult
 
     /// <summary>Records a check execution error.</summary>
     public static CheckResult Error(string message) => new() { Status = AuditStatus.Error, Message = message };
+
+    /// <summary>Records an exception. The message carries only its type name.</summary>
+    internal static CheckResult Error(Exception error) =>
+        new() { Status = AuditStatus.Error, Message = error.GetType().Name, Exception = error };
 }

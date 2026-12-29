@@ -47,6 +47,6 @@ public sealed class LlmsTxtGenerator
     }
 
     private static string Clean(string? value) =>
-        Regex.Replace(value ?? "", @"\s+", " ").Trim().Replace("\\", "\\\\")
+        SafeRegex.Replace(value ?? "", @"\s+", " ").Trim().Replace("\\", "\\\\")
             .Replace("[", "\\[").Replace("]", "\\]").Replace("<", "&lt;").Replace(">", "&gt;");
 }

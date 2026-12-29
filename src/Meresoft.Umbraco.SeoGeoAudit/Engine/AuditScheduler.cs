@@ -63,8 +63,24 @@ public sealed class AuditScheduler(
                 }
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
-            catch (Exception ex) { logger.LogError("Lease renewal failed ({Type})", ex.GetType().Name); }
+            catch (Exception ex) { logger.LogError(ex, "Lease renewal failed"); }
             await run.CancelAsync();
+        }
+    }
+
+    // Task.Delay cannot exceed about 49 days, and a single long wait would miss changed settings.
+    private static readonly TimeSpan MaxWait = TimeSpan.FromHours(1);
+
+    /// <summary>Waits for the occurrence, or returns false as soon as the schedule it belongs to is no longer current.</summary>
+    private async Task<bool> WaitAsync(DateTime occurrence, string cron, CancellationToken ct)
+    {
+        while (true)
+        {
+            var current = options.CurrentValue;
+            if (!current.Enabled || !current.Schedule.Enabled || current.Schedule.Cron != cron) return false;
+            var delay = occurrence - Clock.GetUtcNow().UtcDateTime;
+            if (delay <= TimeSpan.Zero) return true;
+            await Task.Delay(delay < MaxWait ? delay : MaxWait, Clock, ct);
         }
     }
 
@@ -82,14 +98,7 @@ public sealed class AuditScheduler(
                 }
 
                 var next = CrontabSchedule.Parse(seo.Schedule.Cron).GetNextOccurrence(Clock.GetUtcNow().UtcDateTime);
-                var delay = next - Clock.GetUtcNow().UtcDateTime;
-                if (delay > TimeSpan.Zero)
-                    await Task.Delay(delay, Clock, stoppingToken);
-
-                var current = options.CurrentValue;
-                if (!current.Enabled || !current.Schedule.Enabled || current.Schedule.Cron != seo.Schedule.Cron)
-                    continue;
-
+                if (!await WaitAsync(next, seo.Schedule.Cron, stoppingToken)) continue;
                 await TickAsync(next, stoppingToken);
                 LastTickFailed = false;
             }
@@ -97,10 +106,10 @@ public sealed class AuditScheduler(
             {
                 break;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 LastTickFailed = true;
-                logger.LogError("Scheduled audit failed");
+                logger.LogError(ex, "Scheduled audit failed");
                 await Task.Delay(TimeSpan.FromMinutes(1), Clock, stoppingToken);
             }
         }

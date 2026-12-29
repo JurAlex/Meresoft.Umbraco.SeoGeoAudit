@@ -126,7 +126,7 @@ tech.robots.valid Ignore blank and comment lines. Each remaining trimmed line mu
 tech.sitemap.consistency Each sitemap location must be an absolute URL outside excluded paths that Umbraco routes to published content in the routed culture with status below 400.
 tech.sitemap.exists Require HTTP 200 from /sitemap.xml and a media type containing xml.
 tech.sitemap.index-bloat Fail when more than 5% of sitemap URLs have noindex in HTML metadata. An empty set counts as zero. Response headers are checked separately on individual pages.
-tech.sitemap.valid Require parseable XML with a sitemapindex root or a urlset root whose namespace contains sitemaps.org/schemas/sitemap. Sitemap consumers follow same-host HTTP(S) child maps once each.
+tech.sitemap.valid Require parseable XML with a sitemapindex root or a urlset root whose namespace contains sitemaps.org/schemas/sitemap. A DTD is rejected. Sitemap consumers follow same-host HTTP(S) child maps once each, up to 500 files, and record an error beyond that.
 onpage.breadcrumbs Require a nav with aria-label="breadcrumb" or a BreadcrumbList type in JSON-LD.
 onpage.charset Require a nonblank meta charset or a content-type http-equiv declaration specifying a charset within the first 1,024 response bytes.
 onpage.description.exists Require nonempty trimmed content in meta name="description".
