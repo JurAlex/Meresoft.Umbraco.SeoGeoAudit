@@ -18,6 +18,12 @@ public sealed class AuditDiff
     /// <summary>Number of issues present in both runs.</summary>
     public int PersistentIssues { get; init; }
 
+    /// <summary>Number of changes in both runs. Entries may hold only a part of them.</summary>
+    public int TotalEntries { get; init; }
+
+    /// <summary>Indicates that a check or page was recorded in only one of the runs.</summary>
+    public bool DifferentAreas { get; init; }
+
     /// <summary>Individual check comparisons.</summary>
     public required IReadOnlyList<DiffEntry> Entries { get; init; }
 }

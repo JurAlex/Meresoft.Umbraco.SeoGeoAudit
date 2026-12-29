@@ -102,26 +102,21 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
 
     [HttpGet("{id:guid}/diff/{fromRunId:guid}")]
     [Authorize(Policy = SeoGeoAuditPermissions.Read)]
-    public async Task<ActionResult<AuditDiffDto>> Diff(Guid id, Guid fromRunId, CancellationToken ct)
+    public async Task<ActionResult<AuditDiffDto>> Diff(Guid id, Guid fromRunId, CancellationToken ct, int page = 1, int pageSize = 200)
     {
+        if (pageSize is < 1 or > 200 || page < 1 || page > int.MaxValue / pageSize)
+            return BadRequest("Invalid pagination.");
         if (!await db.VisibleRuns(User).AnyAsync(r => r.Id == id, ct) || !await db.VisibleRuns(User).AnyAsync(r => r.Id == fromRunId, ct))
             return NotFound();
         var runs = await db.VisibleRuns(User).Where(r => r.Id == id || r.Id == fromRunId).ToListAsync(ct);
-        var areas = await db.AuditRunCheckResults.Where(r => r.AuditRunId == id || r.AuditRunId == fromRunId)
-            .Select(r => new { r.AuditRunId, r.CheckId, r.DocumentId, r.PageUrl }).ToListAsync(ct);
-        var contexts = await db.Set<ResultScope>().Where(s => s.RunId == id || s.RunId == fromRunId)
-            .Select(s => new { s.RunId, s.SiteId, s.Culture }).Distinct().ToListAsync(ct);
+        var diff = await service.DiffAsync(fromRunId, id, (page - 1) * pageSize, pageSize, ct);
         var different = runs.Any(r => r.Status != AuditRunStatus.Completed || r.ErrorMessage != null)
             || runs.Select(r => (r.SiteId, r.Culture)).Distinct().Count() > 1
-            || !areas.Where(r => r.AuditRunId == id).Select(r => (r.CheckId, r.DocumentId, r.PageUrl)).ToHashSet()
-                .SetEquals(areas.Where(r => r.AuditRunId == fromRunId).Select(r => (r.CheckId, r.DocumentId, r.PageUrl)))
-            || !contexts.Where(s => s.RunId == id).Select(s => (s.SiteId, s.Culture)).ToHashSet()
-                .SetEquals(contexts.Where(s => s.RunId == fromRunId).Select(s => (s.SiteId, s.Culture)));
-        var diff = await service.DiffAsync(fromRunId, id, ct);
+            || diff.DifferentAreas;
         var metrics = await RunMetrics.LoadAsync(db, [fromRunId, id], ct);
         return new AuditDiffDto(fromRunId, id, diff.NewIssues, diff.ResolvedIssues, diff.PersistentIssues, diff.Entries)
         {
-            DifferentScopes = different,
+            TotalEntries = diff.TotalEntries, DifferentScopes = different,
             FromScoreVersion = metrics.GetValueOrDefault(fromRunId)?.Version ?? 1,
             ToScoreVersion = metrics.GetValueOrDefault(id)?.Version ?? 1
         };

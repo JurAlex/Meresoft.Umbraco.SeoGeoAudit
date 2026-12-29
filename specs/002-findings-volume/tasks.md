@@ -36,8 +36,8 @@
 
 Независимая проверка: числа совпадают с прежним алгоритмом на случайных данных.
 
-- [ ] T012 [US4] Тесты сравнения, страниц изменений и сверка с прежним алгоритмом в `tests/Integration/DiffTests.cs` и на SQL Server
-- [ ] T013 [US4] `src/.../Data/RunComparison.cs`, `SeoGeoAuditService.DiffAsync`, `RunsController.Diff`
+- [x] T012 [US4] Тесты сравнения, страниц изменений и сверка с прежним алгоритмом в `tests/Integration/DiffTests.cs` и на SQL Server
+- [x] T013 [US4] `src/.../Data/RunComparison.cs`, `SeoGeoAuditService.DiffAsync`, `RunsController.Diff`
 
 ## Phase 6: US5 — измерения (P3)
 

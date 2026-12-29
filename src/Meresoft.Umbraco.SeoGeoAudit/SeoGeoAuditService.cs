@@ -34,47 +34,8 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
     public Task ExportAsync(Guid runId, ExportFormat format, Stream destination, CancellationToken ct = default) =>
         reports.ExportAsync(runId, format, destination, ct);
 
-    public async Task<AuditDiff> DiffAsync(Guid fromRunId, Guid toRunId, CancellationToken ct = default)
-    {
-        var db = services.GetService<AuditDbContext>();
-        var scopes = await ResultScope.LoadAsync(db, fromRunId, ct);
-        foreach (var pair in await ResultScope.LoadAsync(db, toRunId, ct)) scopes[pair.Key] = pair.Value;
-        Dictionary<(string CheckId, string? PageUrl, int? DocumentId, int? SiteId, string? Culture), AuditStatus>
-            Index(IEnumerable<AuditRunCheckResult> rows) =>
-            rows.GroupBy(r => (r.CheckId, r.PageUrl, r.DocumentId,
-                scopes.GetValueOrDefault(r.Id)?.SiteId, scopes.GetValueOrDefault(r.Id)?.Culture)).ToDictionary(g => g.Key,
-                g => g.Any(r => r.Status == AuditStatus.Failed) ? AuditStatus.Failed : g.First().Status);
-
-        var previous = Index(await results.GetByRunAsync(fromRunId, ct));
-        var current = Index(await results.GetByRunAsync(toRunId, ct));
-        var entries = new List<DiffEntry>();
-        int added = 0, resolved = 0, persistent = 0;
-        foreach (var key in previous.Keys.Union(current.Keys))
-        {
-            ct.ThrowIfCancellationRequested();
-            var before = previous.GetValueOrDefault(key, AuditStatus.Skipped);
-            var after = current.GetValueOrDefault(key, AuditStatus.Skipped);
-            // A check that lost its subject was not fixed.
-            if (after == AuditStatus.NotApplicable) continue;
-            if (before == AuditStatus.Failed && after == AuditStatus.Failed) persistent++;
-            else if (before == AuditStatus.Failed) resolved++;
-            else if (after == AuditStatus.Failed) added++;
-            else continue;
-
-            entries.Add(new DiffEntry
-            {
-                CheckId = key.CheckId,
-                PageUrl = key.Culture == null ? key.PageUrl
-                    : $"{key.PageUrl}#site={key.SiteId}&document={key.DocumentId}&culture={Uri.EscapeDataString(key.Culture)}",
-                PreviousStatus = before, CurrentStatus = after
-            });
-        }
-        return new AuditDiff
-        {
-            FromRunId = fromRunId, ToRunId = toRunId, NewIssues = added,
-            ResolvedIssues = resolved, PersistentIssues = persistent, Entries = entries
-        };
-    }
+    public Task<AuditDiff> DiffAsync(Guid fromRunId, Guid toRunId, int skip = 0, int take = 200, CancellationToken ct = default) =>
+        RunComparison.LoadAsync(services.GetRequiredService<AuditDbContext>(), fromRunId, toRunId, skip, take, ct);
 
     // Site markup belongs to the home page of the document's site.
     private async Task<string?> HomeUrlAsync(AuditContext ctx, IUmbracoContext umbraco)
