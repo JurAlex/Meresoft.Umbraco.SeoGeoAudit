@@ -76,8 +76,10 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
     private void Register(IServiceCollection services)
     {
         services.AddControllers().AddApplicationPart(typeof(RunsController).Assembly);
-        services.AddAuthentication("test").AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, TestAuth>("test", null);
-        services.AddAuthorization(o => o.AddPolicy("BackOfficeAccess", p => p.RequireAuthenticatedUser().RequireClaim("backoffice")));
+        services.AddAuthentication("test").AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, TestAuth>("test", null)
+            // Umbraco signs browsers in with a cookie. Only endpoints that ask for this scheme accept it.
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, TestAuth>(Constants.Security.BackOfficeAuthenticationType, null);
+        services.AddAuthorization(o => o.AddPolicy("BackOfficeAccess", p => p.AddAuthenticationSchemes("test").RequireAuthenticatedUser().RequireClaim("backoffice")));
         SectionEntryPoint.AddPolicies(services);
         services.AddSingleton<Security.SiteRunGate>();
         services.AddSingleton<SettingsOverrides>();
@@ -272,7 +274,8 @@ internal sealed class TestAuth(Microsoft.Extensions.Options.IOptionsMonitor<Micr
 {
     protected override Task<Microsoft.AspNetCore.Authentication.AuthenticateResult> HandleAuthenticateAsync()
     {
-        var token = Request.Headers.Authorization.ToString();
+        var token = Scheme.Name == Constants.Security.BackOfficeAuthenticationType
+            ? "Bearer " + Request.Cookies["UMB_UCONTEXT"] : Request.Headers.Authorization.ToString();
         if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside" or "Bearer settings" or "Bearer connector"))
             return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.NoResult());
         var claims = new List<Claim> { new("permission", SeoGeoAuditPermissions.Read) };

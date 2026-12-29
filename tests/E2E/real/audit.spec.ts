@@ -68,6 +68,22 @@ test('Administrator opens the section and audits two sites in both languages', a
     expect(await health.json()).toMatchObject({ checks: { database:'Ready', settings:'Valid', registries:'Consistent' } });
 });
 
+test('The browser can open the Search Console sign-in', async ({ page }) => {
+    const open = async () => {
+        const tab = await page.context().newPage();
+        const answer = tab.waitForResponse(r => r.url().endsWith('/gsc/authorize'));
+        // A browser reports an answer without a body as a failed navigation.
+        await tab.goto('/umbraco/backoffice/seogeoaudit/gsc/authorize').catch(() => {});
+        const status = (await answer).status();
+        await tab.close();
+        return status;
+    };
+    expect(await open()).toBe(401);
+    await login(page, 'SEOGEO_TEST_ADMIN');
+    // 400 is the answer of the page itself: the fixture has no OAuth client.
+    expect(await open()).toBe(400);
+});
+
 test('Authenticated editor cannot read or start a site report', async ({ page }) => {
     const headers = await login(page, 'SEOGEO_TEST_EDITOR');
     expect((await page.request.get(runs.replace('/runs', '/health'), { headers })).status()).toBe(403);

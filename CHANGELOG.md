@@ -37,6 +37,7 @@
 - Saved settings that cannot be decrypted after a Data Protection key loss no longer break startup. Scheduled audits stay off and diagnostics report `Unreadable` until the keys are restored or the settings are saved again.
 - Schedules with more than 49 days between runs, such as quarterly ones, now start. A changed schedule takes effect within an hour.
 - Diagnostics no longer require exactly 97 checks. The host health registration has the tag `seogeoaudit` and can be turned off with `HealthCheck:Enabled`.
+- Administrators can connect Search Console in the browser again. Umbraco 17 answered the sign-in address with HTTP 401.
 - Regular expressions over site content stop after two seconds. The affected check records an error instead of occupying a worker.
 - Sitemaps with a DTD are rejected and a sitemap index is limited to 500 files. Checks that need a larger sitemap record an error.
 
