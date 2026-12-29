@@ -17,6 +17,7 @@
 
 ### Fixes
 
+- The package installs on Umbraco 17.8.1 and later 17 releases with AngleSharp 1.10.0 or later. It used to require the newest releases available when it was packed.
 - Concurrent requests share a load when the response cache reaches capacity. The repeated [load tests](docs/performance.md) recorded one request per page and one sitemap request in each pass.
 
 - The server log records the stack trace of failed runs, scheduled audits, maintenance and checks together with the run ID. A failing check is logged once per run. Reports and API responses still show only the exception type.

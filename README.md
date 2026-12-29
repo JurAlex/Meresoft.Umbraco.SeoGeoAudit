@@ -38,7 +38,7 @@ Register the feed only once. Use a single plugin reference. Remove an existing p
 
 ## Install from source
 
-Use the .NET 10 SDK, Umbraco 17, SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. Building against Umbraco 17.9.0 backoffice types requires Node.js 24.13+ and npm 11+. Run the Bash commands from the repository root.
+Use the .NET 10 SDK, Umbraco 17.8.1 or a later 17 release, SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. Building against Umbraco 17.9.0 backoffice types requires Node.js 24.13+ and npm 11+. Run the Bash commands from the repository root.
 
 Set the site path and reference the plugin. This example assumes a sibling web project.
 
