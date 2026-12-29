@@ -137,7 +137,7 @@ test('@T33c @T33d @T33e @T33f @T33g Latest site audit matches History and surviv
     await expect(widget.getByRole('button',{name:/P2 Medium/})).toBeVisible();
     await expect(widget.locator('article').first()).toBeVisible();
     await expect(widget.getByRole('button',{name:/^(Fix|Confirm|Rollback)$/})).toHaveCount(0);
-    await expect(widget.locator('[data-group]')).toHaveCount(3);
+    await expect(widget.locator('[data-group]')).toHaveCount(4);
     await expect(widget.getByText('Fix history')).toHaveCount(0);
     await page.goto(dashboardUrl);
     await page.reload();
