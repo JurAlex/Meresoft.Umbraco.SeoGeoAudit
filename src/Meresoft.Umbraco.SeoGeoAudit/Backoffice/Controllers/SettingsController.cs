@@ -43,6 +43,7 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
         var integrations = copy.Integrations;
         integrations.GoogleSearchConsole.ClientSecret = "";
         integrations.PageSpeedInsights.ApiKey = "";
+        integrations.GoogleBusinessProfile.ClientSecret = "";
         return copy;
     }
 
@@ -67,6 +68,8 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
             next.GoogleSearchConsole.ClientSecret = current.GoogleSearchConsole.ClientSecret;
         if (string.IsNullOrEmpty(next.PageSpeedInsights.ApiKey))
             next.PageSpeedInsights.ApiKey = current.PageSpeedInsights.ApiKey;
+        if (string.IsNullOrEmpty(next.GoogleBusinessProfile.ClientSecret))
+            next.GoogleBusinessProfile.ClientSecret = current.GoogleBusinessProfile.ClientSecret;
 
         await overrides.SaveAsync(db, input, user.Id, ct);
         servers.RefreshAll(Configuration.SettingsCacheRefresher.Id);

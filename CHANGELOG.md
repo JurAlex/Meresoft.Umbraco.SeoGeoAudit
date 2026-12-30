@@ -13,11 +13,14 @@
 - Addresses: a missing page must answer HTTP 404, and a site or a page must not open at two addresses that differ in www or a trailing slash.
 - Open Graph images must open as pictures. Broken links to other sites are found when `Scope.CheckExternalLinks` is on. It is off by default.
 - The eight new checks are recommendations and do not change the score.
+- Google Business Profile connects with a Google sign-in for each site and renews its access. A supplied access token still works.
+- **Connect with Google** in Settings opens the sign-in for Search Console and Business Profile.
 
 ### Changes
 
 - On large sites, long texts no longer stop the checks of unique titles and descriptions. Only the comparison of texts ends with an error.
 - The document widget no longer misses a page audit that ends while its report is being read.
+- A withdrawn Google consent is reported as `access_denied`, not as `unavailable`.
 
 ## [1.0.0]
 

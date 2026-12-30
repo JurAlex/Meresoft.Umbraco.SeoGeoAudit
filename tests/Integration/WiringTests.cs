@@ -52,6 +52,8 @@ public sealed class WiringTests
             o.Integrations.PageSpeedInsights.ApiKey = "fixture-key";
             o.Integrations.GoogleSearchConsole.Enabled = true;
             o.Integrations.GoogleBusinessProfile.Enabled = true;
+            o.Integrations.GoogleBusinessProfile.ClientId = "business-client";
+            o.Integrations.GoogleBusinessProfile.ClientSecret = "business-client-secret";
         });
         services.Configure<ExternalServicesOptions>(o =>
         {
@@ -250,6 +252,73 @@ public sealed class WiringTests
         selected.SearchConsoleProperty = "https://example.test/";
         Assert.Null(await client.PropertyAsync("https://example.test/", default));
         Assert.Single(server.LogEntries, e => e.RequestMessage?.Path == "/token");
+    }
+
+    /// <summary>The first sign-in lasts until the consent is withdrawn: access tokens are renewed on expiry or on a 401.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BusinessProfileRenewsItsGrantOnce(bool expired)
+    {
+        using var server = WireMockServer.Start();
+        await using var services = Clients(server);
+        server.Given(Request.Create().UsingPost().WithPath("/token").WithBody("*code=fixture-code*"))
+            .RespondWith(Response.Create().WithBody($$"""{"access_token":"first","refresh_token":"business-refresh","expires_in":{{(expired ? 1 : 3600)}}}"""));
+        server.Given(Request.Create().UsingPost().WithPath("/token")
+            .WithBody(new WireMock.Matchers.WildcardMatcher("*refresh_token=business-refresh*client_id=business-client&client_secret=business-client-secret*")))
+            .RespondWith(Response.Create().WithBody("""{"access_token":"renewed","expires_in":3600}"""));
+        server.Given(Request.Create().UsingGet().WithPath(Location).WithHeader("Authorization", "Bearer first"))
+            .RespondWith(Response.Create().WithStatusCode(401));
+        server.Given(Request.Create().UsingGet().WithPath(Location).WithHeader("Authorization", "Bearer renewed"))
+            .RespondWith(Response.Create().WithBody(Profile));
+
+        await InScope(services, c => c.StoreAsync(1, "manual-token", 7, default));
+        await InScope(services, c => c.ExchangeAsync(1, "fixture-code", "verifier", "https://example.test/callback", 42, default));
+        // Pages of one audit ask at the same time.
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => InScope(services, async c =>
+            Assert.Equal("Acme", (await c.GetProfileAsync("https://example.test", default))!.Value.Name))));
+
+        // One request for the code and one renewal.
+        Assert.Equal(2, server.LogEntries.Count(e => e.RequestMessage?.Path == "/token"));
+        // An expired token is not even tried.
+        Assert.Equal(!expired, server.LogEntries.Any(e => e.RequestMessage?.Path == Location && e.RequestMessage.Headers!["Authorization"].Contains("Bearer first")));
+        await using var scope = services.CreateAsyncScope();
+        // The sign-in replaced the token supplied before.
+        var saved = await scope.ServiceProvider.GetRequiredService<AuditDbContext>().AuditSettings.SingleAsync();
+        Assert.Equal(("BusinessProfile.OAuth.v1", 1, 42), (saved.Key, saved.SiteId, saved.UpdatedByUserId));
+        Assert.DoesNotContain("business-refresh", saved.ValueJson);
+        // Another site or a changed location cannot use the grant.
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<BusinessProfileClient>().GetProfileAsync("https://other.test", default));
+        services.GetRequiredService<IOptions<ExternalServicesOptions>>().Value.Sites[1].BusinessLocation = "locations/999";
+        await Assert.ThrowsAsync<HttpRequestException>(() => scope.ServiceProvider.GetRequiredService<BusinessProfileClient>()
+            .GetProfileAsync("https://example.test", default));
+    }
+
+    [Theory]
+    [InlineData(400, System.Net.HttpStatusCode.Unauthorized)]
+    [InlineData(200, null)]
+    public async Task BusinessProfileReportsAWithdrawnConsent(int status, System.Net.HttpStatusCode? expected)
+    {
+        using var server = WireMockServer.Start();
+        await using var services = Clients(server);
+        server.Given(Request.Create().UsingPost().WithPath("/token").WithBody("*code=fixture-code*"))
+            .RespondWith(Response.Create().WithBody("""{"access_token":"first","refresh_token":"business-refresh","expires_in":1}"""));
+        server.Given(Request.Create().UsingPost().WithPath("/token").WithBody("*refresh_token=business-refresh*"))
+            .RespondWith(Response.Create().WithStatusCode(status).WithBody("""{"error":"invalid_grant"}"""));
+        await InScope(services, c => c.ExchangeAsync(1, "fixture-code", "verifier", "https://example.test/callback", 42, default));
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => InScope(services, c => c.GetProfileAsync("https://example.test", default)));
+        Assert.Equal(expected, error.StatusCode);
+        // A supplied token replaces the broken grant.
+        server.Given(Request.Create().UsingGet().WithPath(Location).WithHeader("Authorization", "Bearer manual-token"))
+            .RespondWith(Response.Create().WithBody(Profile));
+        await InScope(services, c => c.StoreAsync(1, "manual-token", 7, default));
+        await InScope(services, async c => Assert.NotNull(await c.GetProfileAsync("https://example.test", default)));
+    }
+
+    private static async Task InScope(ServiceProvider services, Func<BusinessProfileClient, Task> action)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await action(scope.ServiceProvider.GetRequiredService<BusinessProfileClient>());
     }
 
     [Theory]

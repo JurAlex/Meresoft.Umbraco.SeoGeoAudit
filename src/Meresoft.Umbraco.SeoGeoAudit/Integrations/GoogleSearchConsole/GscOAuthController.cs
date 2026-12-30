@@ -1,14 +1,11 @@
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using Google.Apis.SearchConsole.v1;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
+using Meresoft.Umbraco.SeoGeoAudit.Integrations.Google;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Security;
@@ -24,11 +21,8 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Integrations.GoogleSearchConsole;
 public sealed class GscOAuthController(IOptions<SeoGeoAuditOptions> options, GoogleSearchConsoleClient client,
     IDataProtectionProvider protection, IBackOfficeSecurityAccessor security) : AuditControllerBase
 {
-    private const string Cookie = "__Host-SeoGeoGsc";
-    private readonly ITimeLimitedDataProtector _protector =
-        protection.CreateProtector("Meresoft.SeoGeoAudit.Gsc.State.v1").ToTimeLimitedDataProtector();
-
-    private sealed record ChallengeData(int UserId, string State, string Verifier, string RedirectUri);
+    private readonly GoogleSignIn _signIn = new(protection, "Meresoft.SeoGeoAudit.Gsc.State.v1", "__Host-SeoGeoGsc",
+        SearchConsoleService.Scope.WebmastersReadonly);
 
     [HttpGet("authorize")]
     public IActionResult Authorize()
@@ -41,41 +35,20 @@ public sealed class GscOAuthController(IOptions<SeoGeoAuditOptions> options, Goo
             return Forbid();
         if (!Request.IsHttps)
             return BadRequest("Use HTTPS for the OAuth callback.");
-
-        var redirectUri = Url.ActionLink(nameof(Callback))!;
-        var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-        var state = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-        var data = new ChallengeData(user.Id, state, verifier, redirectUri);
-        var lifetime = TimeSpan.FromMinutes(10);
-        Response.Cookies.Append(Cookie, _protector.Protect(JsonSerializer.Serialize(data), lifetime),
-            new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax, Path = "/", MaxAge = lifetime });
-
-        return Redirect(QueryHelpers.AddQueryString("https://accounts.google.com/o/oauth2/v2/auth",
-            new Dictionary<string, string?>
-            {
-                ["client_id"] = settings.ClientId, ["redirect_uri"] = redirectUri,
-                ["scope"] = SearchConsoleService.Scope.WebmastersReadonly, ["response_type"] = "code",
-                ["access_type"] = "offline", ["prompt"] = "consent", ["state"] = state,
-                ["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))),
-                ["code_challenge_method"] = "S256"
-            }));
+        return _signIn.Start(Response, settings.ClientId, Url.ActionLink(nameof(Callback))!, user.Id);
     }
 
     [HttpGet("callback")]
     public async Task<IActionResult> Callback([FromQuery] string? code, [FromQuery] string? state, CancellationToken ct)
     {
         Response.Headers["Referrer-Policy"] = "no-referrer";
-        if (!options.Value.Integrations.GoogleSearchConsole.Enabled || string.IsNullOrWhiteSpace(code) ||
-            !Request.Cookies.TryGetValue(Cookie, out var cookie))
+        if (!options.Value.Integrations.GoogleSearchConsole.Enabled || string.IsNullOrWhiteSpace(code) || !_signIn.Pending(Request))
             return BadRequest("Authorization was cancelled or expired.");
 
         try
         {
-            var data = JsonSerializer.Deserialize<ChallengeData>(_protector.Unprotect(cookie));
-            if (data is null || state != data.State || security.BackOfficeSecurity?.CurrentUser?.Id != data.UserId)
+            if (_signIn.Finish(Request, Response, state, security.BackOfficeSecurity?.CurrentUser?.Id) is not { } data)
                 return BadRequest("Invalid authorization state.");
-
-            Response.Cookies.Delete(Cookie, new CookieOptions { Secure = true, Path = "/" });
             await client.ExchangeAsync(code, data.Verifier, data.RedirectUri, data.UserId, ct);
             return Ok("Search Console connected.");
         }
