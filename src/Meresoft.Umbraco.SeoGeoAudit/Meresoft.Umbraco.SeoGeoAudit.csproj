@@ -24,6 +24,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <InternalsVisibleTo Include="Meresoft.Umbraco.SeoGeoAudit.Tests" />
     <InternalsVisibleTo Include="Meresoft.Umbraco.SeoGeoAudit.Integration" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
