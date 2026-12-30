@@ -28,7 +28,7 @@ var issues = report.Results.Where(r => r.Status == AuditStatus.Failed).ToArray()
 
 The base path is `/umbraco/management/api/v1/seogeoaudit`. Send a backoffice token in `Authorization: Bearer <token>` and use `Content-Type: application/json` for JSON bodies. Every controller requires `BackOfficeAccess`.
 
-Policy names below use the `SeoGeoAudit.` prefix. Unless the application supplies custom policies, an authenticated user needs the `admin` role, a `permission` claim matching the full policy name, or, for Read, Run and Export, the SEO GEO Audit section in a user group. With the section, [content start nodes](configuration.md#permissions) decide which sites and pages are available. Changes to integration settings require `SeoGeoAudit.Integrations`. Both OAuth routes accept only the `admin` role, because the connection is shared by all sites.
+Policy names below use the `SeoGeoAudit.` prefix. Unless the application supplies custom policies, an authenticated user needs the `admin` role, a `permission` claim matching the full policy name, or, for Read, Run and Export, the SEO GEO Audit section in a user group. With the section, [content start nodes](configuration.md#permissions) decide which sites and pages are available. Changes to integration settings require `SeoGeoAudit.Integrations`. The shared Search Console connection also requires the `admin` role. Business Profile OAuth uses the Integrations policy and access to the selected site.
 
 Without the section, the trusted authentication server must issue the following claims with numeric IDs as strings. Each `SeoGeoAudit.Site` grants access to the entire root report within the assigned policies. Specify `full: true` and that `siteId`. Administrators and section users with access to the content root can access global reports and start unscoped runs. Inaccessible runs are omitted from history and return HTTP 404 by ID.
 
@@ -61,7 +61,7 @@ Responses carry `Cache-Control: no-store`. When the site uses a database other t
 | `POST /runs` | Run | Returns `202 Accepted` and `runId` after persistence, `409` for a busy site or `503` for startup failure. |
 | `GET /runs` | Read | History filtered by `siteId`, `status`, `from`, `to`, `page` and `pageSize`. |
 | `GET /runs/{id}` | Read | Run summary or `404`. |
-| `GET /runs/{runId}/results` | Read | Filter by `priority` (P1, P2 or P3 for failed checks), `category`, `severity`, `status`, `page` and `pageSize`. |
+| `GET /runs/{runId}/results` | Read | Filter by `priority` (P1, P2, P3 or R for failed checks), `category`, `severity`, `status`, `page` and `pageSize`. |
 | `GET /runs/{runId}/problems` | Read | Findings grouped by check. See [problems](#problems). |
 | `GET /runs/{id}/diff/{fromRunId}` | Read | The newer run comes first in the URL. Unknown IDs return `404`. `page` and `pageSize` (1–200, default 200) select the entries. |
 | `POST /page/{documentId}?culture=en-US` | Run and Read | Page results by numeric ID or GUID. Missing documents or unpublished variants return `404`. The response arrives when the audit ends. With `background=true` it is `202 Accepted` and `runId` as soon as the first stage is saved. Starting another background page audit on the site cancels the caller’s unfinished one. |
@@ -69,7 +69,7 @@ Responses carry `Cache-Control: no-store`. When the site uses a database other t
 | `GET /settings` | Settings | Current settings with blank secrets. |
 | `PUT /settings` | Settings | Submit the editable settings object returned by GET. Success returns `204`, validation errors return `400` and a list of messages. |
 
-Only administrators may change the shared Search Console credentials, start OAuth or complete its callback. The Integrations permission alone allows access to authorized site data. OAuth starts at `GET /umbraco/backoffice/seogeoaudit/gsc/authorize`. Google returns to `GET /umbraco/backoffice/seogeoaudit/gsc/callback?code=…&state=…`. See [Search Console setup](integrations.md#google-search-console).
+Only administrators may change the shared Search Console credentials, start OAuth or complete its callback. Viewing stored provider analytics requires Read, Integrations and access to the site. OAuth starts at `GET /umbraco/backoffice/seogeoaudit/gsc/authorize`. Google returns to `GET /umbraco/backoffice/seogeoaudit/gsc/callback?code=…&state=…`. See [Search Console setup](integrations.md#google-search-console).
 
 Business Profile uses `GET /umbraco/backoffice/seogeoaudit/business-profile/authorize?siteId={siteId}` and `GET /umbraco/backoffice/seogeoaudit/business-profile/callback`. Both need Integrations and site access. See [Business Profile setup](integrations.md#google-business-profile).
 
@@ -94,11 +94,11 @@ After `202`, poll `GET /runs/{id}` using the returned ID while the status is `Ru
 
 History and results return `items`, `total`, `page` and `pageSize`. Pages start at 1 and accept 1–200 items. Defaults are 20 runs or 50 results. Supply inclusive UTC bounds for `StartedAtUtc` using `from` and `to`.
 
-Each result includes `id`, `auditRunId`, `checkId`, `category`, `severity`, `status`, `message`, `pageUrl`, `documentId`, `detailsJson` and `durationMs`. History also provides `siteId` and `culture` for page results. Page audits return the array in `results`. Status values are `Passed`, `Failed`, `Skipped` and `Error`.
+Each result includes `id`, `auditRunId`, `checkId`, `category`, `severity`, `status`, `message`, `pageUrl`, `documentId`, `detailsJson` and `durationMs`. History also provides `siteId` and `culture` for page results. Page audits return the array in `results`. Result statuses are `Passed`, `Failed`, `Skipped`, `Error`, `NotApplicable` and `Ignored`. An ignored result retains `originalStatus: "Failed"`. Use `status=Ignored` to retrieve accepted failures.
 
 ## Latest site audit
 
-Use `GET /dashboard?categories=Technical&categories=OnPage` with an optional `siteId`. The first item is the latest completed site crawl matching the selection. Its ID, the selected categories and site define the result list. The response includes the page count, trends and rankings. The last 30 completed site audits share one timeline. Each point includes `priorityCounts` in P1, P2, P3, execution error and recommendation order. A dash means no assessment. A zero means the audit assessed checks and found no issues at that level. The change uses the most recent comparable result in this window. It matches site roots, cultures, check IDs, severity and assessed and unassessed counts. Equal counts cannot establish whether individual URLs changed. Scheduled site audits are included. Document runs and older records without an explicit scope remain in History. Use `GET /runs?siteAuditsOnly=true` to monitor site runs.
+Use `GET /dashboard?categories=Technical&categories=OnPage` with an optional `siteId`. Supply at least one valid category. Omitting all categories returns HTTP 400. The first item is the latest completed site crawl matching the selection. Its ID, the selected categories and site define the result list. The response includes the page count, trends and rankings. The last 30 completed site audits share one timeline. Each point includes `priorityCounts` in P1, P2, P3, execution error and recommendation order. A dash means no assessment. A zero means the audit assessed checks and found no issues at that level. The change uses the most recent comparable result in this window. It matches site roots, cultures, check IDs, severity and assessed and unassessed counts. Equal counts cannot establish whether individual URLs changed. Scheduled site audits are included. Document runs and older records without an explicit scope remain in History. Use `GET /runs?siteAuditsOnly=true` to monitor site runs.
 
 For `GET /runs/{runId}/results`, pass the same repeated `categories` and optional `siteId`. Additional filters are `category`, `severity`, `status`, `checkId`, `url` (substring unless `exactUrl=true`), and `issues=true` (Failed and Error). Filters intersect before pagination. Use `sort=priority` (default), `check`, `url` or `duration` with optional `descending=true`. The export action always downloads the complete run. Use `target=Umbraco` or `target=Developer` for the two sets of failures, `target=Recommendation` for unmet recommendations and `status=Error` for execution errors.
 
@@ -160,9 +160,9 @@ Use [the integration guide](integrations.md#connection-test-results) to interpre
 
 ### Comparing audit configurations
 
-New run summaries expose `metrics.configurationFingerprint`. The versioned digest covers selected checks, their severity and weight, effective profile assignments, exclusions and thresholds. Page audits use the page's document type. Site audits include the configured mappings, excluded paths and types, draft setting and page limit. Credentials are excluded.
+New run summaries expose `metrics.configurationFingerprint`. The versioned digest covers selected checks, severity and weight, effective profiles, exclusions, thresholds, the four link and image budgets and active ignore rule IDs. Page audits use the page's document type. Site audits include the configured mappings, excluded paths and types, draft setting and page limit. Credentials are excluded.
 
-The diff response returns `configurationWarning` with `Different` for changed settings or `Unknown` for missing or unrecognized versions. A missing or null warning means matching settings. Also check the scope, completion state and score versions. History displays the warning without changing historical scores or suppressing findings.
+The diff response returns `configurationWarning` with `Different` for changed settings or `Unknown` for missing or unrecognized versions. For current reports, a null warning means the recorded inputs match. Older clients may omit the field. Check site, language, coverage and score version separately. The fingerprint does not capture external link opt-in, provider credentials or the actual pages returned. History displays the warning without changing historical scores or suppressing findings.
 
 Single-run exports have no baseline. Compare the fingerprint and score version in both files before drawing conclusions. CSV includes ConfigurationFingerprint and ConfigurationNote, JSON includes metrics.ConfigurationFingerprint and configurationNote, and Markdown prints the comparison guidance under Health score.
 
@@ -185,5 +185,19 @@ The existing `metrics.geo` and CSV GEO field carry GEO Readiness. New metrics an
 ### Finding exceptions
 
 Use `POST /ignored` with Read and Run permissions. The optional `until` date includes the whole UTC day. `DELETE /ignored/{id}` stops applying the decision. `GET /ignored` returns the history, including `restoredAtUtc` and `restoredByUserId` when restored.
+
+For example, to accept a page finding through June 30, 2027, send the following body to `POST /ignored`. Substitute the IDs of a failed result and its run. Choose a scope from the result's `ignoreScopes` array. The server derives the check, document and root from that result.
+
+```json
+{
+  "runId": "a050bf6b-efa6-4d93-a170-b220b234feba",
+  "resultId": "4c3b9ecf-124f-47b6-9dcf-320f78506c91",
+  "scope": "Page",
+  "reason": "The contact page intentionally contains only a short address and telephone number.",
+  "until": "2027-06-30"
+}
+```
+
+A successful request returns HTTP 201 and the rule's `id`. Use that ID to stop ignoring the finding. Omitting `until` keeps the rule active until someone restores or replaces it.
 
 The run takes an exception snapshot at startup. Results with status Ignored (5) always represent original failures (1). JSON exposes OriginalStatus, CSV retains the message and details list, and Markdown separates ignored failures. Use the results filter `status=Ignored`. Score counters include an independent ignored count.

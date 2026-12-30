@@ -80,7 +80,7 @@ In **Settings → SEO field mappings**, choose the document type, language code 
 | PropertyMapping.Types.{alias}.{culture}.Title | metaTitle, seoTitle, pageTitle | Candidate fields for title presence, length and uniqueness. |
 | PropertyMapping.Types.{alias}.{culture}.Description | metaDescription, seoDescription | Candidate fields for description presence, length and uniqueness. |
 | PropertyMapping.Types.{alias}.{culture}.Heading | heading, pageHeading | Candidate fields for a missing main heading. |
-| PropertyMapping.Types.{alias}.{culture}.Body | bodyText, mainContent, content | Candidate fields for content length, missing or empty image alternatives, link texts and broken internal links. |
+| PropertyMapping.Types.{alias}.{culture}.Body | bodyText, mainContent, content | Text or rich text fields for content length, missing or empty image alternatives, link text and broken internal or external links. |
 | RenderedFields.{alias}.{property} | false | Explicit confirmation by the site owner that the template uses this property. Applies across cultures for this type. |
 
 ```json
@@ -113,7 +113,7 @@ The following keys also live under `PropertyMapping.Types.{alias}.{culture}`. Ea
 | Contacts | Contact consistency and Business Profile comparison | RichText, MultiUrlPicker |
 | Schema | Article, product, review, FAQ, LocalBusiness, sameAs, generated and required fields | None |
 
-The audit first needs a document and a matching property. A nonempty published value matching the trimmed rendered title or description confirms the binding. For empty fields or template transformations, set RenderedFields only after verifying the view. A nonempty field with a missing rendered tag still needs developer investigation. Findings about images and links go to an editor only when every listed element is in the published value of one body field. With more than 50 elements, or when some come from the template or from blocks, they stay with developers. Content length needs the text of the field on the page. An empty alias list disables lookup for that field. Mapping changes where a failure appears and leaves the score unchanged. The installation-wide empty SEO fields check has its own fixed aliases.
+The audit first needs a document and a matching property. A nonempty published value matching the trimmed rendered title or description confirms the binding. For empty fields or template transformations, set RenderedFields only after verifying the view. A nonempty field with a missing rendered tag still needs developer investigation. Explicit Alt, Links, Headings and Text mappings take precedence over automatic matching. Without an explicit binding, an image or link finding goes to an editor only when every listed element is in the published value of one body field. With more than 50 elements, or when some come from the template or from blocks, they stay with developers. Automatic content length matching requires the field text to appear on the page. An empty alias list disables lookup for that field. Mapping changes where a failure appears and leaves the score unchanged. The installation-wide empty SEO fields check has its own fixed aliases.
 
 ## Audit profiles
 
@@ -195,9 +195,9 @@ The host can also grant access with claims. The default policies accept the admi
 | SeoGeoAudit.Run | Start audits and monitor or stop owned runs. The page action also needs Read. |
 | SeoGeoAudit.Export | Download the full authorized report. |
 | SeoGeoAudit.Settings | View and save global settings and field mappings, read diagnostics. |
-| SeoGeoAudit.Integrations | Test connections and manage credentials. Connecting Search Console also needs the admin role, because the connection is shared by all sites. Analytics also needs Read. Editing integrations in Settings also needs Settings. |
+| SeoGeoAudit.Integrations | Test connections and manage credentials. Changing Search Console settings or connecting it also needs the admin role, because the connection is shared by all sites. Analytics also needs Read. Editing integrations in Settings also needs Settings. |
 
-To grant access with claims, issue Read and `SeoGeoAudit.Site` claims for permitted numeric root IDs. For a grouped crawl grant every contributing root. To audit a document add Run and a `SeoGeoAudit.Document` claim for its numeric ID. Verify underlying CMS access before issuing claims. Test both an allowed document and a denied document after changing permissions.
+To grant access with claims, issue Read and `SeoGeoAudit.Site` claims for permitted numeric root IDs. For a grouped crawl grant every contributing root. To audit a document using claims, add Run and a `SeoGeoAudit.Document` claim for its numeric ID. To show **Fix in Umbraco** for a mapped field, a non-administrator needs both `SeoGeoAudit.Document` and `SeoGeoAudit.Edit` for that same ID. A start node alone does not grant editor routing. Verify underlying CMS access before issuing claims. Test both an allowed document and a denied document after changing permissions.
 
 ## Diagnostics and troubleshooting
 

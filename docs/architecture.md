@@ -111,18 +111,20 @@ var run = await service.RunAsync(new AuditOptions
 
 | Scope | Checks | Row identity |
 |---|---:|---|
-| Page | 75 | DocumentId and absolute PageUrl |
-| Domain | 13 | URL with scheme, host and port |
-| Root and domain | 4 | Domain URL with a root ID fragment |
+| Page | 77 | DocumentId and absolute PageUrl |
+| Domain | 16 | URL with scheme, host and port |
+| Root and domain | 7 | Domain URL with a root ID fragment |
 | Installation | 7 | Empty DocumentId and PageUrl |
 
-Shared checks leave DocumentId empty. All checks on three pages under one root and domain produce 249 results in a global full crawl (3 × 75 + 13 + 4 + 7) or 242 when a site ID is selected (3 × 75 + 13 + 4). An empty tree produces zero. Domain checks can share cached resources within a run.
+Shared checks leave DocumentId empty. With all seven categories selected, three published page variants under one root and domain produce 261 stored rows globally (3 × 77 + 16 + 7 + 7) or 254 for a selected site (3 × 77 + 16 + 7). The reported check total excludes Ignored and NotApplicable rows. An empty tree produces zero. Domain checks can share cached resources within a run.
 
-The queue holds up to 500 work items. Parallel workers receive separate scopes and a single writer persists batches. Manual cancellation of a full run records `Cancelled`. The overall timeout records `Failed`. Previously saved batches remain available.
+Three of the seven root checks use the link graph. The engine collects links during traversal, then checks depth, inbound links and orphan pages after the last page batch. If the page limit truncates the crawl, those three checks return Skipped.
+
+The runner flushes a batch after queuing a page that brings the pending count to 400 or more. Parallel workers receive separate scopes and a single writer persists batches. Manual cancellation of a full run records `Cancelled`. The overall timeout records `Failed`. Previously saved batches remain available.
 
 With `Full = false` the engine executes each selected check once using the application base URL from Umbraco ApplicationMainUrl. Configure a valid absolute URL before using this mode. `AuditPageAsync` saves a separate report for the requested document and language.
 
-A Complete page audit has two stages within one run. The first saves 80 built-in checks. The second runs 17 deferred checks covering internal and external links, Open Graph images, duplicate titles, descriptions and content, topic depth, HTTP 4xx and 5xx, sitemap consistency and indexability, trailing slashes and five PageSpeed metrics. Installation and post-crawl link graph checks require a site audit. The document widget starts the audit with `background=true`, shows the first stage and polls until the run is `Completed`. The score is calculated once from all results, with the same formula as before. If the second stage fails or is cancelled, the first stage stays stored without a score.
+Quick runs 64 page checks in one stage. Complete adds the 12 deferred page checks, Business Profile, 16 domain checks and four root checks that do not need the link graph. A Complete page audit has two stages within one run. The first saves 80 built-in checks. The second runs 17 deferred checks covering internal and external links, Open Graph images, duplicate titles, descriptions and content, topic depth, HTTP 4xx and 5xx, sitemap consistency and indexability, trailing slashes and five PageSpeed metrics. Installation and post-crawl link graph checks require a site audit. The document widget starts the audit with `background=true`, shows the first stage and polls until the run is `Completed`. The score is calculated once from all results, with the same formula as before. If the second stage fails or is cancelled, the first stage stays stored without a score.
 
 ### Request limits and caching
 
@@ -166,6 +168,8 @@ Configure `Meresoft:SeoGeoAudit:PropertyMapping:Types:product:en-US:Title` as an
 |---|---|
 | Title | metaTitle, seoTitle, pageTitle |
 | Description | metaDescription, seoDescription |
+| Heading | heading, pageHeading |
+| Body | bodyText, mainContent, content |
 | Alt, Links, Headings, Text, Author, PublishedDate, UpdatedDate, OpenGraph, Contacts, Schema | Explicit mapping only. See [field mappings](configuration.md#editor-field-mappings). |
 
 ### Audit lifetime and retired APIs

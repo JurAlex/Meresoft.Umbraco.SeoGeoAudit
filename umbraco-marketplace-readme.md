@@ -1,20 +1,20 @@
 # Meresoft SEO GEO Audit
 
-Find out why a page is hard to find in search engines and AI answers, without leaving Umbraco. The audit crawls the published site, runs 99 checks and shows the problems grouped by cause: a template, the shared layout or single pages.
+Review SEO and GEO readiness inside Umbraco. Choose from 107 checks across seven categories. Group findings by problem, page, document type or template to see where a change will help most.
 
 ## Read-only by design
 
-An audit never changes content, media or files. It requests only the public pages of your own site. Google services are off until you connect them.
+An audit never changes content, media or files. External link and off-site Open Graph image checks are opt-in. Google services are off until you connect them.
 
 ## What you get
 
 - Checks of titles, headings, links, images, sitemaps, robots, structured data and content
 - Checks for generative search: AI crawler access, llms.txt, authorship and question blocks
 - A health score with coverage, trends and a comparison of two audits
-- An audit tab on every document
+- Quick and Complete audits on the document tab
 - Findings split into work for editors and work for developers
 - Export to CSV, JSON and Markdown
-- Scheduled audits and profiles for document types
+- Scheduled audits, custom document profiles and time-limited exceptions with a decision history
 - Optional Google Search Console, PageSpeed Insights and Business Profile data
 
 ## Get started

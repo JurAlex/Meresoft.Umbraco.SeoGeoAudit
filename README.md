@@ -4,7 +4,7 @@ A free, MIT licensed plugin for Umbraco 17 by [Meresoft](https://meresoft.com/).
 
 [User guide](docs/user-guide.md) · [Scoring](docs/user-guide.md#scoring-and-coverage) · [Configuration](docs/configuration.md) · [Checks](docs/checks.md) · [API](docs/api.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Load measurements](docs/performance.md) · [Changelog](CHANGELOG.md)
 
-> **Run audit** [crawls the content tree](docs/architecture.md#tree-traversal) and produces one report for published documents. Use **Audit this page** for a single document. By default the crawler visits every published language variant.
+> **Run audit** [crawls the content tree](docs/architecture.md#tree-traversal) and produces one report for published documents. For a single document, choose **Quick** after an edit or **Complete** for a wider review, then select **Audit this page**. By default the crawler visits every published language variant.
 
 ## Choose a starting point
 
@@ -102,11 +102,13 @@ See the [complete settings reference](docs/configuration.md) for all defaults, r
 
 Start the site, sign in as an administrator and verify that the application can reach its public URL. Open **SEO GEO Audit → Dashboard**, select a site and categories, then choose **Run audit**. **Refresh** reads stored data. Open a row in **History** to inspect results. To check a published document, open its **SEO GEO Audit** tab and choose **Audit this page**.
 
+Dashboard starts with five categories. Select **Performance** and **GEO** to include all seven. For a useful comparison, repeat the same selection after publishing your changes. The [chart guide](docs/user-guide.md#reading-charts-and-rankings) explains how to read the counts and compare runs.
+
 Review [health and coverage](docs/architecture.md#health-and-coverage) together. Investigate errors and skipped checks before interpreting failures. External service availability can affect coverage.
 
-Use **Latest site audit** to filter findings and sort by priority, check ID, page URL or duration. **Export full audit** downloads the entire run in CSV, JSON or Markdown. Edit content in Umbraco and repeat the audit to verify your changes.
+Use **Latest site audit** to group findings by problem, page, document type or template. You can filter findings and sort by priority, check ID, page URL or duration. **Export full audit** downloads the entire run in CSV, JSON or Markdown. Edit content in Umbraco and repeat the audit to verify your changes.
 
-**Upgrade warning** — AutoFix and rollback have been removed. Complete any necessary rollback before upgrading. Existing operation logs remain subject to the original retention rules.
+To accept a known issue, [ignore the finding](docs/user-guide.md#ignoring-a-known-failure) for a page, document type or site. History keeps the original evidence. Health v4 distinguishes accepted failures from verified fixes and possible site blockers from confirmed ones.
 
 ## Verification
 

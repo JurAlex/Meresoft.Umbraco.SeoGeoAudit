@@ -49,7 +49,7 @@ Use the ID from a finding to locate its rule. Priority and resolution target app
 
 Priority R marks a recommendation. It has no weight in the score. A document type's [audit profile](configuration.md#audit-profiles) can make a page check not applicable.
 
-The scope below describes a full crawl. Page means each published document and language, Domain means each distinct origin, Root means each site and origin pair, and Installation runs once in a global crawl. A single-document audit also runs shared domain and root checks. See [execution scopes](architecture.md#tree-traversal).
+The scope below describes a full crawl. Page means each published document and language, Domain means each distinct origin, Root means each site and origin pair, and Installation runs once in a global crawl. Quick runs a subset of page checks. Complete includes domain and root checks except the three link graph checks, which require a full crawl. See [execution scopes](architecture.md#tree-traversal).
 
 Limits are fixed unless a setting is named. HTML checks inspect the server response before JavaScript executes. A check can stop at its first finding. A passing heuristic cannot guarantee ranking, indexing, rich results or citation by a search engine.
 

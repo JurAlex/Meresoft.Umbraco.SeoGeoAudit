@@ -7,7 +7,7 @@ SEO checks look for obstacles to search engines finding and understanding your p
 ## Your first audit
 
 1. Sign in to the Umbraco backoffice and open **SEO GEO Audit → Dashboard**. If the section is missing, ask an administrator to check section access and [permissions](configuration.md#permissions).
-2. In **Audit scope**, choose one site if several are available. Leave the initial categories selected for a baseline. To exercise all seven categories, also select **Performance** and **Geo**. Local checks in those categories still work without Google credentials.
+2. In **Audit scope**, choose one site if several are available. Leave the initial categories selected for a baseline. To exercise all seven categories, also select **Performance** and **GEO**. Local checks in those categories still work without Google credentials.
 3. Choose **Run audit**. Watch the page counters. **Stop audit** requests cancellation when available to the owner. Previously written batches can remain in History. Wait for a final status before starting another audit of the same site.
 4. Check the report date, scope, coverage, errors and any truncation notice. Expand **SEO, GEO & categories** to find the weakest area. Select the failure count to open the corresponding results.
 5. In **Latest site audit**, start with P1. Expand a row, follow its recommendation and confirm the change on the published URL. Run the same audit again and [compare the two reports](#history-and-comparisons).
@@ -71,6 +71,8 @@ Category scores are not limited. In a report on several sites the limit applies 
 
 **Health trend** shows scores over time. **Failed checks by priority** separates P1, P2 and P3. Recommendations have no chart. Read the number above a bar or expand **View counts by date** to inspect exact values and check errors. Zero means no failures at that priority in an assessed run. A dash indicates missing assessment. Check each site's chart before acting on a combined total.
 
+**Why can the total increase after a fix?** A missing description produces one failure. Its length and uniqueness checks are not applicable. When you publish a suitable description, those checks can run too. The next report can therefore show fewer failures and more assessed checks. Use **History** to verify which findings changed.
+
 The Dashboard uses up to 30 matching completed site audits. A displayed change uses an earlier comparable audit in that window. Different check selections, languages, site scopes or assessment counts can remove the comparison. Even equal counts can cover different URLs. Open History for the exact runs. Single-document audits do not replace the latest site audit.
 
 The two rankings show up to ten most frequent failed checks and ten page URLs with the most failures. Select a check or URL to narrow the results. A shared template fault can produce many rows. Investigate it once and verify several pages after the change.
@@ -85,7 +87,7 @@ The two rankings show up to ten most frequent failed checks and ten page URLs wi
 | Shared layout | The layout or partial view used by all affected templates. |
 | Individual pages | The content of the listed pages. |
 
-The cause is a hint based on page counts. Reports saved before this version have no template data and show no cause.
+The cause is a hint based on page counts. Reports saved before template tracking was introduced have no template data and show no cause.
 
 **All findings** lists every result separately. It initially shows Failed + Error. Select a priority, status, severity, category or check and enter a URL fragment. Filters combine. Use **Reset filters** to recover hidden rows. Sort by priority, check ID, page URL or duration and switch direction. Each section has its own pages of up to 20 results. Expand a row for observed behavior, affected elements and guidance.
 
@@ -106,7 +108,7 @@ The report can route title, description, image alt, link, heading, body, author,
 
 Open a published document in **Content**, select the correct language and open **SEO GEO Audit**. Select **Audit mode**, then **Audit this page**.
 
-- **Quick** runs page checks without sitemap traversal, duplicate comparisons, link probing, topic depth, Business Profile or PageSpeed Insights. Use it after an edit.
+- **Quick** runs 64 page checks. It skips site-wide checks, broken-link scans, Open Graph image requests, duplicate comparisons, topic depth, Business Profile and PageSpeed Insights. Use it after an edit.
 - **Complete** is the default. It includes site and domain context and the slower checks. Use it for a full review.
 
 Each mode has its own recent page history. Coverage is the share of selected checks with a usable outcome. A Quick score of 100% says nothing about excluded checks. Compare scores within the same mode.
@@ -119,7 +121,7 @@ A Complete document audit evaluates 97 built-in checks, including shared origin 
 
 1. In **History**, filter by site, status and start date range. **Running** is in progress. **Completed** can contain failed checks. **Failed** means the run itself failed. **Cancelled** means it was stopped.
 2. Select **Use as baseline** on the earlier run, then **Details** on the later run. Compare new, persistent and resolved failures. **Clear comparison** returns to the ordinary view.
-3. Match site, language, categories, score version and page coverage. Only Failed → Passed is resolved. A repeated failure persists. Errors and skips leave it unverified. Missing rows are out of scope and excluded checks are no longer applicable. A new failure is a regression only after a pass. Other new failures appear without a baseline.
+3. Match site, language, categories, score version and page coverage. If History warns that settings differ or are unknown, review profile changes, exclusions and accepted findings before interpreting the score change. For a fresh baseline, run the same scope twice with the same settings. Only Failed → Passed is resolved. A repeated failure persists. Errors and skips leave it unverified. Missing rows are out of scope and excluded checks are no longer applicable. A new failure is a regression only after a pass. Other new failures appear without a baseline.
 
 **Export full audit** downloads the entire stored run, including rows outside the visible filters. This can include other sites in a global run. Choose CSV for spreadsheets, JSON for processing or Markdown for a readable handoff. A download that ends with an error is incomplete. Repeat it. Keep exports private because URLs, messages and provider evidence can contain site data.
 
