@@ -8,6 +8,7 @@ internal sealed class RunScope(Func<string, bool> selected, Func<string?, Docume
     Func<Action<IPublishedContent?, string>, CancellationToken, Task> visitPages) : IDisposable
 {
     internal const string PageStatus = "tech.http.page-status";
+    internal const string CanonicalConflict = "tech.canonical.conflict";
     internal const string CanonicalTarget = "tech.canonical.target";
 
     private readonly BoundedCache<Dictionary<string, Uri>> pages = new(1);

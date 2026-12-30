@@ -14,6 +14,8 @@ internal sealed class IgnoreRule
         CheckScopes.IsPage(checkId) && documentId != null ? ["Page", "DocumentType", "Site"] : ["Site"];
 
     public Guid Id { get; init; }
+    public DateTime? RestoredAtUtc { get; set; }
+    public int? RestoredByUserId { get; set; }
     public int RootId { get; init; }
     public required string CheckId { get; init; }
     public string? DocumentType { get; init; }
@@ -28,10 +30,14 @@ internal sealed class IgnoreRule
 /// <summary>The rules in force when an audit starts.</summary>
 internal sealed class IgnoredFindings(ILookup<(int, string), IgnoreRule> rules)
 {
-    internal static async Task<IgnoredFindings> LoadAsync(AuditDbContext db, CancellationToken ct)
+    internal Guid[] Ids => rules.SelectMany(group => group).Select(rule => rule.Id).Order().ToArray();
+
+    internal static async Task<IgnoredFindings> LoadAsync(AuditDbContext db, CancellationToken ct, DateTime? startedAtUtc = null)
     {
-        var now = DateTime.UtcNow;
-        var active = await db.Set<IgnoreRule>().AsNoTracking().Where(r => r.ExpiresAtUtc == null || r.ExpiresAtUtc > now).ToListAsync(ct);
+        var now = startedAtUtc ?? DateTime.UtcNow;
+        var active = await db.Set<IgnoreRule>().AsNoTracking().Where(r =>
+            r.CreatedAtUtc <= now && (r.RestoredAtUtc == null || r.RestoredAtUtc > now) &&
+            (r.ExpiresAtUtc == null || r.ExpiresAtUtc > now)).ToListAsync(ct);
         return new(active.ToLookup(r => (r.RootId, r.CheckId)));
     }
 
@@ -44,7 +50,7 @@ internal sealed class IgnoredFindings(ILookup<(int, string), IgnoreRule> rules)
             page && (r.DocumentId == null ? r.DocumentType == documentType : r.DocumentId == documentId));
         return rule == null ? result : new CheckResult
         {
-            Status = AuditStatus.NotApplicable, DurationMs = result.DurationMs, DetailsJson = result.DetailsJson,
+            Status = AuditStatus.Ignored, DurationMs = result.DurationMs, DetailsJson = result.DetailsJson,
             Message = $"Ignored by {rule.CreatedBy}: {rule.Reason}. Finding: {result.Message}"
         };
     }

@@ -74,7 +74,7 @@ export class Ignoring {
                 <span><strong>${checkTitle(rule.checkId)}</strong> · ${rule.documentId ? html`${t('page')} ${rule.documentKey
                         ? html`<a href=${'/umbraco/section/content/workspace/document/edit/' + rule.documentKey}>${rule.documentName || '#' + rule.documentId}</a>` : '#' + rule.documentId}`
                     : rule.documentType ? t('document type {0}', rule.documentType) : t('the whole site')} · ${siteName(rule.siteId)}<br>
-                ${rule.reason}<br><small>${rule.createdBy} · ${localDate(rule.createdAtUtc)}${rule.expiresAtUtc
+                ${rule.reason}${rule.restoredAtUtc ? html` · ${t('Restored')} ${localDate(rule.restoredAtUtc)} (#${rule.restoredByUserId})` : nothing}<br><small>${rule.createdBy} · ${localDate(rule.createdAtUtc)}${rule.expiresAtUtc
                     ? ' · ' + t(rule.expired ? 'expired {0}' : 'until {0}', localDate(rule.expiresAtUtc)) : ''}</small></span>
                 ${rule.canRemove ? html`<button type="button" ?disabled=${this.busy} aria-label=${t('Stop ignoring {0}', checkTitle(rule.checkId))} @click=${() => this.remove(rule)}>${t('Stop ignoring')}</button>` : nothing}
             </li>`)}</ul>` : nothing}

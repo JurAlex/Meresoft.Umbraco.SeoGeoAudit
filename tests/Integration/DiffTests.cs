@@ -28,7 +28,32 @@ public sealed class DiffTests
         return id;
     }
 
-    // The comparison as it was before it moved to SQL.
+    [Fact]
+    public async Task OnlyVerifiedPassResolvesFailure()
+    {
+        await using var host = Host();
+        using var client = host.CreateClient();
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();
+        var rows = Enum.GetValues<AuditStatus>().Select(s => new Finding(s.ToString(), "/", 1, 1, "en", s)).ToArray();
+        var empty = await AddAsync(db, []);
+        var failed = await AddAsync(db, rows.Select(r => r with { Status = AuditStatus.Failed })
+            .Append(new Finding("outside", "/", 1, 1, "fr", AuditStatus.Failed)));
+        var outcomes = await AddAsync(db, rows);
+        Assert.Empty((await service.DiffAsync(empty, outcomes, 10, 5)).Entries);
+        Assert.Equal(0, (await service.DiffAsync(empty, await AddAsync(db, []))).TotalEntries);
+        var diff = await service.DiffAsync(failed, outcomes);
+        Assert.Equal(1, diff.ResolvedIssues);
+        Assert.Equal(7, diff.TotalEntries);
+        Assert.Single(diff.Entries, x => x.Change == "Unverified" && x.CurrentStatus == AuditStatus.Ignored);
+        Assert.Equal((3, 1, 1, 1), (diff.Unverified, diff.OutOfScope, diff.NotApplicable, diff.PersistentIssues));
+        Assert.Single(diff.Entries, x => x.Change == "OutOfScope" && x.CheckId == "outside");
+        var reverse = await service.DiffAsync(outcomes, failed);
+        Assert.Equal((1, 5), (reverse.NewIssues, reverse.WithoutBaseline));
+        Assert.Equal(5, reverse.Entries.Count(x => x.Change == "WithoutBaseline"));
+    }
+
     private static (int Added, int Resolved, int Persistent, HashSet<(string, string?, AuditStatus, AuditStatus)> Entries) Expected(
         IEnumerable<Finding> before, IEnumerable<Finding> after)
     {
@@ -41,11 +66,10 @@ public sealed class DiffTests
         {
             var from = previous.GetValueOrDefault(key, AuditStatus.Skipped);
             var to = current.GetValueOrDefault(key, AuditStatus.Skipped);
-            if (to == AuditStatus.NotApplicable) continue;
+            if (from != AuditStatus.Failed && to != AuditStatus.Failed) continue;
             if (from == AuditStatus.Failed && to == AuditStatus.Failed) persistent++;
-            else if (from == AuditStatus.Failed) resolved++;
-            else if (to == AuditStatus.Failed) added++;
-            else continue;
+            else if (from == AuditStatus.Failed && to == AuditStatus.Passed) resolved++;
+            else if (from == AuditStatus.Passed && to == AuditStatus.Failed) added++;
             entries.Add((key.Check, key.Culture == null ? key.Url
                 : $"{key.Url}#site={key.Site}&document={key.Document}&culture={Uri.EscapeDataString(key.Culture)}", from, to));
         }
@@ -62,10 +86,10 @@ public sealed class DiffTests
         })];
 
     [Fact]
-    public Task ComparisonMatchesTheFormerAlgorithm() => MatchAsync(null);
+    public Task ComparisonMatchesReference() => MatchAsync(null);
 
     [SqlServerFact]
-    public async Task ComparisonMatchesTheFormerAlgorithmOnSqlServer()
+    public async Task ComparisonMatchesReferenceOnSqlServer()
     {
         await using var database = await SqlServerDatabase.CreateAsync();
         await MatchAsync(database);
@@ -125,7 +149,9 @@ public sealed class DiffTests
         Assert.Equal(250, first.GetProperty("totalEntries").GetInt32());
         Assert.Equal(200, first.GetProperty("entries").GetArrayLength());
         Assert.False(first.GetProperty("differentScopes").GetBoolean());
-        Assert.Equal(50, (await Diff(bad, "?page=2")).GetProperty("entries").GetArrayLength());
+        var second = await Diff(bad, "?page=2");
+        Assert.Equal(250, second.GetProperty("newIssues").GetInt32());
+        Assert.Equal(50, second.GetProperty("entries").GetArrayLength());
         Assert.True((await Diff(small)).GetProperty("differentScopes").GetBoolean());
         foreach (var query in new[] { "?page=0", "?pageSize=0", "?pageSize=201" })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"{TestHost.Api}/runs/{bad}/diff/{good}{query}")).StatusCode);

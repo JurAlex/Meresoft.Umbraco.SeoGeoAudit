@@ -11,6 +11,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 
+if (args is ["--probe-cache-sequential"])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    await CacheProbe.SequentialAsync(timeout.Token);
+    return;
+}
+
 if (args is ["--probe-cache"])
 {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -40,11 +47,13 @@ if (args is ["--report-rows", var amount] && int.TryParse(amount, out var report
     return;
 }
 
+var full = args is ["--scenario", "full", "--pages", _];
+if (full) args = args[2..];
 if (args is not ["--pages", var size] || !int.TryParse(size, out var pages) || pages is not (100 or 1000 or 10000))
     throw new ArgumentException("Expected --pages 100, 1000 or 10000, --full-audit N or --report-rows N");
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(30));
 var ct = deadline.Token;
-await using var sql = new SqliteConnection("Data Source=:memory:");
+await using var sql = new SqliteConnection(full ? "Data Source=" : "Data Source=:memory:");
 await sql.OpenAsync(ct);
 var calls = new ConcurrentDictionary<string,int>();
 var times = new ConcurrentBag<double>();
@@ -54,12 +63,19 @@ bool stopping = false;
 await using var host = new TestHost
 {
     PageCount = pages, HasTitle = true,
+    ServicesSetup = services =>
+    {
+        if (!full) return;
+        services.Configure<Meresoft.Umbraco.SeoGeoAudit.Configuration.ProfileOptions>(p => p.DocumentTypes["landing"] = "contact");
+        services.AddHttpClient("SeoGeoAudit").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    },
     ConfigureDatabase = builder => builder.UseSqlite(sql).LogTo(_ => Interlocked.Increment(ref commands),
         new[] { RelationalEventId.CommandExecuted }),
     OptionsSetup = options =>
     {
         options.Engine.MaxDegreeOfParallelism = 4;
         options.Engine.MaxPagesPerRun = pages;
+        if (full) options.Engine.CheckTimeoutMinutes = 20;
         options.Integrations.PageSpeedInsights.Enabled = true;
         options.Integrations.PageSpeedInsights.MaxPagesPerRun = 5;
     },
@@ -75,6 +91,7 @@ await using var host = new TestHost
         try
         {
             if (stopping) await cancel.CancelAsync();
+            if (full && await FullFixture.ServeAsync(context, path, ct)) return;
             await next(context);
         }
         finally
@@ -91,7 +108,8 @@ var db = setup.ServiceProvider.GetRequiredService<AuditDbContext>();
 var ddl = db.Database.GenerateCreateScript().Replace("nvarchar(max)", "TEXT");
 await db.Database.ExecuteSqlRawAsync(ddl,ct);
 string[] checks = ["tech.sitemap.exists","tech.sitemap.valid","onpage.title.exists","onpage.h1.exists","perf.lcp"];
-var options = new AuditOptions { Full = true, IncludePerformance = true, OnlyChecks = checks };
+var options = new AuditOptions { Full = true, IncludePerformance = true, IncludeGeo = full, OnlyChecks = full ? null : checks };
+var catalog = setup.ServiceProvider.GetRequiredService<IAuditCheckRegistry>().GetAll().Select(c => c.Id).ToHashSet();
 var failures = new List<string>();
 foreach (var mode in new[] {"cold","warm"})
 {
@@ -125,6 +143,13 @@ foreach (var mode in new[] {"cold","warm"})
     await samples;
     Require(highWater > 0, "RSS unavailable");
     var queries = commands;
+    if (full)
+    {
+        var p95Full = times.Order().ElementAt((int)Math.Ceiling(times.Count * .95) - 1);
+        await FullFixture.VerifyAsync(db, run, pages, catalog, calls, mode, watch.Elapsed.TotalSeconds,
+            p95Full, highWater, peak, queries, ct);
+        continue;
+    }
     var rows = await db.AuditRunCheckResults.AsNoTracking().Where(r => r.AuditRunId == run.Id).ToListAsync(ct);
     var expected = checks.SelectMany((key,i) => Enumerable.Range(1,i < 2 ? 1 : pages)
         .Select(id => (key, i < 2 ? (int?)null : id))).ToHashSet();

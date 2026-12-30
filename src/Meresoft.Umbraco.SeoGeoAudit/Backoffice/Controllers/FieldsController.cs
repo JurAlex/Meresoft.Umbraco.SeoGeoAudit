@@ -41,32 +41,38 @@ public sealed class FieldOverrides(IOptionsMonitor<PropertyMappingOptions> defau
 public sealed class FieldsController(AuditDbContext db, FieldOverrides fields, IContentTypeService documents,
     IBackOfficeSecurityAccessor security, DistributedCache servers) : AuditControllerBase
 {
-    private static readonly string[] TextEditors = ["Umbraco.TextBox", "Umbraco.TextArea"];
-    // Rich text can hold page content only. Its markup never equals a title or a heading.
-    private static readonly string[] BodyEditors = [.. TextEditors, Constants.PropertyEditors.Aliases.RichText];
+    private static readonly System.Reflection.PropertyInfo[] Fields = typeof(PropertyAliases).GetProperties();
 
-    private Task<Dictionary<string, string[]>> TypesAsync(string[] editors, CancellationToken ct) => Task.Run(() =>
-        documents.GetAll()
-            .GroupBy(t => t.Alias).Where(g => g.Count() == 1)
-            .ToDictionary(g => g.Key, g => g.Single().CompositionPropertyTypes
-                .Where(f => editors.Contains(f.PropertyEditorAlias))
-                .Select(f => f.Alias).Distinct().Order().ToArray()), ct);
+    private Dictionary<string, Dictionary<string, string[]>> Choices() => documents.GetAll()
+        .GroupBy(t => t.Alias).Where(g => g.Count() == 1)
+        .ToDictionary(g => g.Key, g => Fields.ToDictionary(field => JsonNamingPolicy.CamelCase.ConvertName(field.Name),
+            field => g.Single().CompositionPropertyTypes
+                .Where(f => PropertyAliases.Compatible(field.Name, f.PropertyEditorAlias))
+                .Select(f => f.Alias).Distinct().Order().ToArray()));
 
     [HttpGet]
-    public async Task<IActionResult> Get(CancellationToken ct) => Ok(new
+    public Task<IActionResult> Get(CancellationToken ct)
     {
-        types = await TypesAsync(TextEditors, ct), body = await TypesAsync(BodyEditors, ct), mappings = fields.Value.Types
-    });
+        ct.ThrowIfCancellationRequested();
+        var choices = Choices();
+        var types = choices.ToDictionary(t => t.Key, t => t.Value["title"]);
+        var body = choices.ToDictionary(t => t.Key, t => t.Value["body"]);
+        return Task.FromResult<IActionResult>(Ok(new { types, body, choices, mappings = fields.Value.Types }));
+    }
 
     [HttpPut]
     public async Task<IActionResult> Put(string type, string culture, PropertyAliases mapping, CancellationToken ct)
     {
         if (security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
         if (culture.Length > 20 || culture != "*" && !System.Text.RegularExpressions.Regex.IsMatch(culture, "^[a-zA-Z0-9-]+$") ||
-            !(await TypesAsync(TextEditors, ct)).TryGetValue(type, out var allowed)) return BadRequest();
-        string[]?[] lists = [mapping.Title, mapping.Description, mapping.Heading];
-        if (lists.Any(list => list != null && list.Any(alias => !allowed.Contains(alias))) ||
-            mapping.Body?.Except((await TypesAsync(BodyEditors, ct))[type]).Any() == true) return BadRequest();
+            !Choices().TryGetValue(type, out var choices)) return BadRequest();
+        foreach (var field in Fields)
+        {
+            var allowed = choices[JsonNamingPolicy.CamelCase.ConvertName(field.Name)];
+            if (field.GetValue(mapping) is string[] aliases &&
+                aliases.Any(alias => string.IsNullOrWhiteSpace(alias) || alias.Length > 255 || !allowed.Contains(alias)))
+                return BadRequest("Unknown or incompatible property.");
+        }
         var key = FieldOverrides.Key + "." + type;
         var row = await db.AuditSettings.SingleOrDefaultAsync(s => s.Key == key && s.SiteId == null && s.Culture == culture, ct);
         if (row == null)

@@ -202,4 +202,46 @@ public sealed class PageAuditTests
     }
 
     private sealed record CheckRow(AuditStatus Status, string? Message);
+
+    [Fact]
+    public async Task QuickRequestsAreIndependentOfSitemapSizeAndHistoryIsSeparate()
+    {
+        async Task<string[]> Requests(int size)
+        {
+            var calls = new ConcurrentQueue<string>();
+            await using var host = new TestHost
+            {
+                ObserveRequest = async (context, next) =>
+                {
+                    var path = context.Request.Path.Value!;
+                    if (!path.StartsWith(TestHost.Api)) calls.Enqueue(path);
+                    if (path == "/sitemap.xml")
+                    {
+                        var origin = $"{context.Request.Scheme}://{context.Request.Host}";
+                        var urls = Enumerable.Range(1, size).Select(i => $"<url><loc>{origin}/{i}</loc></url>");
+                        await context.Response.WriteAsync($"<urlset>{string.Concat(urls)}</urlset>");
+                        return;
+                    }
+                    await next(context);
+                }
+            };
+            using var client = host.CreateClient();
+            var url = Page + "1?culture=en-US&mode=";
+            using var response = await client.PostAsync(url + "Quick", null);
+            response.EnsureSuccessStatusCode();
+            var report = await client.GetFromJsonAsync<JsonElement>(url + "Quick");
+            Assert.Equal("Quick", report.GetProperty("mode").GetString());
+            var id = Assert.Single(report.GetProperty("history").EnumerateArray()).GetProperty("id").GetGuid();
+            Assert.NotEmpty(report.GetProperty("results").EnumerateArray());
+            Assert.All(report.GetProperty("results").EnumerateArray(), r =>
+                Assert.True(CheckScopes.Quick(r.GetProperty("checkId").GetString()!)));
+            Assert.Empty((await client.GetFromJsonAsync<JsonElement>(url + "Complete")).GetProperty("history").EnumerateArray());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url + $"Complete&runId={id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(url + "invalid", null)).StatusCode);
+            Assert.Contains("/1", calls);
+            Assert.DoesNotContain("/sitemap.xml", calls);
+            return calls.Order().ToArray();
+        }
+        Assert.Equal(await Requests(3), await Requests(2073));
+    }
 }

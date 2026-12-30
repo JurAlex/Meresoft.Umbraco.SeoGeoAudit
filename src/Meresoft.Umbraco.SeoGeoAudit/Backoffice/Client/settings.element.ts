@@ -8,14 +8,14 @@ import { css, customElement, html, nothing } from '@umbraco-cms/backoffice/exter
 type Field = string | number | boolean | string[];
 type Group = Record<string, Field>;
 interface Settings {
+    canManageSearchConsole?: boolean;
     enabled: boolean;
     thresholds: Record<string, number>;
     scope: Group;
     schedule: { enabled: boolean; cron: string };
     engine: Record<string, number>;
     storage: Record<string, number>;
-    integrations: Record<string, Group> & {
-    };
+    integrations: Record<string, Group>;
 }
 
 function validCron(expression: string) {
@@ -40,7 +40,7 @@ function validCron(expression: string) {
 
 function validate(options: Settings) {
     const errors: string[] = [];
-    if (!validCron(options.schedule.cron)) errors.push(t('Enter a valid five-field cron expression.'));
+    if (options.schedule.cron.length > 256 || !validCron(options.schedule.cron)) errors.push(t('Enter a valid five-field cron expression.'));
     function range(label: string, value: number, min: number, max: number) {
         if (!Number.isInteger(value) || value < min || value > max)
             errors.push(t('{0} must be between {1} and {2}.', label, min, max));
@@ -50,6 +50,10 @@ function validate(options: Settings) {
     range(t('Check timeout'), options.engine.checkTimeoutMinutes, 1, 60);
     range(t('Retention months'), options.storage.retentionMonths, 1, 60);
     range(t('Page limit'), options.engine.maxPagesPerRun, 1, 100000);
+    if ('maxLinksPerPage' in options.engine) range(label('maxLinksPerPage'), options.engine.maxLinksPerPage, 1, 10000);
+    if ('maxImagesPerPage' in options.engine) range(label('maxImagesPerPage'), options.engine.maxImagesPerPage, 1, 10000);
+    if ('maxLinkTargetsPerRun' in options.engine) range(label('maxLinkTargetsPerRun'), options.engine.maxLinkTargetsPerRun, 1, 1000000);
+    if ('maxLinkRedirects' in options.engine) range(label('maxLinkRedirects'), options.engine.maxLinkRedirects, 0, 20);
     range(t('PSI page limit'), Number(options.integrations.pageSpeedInsights.maxPagesPerRun), 1, 10000);
     range(label('cacheHours'), Number(options.integrations.pageSpeedInsights.cacheHours), 0, 720);
     const limits = options.thresholds;
@@ -97,12 +101,12 @@ export default class SettingsElement extends UmbLitElement {
     private busy = false;
     private errors: string[] = [];
     private saved = false;
-    private aliases?: { types: Record<string,string[]>; body?: Record<string,string[]>; mappings: Record<string,Record<string,Record<string,string[] | null>>> };
+    private aliases?: { choices?: Record<string, Record<string,string[]>>; types: Record<string,string[]>; mappings: Record<string,Record<string,Record<string,string[] | null>>> };
     private type = '';
     private language = '*';
     private aliasStatus = '';
     private readonly fieldUrl = '/umbraco/management/api/v1/seogeoaudit/settings/fields';
-    private readonly fieldNames = ['title', 'description', 'heading', 'body'];
+    private readonly fieldNames = ['title', 'description', 'heading', 'body', 'alt', 'links', 'headings', 'text', 'author', 'publishedDate', 'updatedDate', 'openGraph', 'contacts', 'schema'];
 
     private async saveAliases(event: SubmitEvent) {
         event.preventDefault();
@@ -134,8 +138,8 @@ export default class SettingsElement extends UmbLitElement {
 
     private fieldForm() {
         if (!this.aliases) return nothing;
-        const fields = this.aliases.types[this.type] || [];
-        const body = this.aliases.body?.[this.type] ?? fields;
+        const fields = Object.values(this.aliases.choices?.[this.type] ?? {}).flat();
+        if (!fields.length) fields.push(...(this.aliases.types[this.type] ?? []));
         const values = this.aliases.mappings[this.type]?.[this.language];
         return html`<form @submit=${this.saveAliases}><fieldset ?disabled=${this.busy}>
             <legend>${t('SEO field mappings')}</legend>
@@ -144,14 +148,15 @@ export default class SettingsElement extends UmbLitElement {
             }}>${Object.keys(this.aliases.types).map(t => html`<option>${t}</option>`)}</select></label>
             <label>${t('Language (* for all)')}<input required maxlength="20" .value=${this.language}
                 @input=${(e: Event) => { this.language = (e.target as HTMLInputElement).value; this.aliasStatus = ''; this.requestUpdate(); }}></label>
-            ${body.length ? html`${this.fieldNames.map(name => {
+            <p>${t('Map only fields that directly control the rendered output. These bindings never modify content.')}</p>
+            ${fields.length ? html`${this.fieldNames.map(name => {
                 const value = values?.[name];
                 return html`<label>${label(name)}<select name=${name}>
                     <option value="" .selected=${value == null}>${t('Default')}</option>
                     <option value="-" .selected=${value?.length === 0}>${t('Disabled')}</option>
-                    ${(name === 'body' ? body : fields).map(f => html`<option .selected=${value?.[0] === f}>${f}</option>`)}
+                    ${(this.aliases?.choices?.[this.type]?.[name] ?? fields).map(f => html`<option .selected=${value?.[0] === f}>${f}</option>`)}
                 </select></label>`;
-            })}<button>${t('Save fields')}</button>` : html`<p>${t('No compatible text fields on this type.')}</p>`}
+            })}<button>${t('Save fields')}</button>` : html`<p>${t('No compatible fields on this type.')}</p>`}
             <output aria-live="polite">${this.aliasStatus}</output>
         </fieldset></form>`;
     }
@@ -422,8 +427,8 @@ export default class SettingsElement extends UmbLitElement {
                         <h3>${t('Engine')}</h3>${this.fields('engine', o.engine)}
                         <h3>${t('Storage')}</h3>${this.fields('storage', o.storage)}
                     </fieldset>
-                    <fieldset ?disabled=${this.busy}><legend>${t('Integrations')}</legend>
-                        ${Object.entries(o.integrations).map(([key, group]) => html`
+                    <fieldset ?disabled=${this.busy || !this.sites}><legend>${t('Integrations')}</legend>
+                        ${Object.entries(o.integrations).filter(([key]) => key !== 'googleSearchConsole' || o.canManageSearchConsole).map(([key, group]) => html`
                             <h3>${label(key)}</h3>${this.fields('integrations.' + key, group)}`)}
                     </fieldset>
                 ` : nothing}

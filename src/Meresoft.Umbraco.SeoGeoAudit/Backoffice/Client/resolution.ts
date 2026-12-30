@@ -20,6 +20,33 @@ export function violations(row: ResultDto) {
     </div>`;
 }
 
+// Umbraco renders the property marker inside nested workspace shadow roots.
+function locateField(event: MouseEvent, alias: string) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    const path = (event.currentTarget as HTMLAnchorElement).pathname;
+    const selector = '[data-mark="property:' + CSS.escape(alias) + '"]';
+    function find(root: Document | ShadowRoot): HTMLElement | null {
+        const match = root.querySelector<HTMLElement>(selector);
+        if (match?.getClientRects().length) return match;
+        for (const element of root.querySelectorAll('*')) {
+            if (!element.shadowRoot) continue;
+            const field = find(element.shadowRoot);
+            if (field) return field;
+        }
+        return null;
+    }
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+        if (++attempts >= 20) window.clearInterval(timer);
+        if (location.pathname !== path) return;
+        const field = find(document);
+        if (!field) return;
+        window.clearInterval(timer);
+        field.scrollIntoView({ block: 'center' });
+        field.animate([{ outline: '3px solid #2478b8' }, { outline: '3px solid transparent' }], 2200);
+    }, 250);
+}
+
 export function resolution(row: ResultDto) {
     const id = row.checkId;
     if (row.status === 'Error') return html`<p>Check execution failed. Review diagnostics and retry.</p>`;
@@ -30,6 +57,10 @@ export function resolution(row: ResultDto) {
     if (row.resolutionTarget === 'Umbraco') return html`<div>
         ${violations(row)}
         <b>Recommendation · ${title} · Document #${row.documentId}${row.culture ? " · " + row.culture : ""}</b>
+        ${row.editorField && row.documentKey && row.editorVariant ? html`<a
+            href=${'/umbraco/section/content/workspace/document/edit/' + encodeURIComponent(row.documentKey) + '/' +
+                encodeURIComponent(row.editorVariant) + '/view/content'}
+            @click=${(event: MouseEvent) => locateField(event, row.editorField!)}>${t('Open field')} · ${row.editorField}</a>` : nothing}
         ${row.editorField ? html`<ol><li>Open this document${row.culture ? ' and select ' + row.culture : ''}.</li>
             <li>Edit <code>${row.editorField}</code>. ${expected}</li>
             <li>Publish and repeat the audit. Confirm that this check passes.</li></ol>`

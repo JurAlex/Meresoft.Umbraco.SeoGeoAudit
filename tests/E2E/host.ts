@@ -23,6 +23,7 @@ async function bundle(component: string) {
                     contents: `
                         import { LitElement } from 'lit';
                         export { css, html, svg, nothing } from 'lit';
+                        export { keyed } from 'lit/directives/keyed.js';
                         export { customElement, property, state } from 'lit/decorators.js';
                         export const umbLocalizationManager = { registerLocalization() {} };
                         export const UMB_AUTH_CONTEXT = Symbol(), UMB_DOCUMENT_WORKSPACE_CONTEXT = Symbol(),
@@ -40,7 +41,7 @@ async function bundle(component: string) {
     return result.outputFiles[0].text;
 }
 
-type Mount = (component: 'analytics' | 'dashboard' | 'document-widget' | 'settings') => Promise<void>;
+type Mount = (component: 'history' | 'analytics' | 'dashboard' | 'document-widget' | 'settings') => Promise<void>;
 export const test = base.extend<{ mount: Mount }>({
     channel: existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? 'chrome' : undefined,
     mount: async ({ page }, use) => {

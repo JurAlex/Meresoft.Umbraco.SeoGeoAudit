@@ -4,7 +4,7 @@ A free, MIT licensed plugin for Umbraco 17 by [Meresoft](https://meresoft.com/).
 
 [User guide](docs/user-guide.md) · [Scoring](docs/user-guide.md#scoring-and-coverage) · [Configuration](docs/configuration.md) · [Checks](docs/checks.md) · [API](docs/api.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Load measurements](docs/performance.md) · [Changelog](CHANGELOG.md)
 
-> **Run audit** [crawls the content tree](docs/architecture.md#tree-traversal) and produces one report for published documents. Use **Audit this page** for a single document. By default the crawler visits every published language variant.
+> **Run audit** [crawls the content tree](docs/architecture.md#tree-traversal) and produces one report for published documents. For a single document, choose **Quick** after an edit or **Complete** for a wider review, then select **Audit this page**. By default the crawler visits every published language variant.
 
 ## Choose a starting point
 
@@ -63,7 +63,7 @@ At `RuntimeLevel.Run`, migrations create eight `SeoGeoAudit*` tables. Back up th
 1. Finish any required historical AutoFix rollback in the previous version. The current version has no automatic editing or rollback UI. Export reports you need to retain.
 2. Pause scheduled starts, finish active audits and back up the SQL database, application, configuration and Data Protection keys. Record a known report ID and its totals.
 3. Update the existing package reference or source reference. Remove obsolete manually deployed plugin files and duplicate manifests. Deploy matching backend and browser assets together.
-4. Start one application instance with schema permissions. Allow Umbraco to apply the remaining migrations from its recorded state. Keep the existing audit tables and migration state intact. See [migration order](docs/architecture.md#storage-and-recovery).
+4. Start one application instance with schema permissions. Allow Umbraco to apply the remaining migrations from its recorded state. Keep the existing audit tables and migration state intact. Upgrading from the IgnoreRules state adds restoration metadata through the IgnoreRuleHistory migration. See [migration order](docs/architecture.md#storage-and-recovery).
 5. Verify the previous report in History, the eight tables, saved configuration, site grouping, permissions and diagnostics. Restart and confirm that the previous report still opens. Run a fresh audit before comparing scores.
 6. Resume scheduling when all instances use the same build. If the upgrade fails, stop new starts, inspect migration logs and restore the matching pre-upgrade application and database backup together.
 
@@ -102,11 +102,13 @@ See the [complete settings reference](docs/configuration.md) for all defaults, r
 
 Start the site, sign in as an administrator and verify that the application can reach its public URL. Open **SEO GEO Audit → Dashboard**, select a site and categories, then choose **Run audit**. **Refresh** reads stored data. Open a row in **History** to inspect results. To check a published document, open its **SEO GEO Audit** tab and choose **Audit this page**.
 
+Dashboard starts with five categories. Select **Performance** and **GEO** to include all seven. For a useful comparison, repeat the same selection after publishing your changes. The [chart guide](docs/user-guide.md#reading-charts-and-rankings) explains how to read the counts and compare runs.
+
 Review [health and coverage](docs/architecture.md#health-and-coverage) together. Investigate errors and skipped checks before interpreting failures. External service availability can affect coverage.
 
-Use **Latest site audit** to filter findings and sort by priority, check ID, page URL or duration. **Export full audit** downloads the entire run in CSV, JSON or Markdown. Edit content in Umbraco and repeat the audit to verify your changes.
+Use **Latest site audit** to group findings by problem, page, document type or template. You can filter findings and sort by priority, check ID, page URL or duration. **Export full audit** downloads the entire run in CSV, JSON or Markdown. Edit content in Umbraco and repeat the audit to verify your changes.
 
-**Upgrade warning** — AutoFix and rollback have been removed. Complete any necessary rollback before upgrading. Existing operation logs remain subject to the original retention rules.
+To accept a known issue, [ignore the finding](docs/user-guide.md#ignoring-a-known-failure) for a page, document type or site. History keeps the original evidence. Health v4 distinguishes accepted failures from verified fixes and possible site blockers from confirmed ones.
 
 ## Verification
 

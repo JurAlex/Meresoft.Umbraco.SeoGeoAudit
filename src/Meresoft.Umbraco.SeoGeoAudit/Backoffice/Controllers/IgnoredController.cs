@@ -31,13 +31,13 @@ public sealed class IgnoredController(AuditDbContext db, IUmbracoContextFactory 
         foreach (var rule in await db.Set<IgnoreRule>().AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id).ToListAsync(ct))
         {
             var page = rule.DocumentId is { } id ? await PageAsync(reference, id) : null;
-            var canRemove = CanManage(rule, page, sites);
+            var canRemove = rule.RestoredAtUtc == null && CanManage(rule, page, sites);
             // Everyone whose report the rule changes can see it.
             if (!canRemove && !Affected(rule, sites).Any(root => User.HasSite(root))) continue;
             visible.Add(new
             {
                 rule.Id, siteId = rule.RootId, rule.CheckId, rule.DocumentType, rule.DocumentId, documentKey = page?.Key, documentName = page?.Name,
-                rule.Reason, rule.ExpiresAtUtc, rule.CreatedAtUtc, rule.CreatedBy, expired = rule.ExpiresAtUtc <= DateTime.UtcNow, canRemove
+                rule.RestoredAtUtc, rule.RestoredByUserId, rule.Reason, rule.ExpiresAtUtc, rule.CreatedAtUtc, rule.CreatedBy, expired = rule.ExpiresAtUtc <= DateTime.UtcNow, canRemove
             });
         }
         return Ok(visible);
@@ -77,9 +77,14 @@ public sealed class IgnoredController(AuditDbContext db, IUmbracoContextFactory 
         if (request.Scope == "DocumentType" && rule.DocumentType == null) return BadRequest("The document type was not recorded.");
         if (!CanManage(rule, page, await SiteDiscovery.ReadAsync(HttpContext.RequestServices, ct))) return Forbid();
 
-        var existing = await db.Set<IgnoreRule>().FirstOrDefaultAsync(r => r.RootId == rule.RootId && r.CheckId == rule.CheckId &&
+        var existing = await db.Set<IgnoreRule>().FirstOrDefaultAsync(r => r.RestoredAtUtc == null && r.RootId == rule.RootId && r.CheckId == rule.CheckId &&
             r.DocumentType == rule.DocumentType && r.DocumentId == rule.DocumentId, ct);
-        if (existing == null) db.Add(existing = rule);
+        if (existing != null)
+        {
+            existing.RestoredAtUtc = DateTime.UtcNow;
+            existing.RestoredByUserId = user.Id;
+        }
+        db.Add(existing = rule);
         existing.Reason = reason;
         existing.ExpiresAtUtc = expires;
         existing.CreatedAtUtc = DateTime.UtcNow;
@@ -97,7 +102,10 @@ public sealed class IgnoredController(AuditDbContext db, IUmbracoContextFactory 
         using var reference = contexts.EnsureUmbracoContext();
         if (!CanManage(rule, rule.DocumentId is { } page ? await PageAsync(reference, page) : null,
                 await SiteDiscovery.ReadAsync(HttpContext.RequestServices, ct))) return NotFound();
-        db.Remove(rule);
+        if (rule.RestoredAtUtc != null) return NotFound();
+        if (security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
+        rule.RestoredAtUtc = DateTime.UtcNow;
+        rule.RestoredByUserId = user.Id;
         await db.SaveChangesAsync(ct);
         return NoContent();
     }

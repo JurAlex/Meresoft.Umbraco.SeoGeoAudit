@@ -19,8 +19,11 @@ public sealed class CanonicalConflictCheck : AuditCheckBase
         using var document = TechnicalHelpers.ParseHtml(await TechnicalHelpers.FetchHtmlAsync(ctx, ct));
         var links = document.QuerySelectorAll("link[rel~='canonical' i]");
         var href = links.FirstOrDefault()?.GetAttribute("href");
-        if (links.Length > 1 || (links.Length == 1 && document.QuerySelectorAll("meta[property='og:url' i]")
-                .Any(meta => meta.GetAttribute("content") != href)))
+        var page = new Uri(ctx.Url);
+        if (links.Length > 1 || (!string.IsNullOrWhiteSpace(href) && Uri.TryCreate(page, href, out var canonical) &&
+            document.QuerySelectorAll("meta[property='og:url' i]").Any(meta =>
+                string.IsNullOrWhiteSpace(meta.GetAttribute("content")) ||
+                !Uri.TryCreate(page, meta.GetAttribute("content"), out var og) || og != canonical)))
             return CheckResult.Fail("conflicting canonical tags on {0}", ctx.Url);
         return CheckResult.Pass();
     }

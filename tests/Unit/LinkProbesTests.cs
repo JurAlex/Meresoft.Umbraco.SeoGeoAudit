@@ -55,4 +55,19 @@ public sealed class LinkProbesTests
         Assert.Equal(LinkProbes.State.Opens, (await cache.Links.OpenAsync(Address, "en-US", cache.Links.Start(), default)).State);
         Assert.Equal([HttpMethod.Get], requests);
     }
+
+    [Fact]
+    public async Task ConcurrentReservationsRespectTheRunLimitAndCancellation()
+    {
+        using var cache = Cache(HttpStatusCode.OK);
+        cache.Links.Budget.MaxLinkTargetsPerRun = 3;
+        var late = cache.Links.Start();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            cache.Links.OpenAsync(Address, "en", late, new CancellationToken(true)));
+        var results = await Task.WhenAll(Enumerable.Range(0, 100).Select(i => Task.Run(() =>
+            cache.Links.OpenAsync(new Uri(Address, $"/{i % 10}"), "en", late, default))));
+        Assert.Equal(3, requests.Count);
+        Assert.Equal(30, results.Count(r => r.State == LinkProbes.State.Opens));
+        Assert.Equal(70, results.Count(r => r.State == LinkProbes.State.Unknown));
+    }
 }

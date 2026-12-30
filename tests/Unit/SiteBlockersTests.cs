@@ -42,6 +42,43 @@ public sealed class SiteBlockersTests
 
     private static readonly string Noindex = "<meta name=robots content=noindex>";
 
+    [Theory]
+    [InlineData(20000, 100, true)]
+    [InlineData(1, 1, false)]
+    public async Task PageLimitControlsCertainty(int published, int limit, bool possible)
+    {
+        using var cache = new AuditRunCache(new HttpClient(new MockHttpHandler { Handler = _ => Page("") }));
+        var blockers = new SiteBlockers(cache, TimeSpan.FromSeconds(5));
+        foreach (var i in Enumerable.Range(1, published).Take(limit))
+        {
+            var url = $"https://example.test/{i}";
+            blockers.Track(1, "https://example.test", "en", url);
+            using var response = Page(Noindex);
+            await cache.Pages.Signals.ReadAsync(new Uri(url), response, default);
+        }
+        var result = Assert.Single(await blockers.FinishAsync(default, published > limit));
+        Assert.Equal(BlockerReason.NoindexEverywhere, result.Reason);
+        Assert.Equal(possible, result.Possible);
+        Assert.True(Assert.Single(await blockers.FinishAsync(default, filtered: true)).Possible);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => blockers.FinishAsync(new CancellationToken(true)));
+    }
+
+    [Fact]
+    public async Task UnavailableRequiresConfirmedFailures()
+    {
+        using var cache = new AuditRunCache(new HttpClient(new MockHttpHandler { Handler = _ => Page("") }));
+        var blockers = new SiteBlockers(cache, TimeSpan.FromSeconds(5));
+        var page = new Uri("https://example.test/1");
+        blockers.Track(1, "https://example.test", "en", page.AbsoluteUri);
+        cache.Pages.Signals.Failed(page);
+        Assert.True(Assert.Single(await blockers.FinishAsync(default)).Possible);
+        using var response = Page("", HttpStatusCode.ServiceUnavailable);
+        await cache.Pages.Signals.ReadAsync(page, response, default);
+        Assert.False(Assert.Single(await blockers.FinishAsync(default)).Possible);
+        blockers.Track(1, "https://example.test", "en", "https://example.test/2");
+        Assert.True(Assert.Single(await blockers.FinishAsync(default)).Possible);
+    }
+
     [Fact]
     public async Task EveryReadPageMustHaveNoindex()
     {

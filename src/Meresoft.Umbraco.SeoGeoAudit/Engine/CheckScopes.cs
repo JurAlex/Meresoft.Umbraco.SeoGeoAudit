@@ -32,6 +32,7 @@ internal static class CheckScopes
 
     /// <summary>Site checks that need the links of every page. They run at the end of a full audit only.</summary>
     internal static bool AfterCrawl(string id) => id is "tech.links.depth" or "tech.links.inbound" or "tech.links.orphans";
+    internal static bool Quick(string id) => IsPage(id) && !Deferred(id) && id != "geo.nap.gbp";
 
     internal static bool IsPage(string id)
     {

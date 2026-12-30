@@ -18,6 +18,32 @@ public sealed class SecurityTests
     private const string Runs = TestHost.Api + "/runs";
     private const string OAuth = "/umbraco/backoffice/seogeoaudit/gsc/";
 
+    [Theory]
+    [InlineData(null, Unauthorized)]
+    [InlineData("editor", Forbidden)]
+    [InlineData("analyst", Forbidden)]
+    [InlineData("integration", BadRequest)]
+    public async Task SharedOAuthRequiresAdministrator(string? token, HttpStatusCode expected)
+    {
+        await using var host = new TestHost();
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = token == null ? null : new("Bearer", token);
+        foreach (var endpoint in new[] { "authorize", "callback?code=private-value&state=test" })
+        {
+            using var response = await client.GetAsync(OAuth + endpoint);
+            Assert.Equal(expected, response.StatusCode);
+            Assert.DoesNotContain("private-value", await response.Content.ReadAsStringAsync());
+        }
+        if (token == "analyst")
+        {
+            Assert.Equal(OK, (await client.GetAsync(TestHost.Api + "/integrations/sites")).StatusCode);
+            Assert.Equal(Forbidden, (await client.GetAsync(TestHost.Api + "/analytics/3")).StatusCode);
+            var input = new SeoGeoAuditOptions();
+            input.Integrations.GoogleSearchConsole.ClientId = "changed";
+            Assert.Equal(Forbidden, (await client.PutAsJsonAsync(TestHost.Api + "/settings", input)).StatusCode);
+        }
+    }
+
     [Fact]
     public async Task BothSidesOfDiffAndExportsRequireSiteAccess()
     {
@@ -40,9 +66,10 @@ public sealed class SecurityTests
         Assert.Equal(Forbidden, (await client.GetAsync(OAuth + "authorize")).StatusCode);
         client.DefaultRequestHeaders.Authorization = new("Bearer", "editor");
         Assert.Equal(OK, (await client.GetAsync($"{Runs}/{first.Id}/export")).StatusCode);
-        foreach (var path in new[] { $"{other.Id}", $"{other.Id}/results", $"{other.Id}/export",
+        foreach (var path in new[] { $"{other.Id}", $"{other.Id}/results", $"{other.Id}/problems", $"{other.Id}/progress", $"{other.Id}/export",
             $"{first.Id}/diff/{other.Id}", $"{other.Id}/diff/{first.Id}" })
             Assert.Equal(NotFound, (await client.GetAsync($"{Runs}/{path}")).StatusCode);
+        Assert.Equal(NotFound, (await client.PostAsync($"{Runs}/{other.Id}/cancel", null)).StatusCode);
         Assert.Equal(Forbidden, (await client.PostAsync(TestHost.Api + "/page/2", null)).StatusCode);
         client.DefaultRequestHeaders.Authorization = new("Bearer", "other");
         Assert.Equal(Forbidden, (await client.PostAsync(TestHost.Api + "/page/1", null)).StatusCode);
@@ -263,12 +290,16 @@ public sealed class SecurityTests
         using var parser = new TextFieldParser(new StringReader(await client.GetStringAsync($"{Runs}/{id}/export"))) { TrimWhiteSpace = false };
         parser.SetDelimiters(",");
         var header = parser.ReadFields()!;
-        Assert.Equal(15, header.Length);
+        Assert.Equal(17, header.Length);
         Assert.Equal("priority", header[10]);
         var row = parser.ReadFields()!;
-        Assert.Equal(15, row.Length);
+        Assert.Equal(17, row.Length);
         Assert.Empty(row[10]);
-        Assert.Equal("Profile", header[12]);
+        Assert.Equal("ConfigurationFingerprint", header[12]);
+        Assert.Empty(row[12]);
+        Assert.Equal("ConfigurationNote", header[13]);
+        Assert.Contains("Unknown audit configuration", row[13]);
+        Assert.Equal("Profile", header[14]);
         Assert.Equal("resolutionTarget", header[11]);
         Assert.Empty(row[11]);
         Assert.Equal("'+formula", row[0]);

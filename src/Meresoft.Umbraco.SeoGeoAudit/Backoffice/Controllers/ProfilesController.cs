@@ -28,7 +28,7 @@ public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profi
         types = documents.GetAll().Select(t => t.Alias).Distinct().Order(),
         profiles = profiles.Current.All.Select(p => new
         {
-            p.Name, exclude = p.Exclude.Order(StringComparer.Ordinal), p.Thresholds,
+            p.Name, revision = profiles.Revisions.GetValueOrDefault(p.Name), exclude = p.Exclude.Order(StringComparer.Ordinal), p.Thresholds,
             severities = p.Severities.ToDictionary(s => s.Key, s => s.Value.ToString()),
             source = profiles.SavedDefinitions.Contains(p.Name) ? "Settings" : InFile(p.Name) ? "Configuration" : "Supplied",
             removable = !InFile(p.Name) && !ProfileSet.IsSupplied(p.Name)
@@ -60,7 +60,7 @@ public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profi
     public sealed record Definition(string[]? Exclude, Dictionary<string, int>? Thresholds, Dictionary<string, string>? Severities);
 
     [HttpPut("definitions/{name}")]
-    public async Task<IActionResult> Define(string name, Definition input, CancellationToken ct)
+    public async Task<IActionResult> Define(string name, Definition input, CancellationToken ct, [FromQuery] Guid? revision = null)
     {
         if (security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
         var definition = new ProfileDefinition { Exclude = input.Exclude };
@@ -77,15 +77,18 @@ public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profi
         var result = validator.Validate(null, checkedOptions);
         if (result.Failed) return BadRequest(string.Join(" ", result.Failures));
         var row = await FindAsync(name, ct);
-        Store(row, DocumentProfiles.DefinitionKey + "." + name, DocumentProfiles.Serialize(definition), user.Id);
+        if (revision.HasValue && revision != (row?.Id ?? Guid.Empty)) return Conflict("The profile changed. Reload Settings.");
+        if (row != null) db.Remove(row);
+        Store(null, row?.Key ?? DocumentProfiles.DefinitionKey + "." + name, DocumentProfiles.Serialize(definition), user.Id);
         return await ApplyAsync(ct);
     }
 
     /// <summary>Restores the original profile, or removes one that exists in Settings only.</summary>
     [HttpDelete("definitions/{name}")]
-    public async Task<IActionResult> Reset(string name, CancellationToken ct)
+    public async Task<IActionResult> Reset(string name, CancellationToken ct, [FromQuery] Guid? revision = null)
     {
         if (await FindAsync(name, ct) is not { } row) return NotFound();
+        if (revision.HasValue && revision != row.Id) return Conflict("The profile changed. Reload Settings.");
         var types = profiles.Current.TypesOf(name).ToArray();
         if (types.Length > 0 && !InFile(name) && !ProfileSet.IsSupplied(name))
             return Conflict($"The profile is assigned to {string.Join(", ", types)}.");
@@ -97,8 +100,7 @@ public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profi
 
     // Names differ from each other in more than case, whatever the collation of the database is.
     private async Task<AuditSetting?> FindAsync(string name, CancellationToken ct) =>
-        (await db.AuditSettings.Where(s => s.Key.StartsWith(DocumentProfiles.DefinitionKey + ".") && s.SiteId == null && s.Culture == null).ToListAsync(ct))
-        .FirstOrDefault(s => s.Key.Equals(DocumentProfiles.DefinitionKey + "." + name, StringComparison.OrdinalIgnoreCase));
+        (await DocumentProfiles.DefinitionsAsync(db, ct)).GetValueOrDefault(name);
 
     private void Store(AuditSetting? row, string key, string json, int user)
     {
@@ -110,7 +112,8 @@ public sealed class ProfilesController(AuditDbContext db, DocumentProfiles profi
 
     private async Task<IActionResult> ApplyAsync(CancellationToken ct)
     {
-        await db.SaveChangesAsync(ct);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Conflict("The profile changed. Reload Settings."); }
         await profiles.LoadAsync(db, ct);
         servers.RefreshAll(SettingsCacheRefresher.Id);
         return NoContent();

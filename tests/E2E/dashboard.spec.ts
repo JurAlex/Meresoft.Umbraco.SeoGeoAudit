@@ -38,6 +38,6 @@ test('An empty audit has no health score', async ({ mount, page }) => {
         .toBe('Completed');
     await mount('dashboard');
     await expect(page.getByText('No data', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('v3 · Coverage 0%', { exact: true })).toBeVisible();
+    await expect(page.getByText('v4 · Coverage 0%', { exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: '0% health' })).toHaveCount(0);
 });

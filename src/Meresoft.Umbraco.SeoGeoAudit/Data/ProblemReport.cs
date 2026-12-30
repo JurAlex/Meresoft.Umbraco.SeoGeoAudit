@@ -10,6 +10,35 @@ internal static class ProblemReport
 {
     private const int MaxPlaces = 20;
 
+    internal static async Task<PageResponse<FindingGroup>> GroupsAsync(AuditDbContext db,
+        IQueryable<AuditRunCheckResult> results, string mode, int page, int pageSize, Func<int, Task<string?>> template,
+        CancellationToken ct)
+    {
+        var groups = from r in results
+                     join s in db.Set<ResultScope>() on r.Id equals s.ResultId into scopes
+                     from s in scopes.DefaultIfEmpty()
+                     group r by new
+                     {
+                         Url = mode == "page" ? r.PageUrl : null,
+                         DocumentType = mode == "documentType" ? s!.DocumentType : null,
+                         TemplateId = mode == "template" ? s!.TemplateId : null
+                     } into g
+                     select new
+                     {
+                         g.Key.Url, g.Key.DocumentType, g.Key.TemplateId, Occurrences = g.Count(),
+                         Pages = g.Where(r => r.DocumentId != null && r.PageUrl != null).Select(r => r.PageUrl).Distinct().Count()
+                     };
+        var total = await groups.CountAsync(ct);
+        var rows = await groups.OrderByDescending(g => g.Occurrences).ThenBy(g => g.Url)
+            .ThenBy(g => g.DocumentType).ThenBy(g => g.TemplateId)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var items = new List<FindingGroup>();
+        foreach (var row in rows)
+            items.Add(new FindingGroup(row.Url, row.DocumentType, row.TemplateId,
+                row.TemplateId is int id ? await template(id) ?? $"Template #{id}" : null, row.Pages, row.Occurrences));
+        return new(items, total, page, pageSize);
+    }
+
     internal static async Task<List<ProblemDto>> LoadAsync(AuditDbContext db, IQueryable<AuditRunCheckResult> results,
         AuditSeverity? severity, Func<int, Task<string?>> template, CancellationToken ct)
     {

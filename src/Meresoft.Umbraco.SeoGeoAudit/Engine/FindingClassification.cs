@@ -23,30 +23,30 @@ internal static class FindingClassification
             _ => null
         };
 
-    private enum Field { Developer, Title, Description, Heading, Body, BodyElements }
+    private enum Field { Developer, Title, Description, Heading, Body, BodyElements, Alt, Links, Headings, Text, Author, PublishedDate, UpdatedDate, OpenGraph, Contacts, Schema }
 
     // Only fields that demonstrably produce the affected part of the page qualify for editorial work.
     private static readonly Dictionary<string, Field> Rules = new(StringComparer.Ordinal)
     {
-        ["content.author.present"] = Field.Developer,
-        ["content.author.schema"] = Field.Developer,
-        ["content.chunkability"] = Field.Developer,
-        ["content.citations"] = Field.Developer,
-        ["content.duplicate"] = Field.Developer,
-        ["content.faq.block"] = Field.Developer,
-        ["content.freshness"] = Field.Developer,
-        ["content.front-loading"] = Field.Developer,
-        ["content.nap-consistency"] = Field.Developer,
-        ["content.published-date"] = Field.Developer,
-        ["content.question-headings"] = Field.Developer,
+        ["content.author.present"] = Field.Author,
+        ["content.author.schema"] = Field.Author,
+        ["content.chunkability"] = Field.Text,
+        ["content.citations"] = Field.Text,
+        ["content.duplicate"] = Field.Text,
+        ["content.faq.block"] = Field.Text,
+        ["content.freshness"] = Field.UpdatedDate,
+        ["content.front-loading"] = Field.Text,
+        ["content.nap-consistency"] = Field.Contacts,
+        ["content.published-date"] = Field.PublishedDate,
+        ["content.question-headings"] = Field.Headings,
         ["content.thin"] = Field.Body,
-        ["content.updated-date"] = Field.Developer,
+        ["content.updated-date"] = Field.UpdatedDate,
         ["geo.ai-crawlers.allowed"] = Field.Developer,
         ["geo.ai-visibility.gsc"] = Field.Developer,
         ["geo.entity.linking"] = Field.Developer,
         ["geo.llms-txt.exists"] = Field.Developer,
         ["geo.llms-txt.valid"] = Field.Developer,
-        ["geo.nap.gbp"] = Field.Developer,
+        ["geo.nap.gbp"] = Field.Contacts,
         ["geo.quotes.data-backed"] = Field.Developer,
         ["geo.structured-summary"] = Field.Developer,
         ["geo.topic-depth"] = Field.Developer,
@@ -56,19 +56,19 @@ internal static class FindingClassification
         ["onpage.description.length"] = Field.Description,
         ["onpage.description.unique"] = Field.Description,
         ["onpage.h1.exists"] = Field.Heading,
-        ["onpage.h1.unique"] = Field.Developer,
-        ["onpage.headings.empty"] = Field.Developer,
-        ["onpage.headings.hierarchy"] = Field.Developer,
+        ["onpage.h1.unique"] = Field.Headings,
+        ["onpage.headings.empty"] = Field.Headings,
+        ["onpage.headings.hierarchy"] = Field.Headings,
         ["onpage.images.alt-empty"] = Field.BodyElements,
         ["onpage.images.alt-missing"] = Field.BodyElements,
         ["onpage.lang.attribute"] = Field.Developer,
         ["onpage.links.anchors"] = Field.BodyElements,
         ["onpage.links.broken-external"] = Field.BodyElements,
         ["onpage.links.broken-internal"] = Field.BodyElements,
-        ["onpage.links.internal-count"] = Field.Developer,
-        ["onpage.links.nofollow-internal"] = Field.Developer,
+        ["onpage.links.internal-count"] = Field.Links,
+        ["onpage.links.nofollow-internal"] = Field.Links,
         ["onpage.og.image"] = Field.Developer,
-        ["onpage.og.tags"] = Field.Developer,
+        ["onpage.og.tags"] = Field.OpenGraph,
         ["onpage.title.exists"] = Field.Title,
         ["onpage.title.keyword-position"] = Field.Developer,
         ["onpage.title.length"] = Field.Title,
@@ -87,18 +87,18 @@ internal static class FindingClassification
         ["perf.lcp"] = Field.Developer,
         ["perf.no-js.content-accessible"] = Field.Developer,
         ["perf.ttfb"] = Field.Developer,
-        ["schema.article"] = Field.Developer,
+        ["schema.article"] = Field.Schema,
         ["schema.breadcrumblist"] = Field.Developer,
-        ["schema.faqpage"] = Field.Developer,
-        ["schema.generation.from-properties"] = Field.Developer,
+        ["schema.faqpage"] = Field.Schema,
+        ["schema.generation.from-properties"] = Field.Schema,
         ["schema.jsonld.format"] = Field.Developer,
-        ["schema.localbusiness"] = Field.Developer,
+        ["schema.localbusiness"] = Field.Schema,
         ["schema.organization"] = Field.Developer,
-        ["schema.product"] = Field.Developer,
-        ["schema.review"] = Field.Developer,
-        ["schema.sameas"] = Field.Developer,
-        ["schema.validation.empty-fields"] = Field.Developer,
-        ["schema.validation.required-fields"] = Field.Developer,
+        ["schema.product"] = Field.Schema,
+        ["schema.review"] = Field.Schema,
+        ["schema.sameas"] = Field.Schema,
+        ["schema.validation.empty-fields"] = Field.Schema,
+        ["schema.validation.required-fields"] = Field.Schema,
         ["schema.website"] = Field.Developer,
         ["tech.canonical.conflict"] = Field.Developer,
         ["tech.canonical.self"] = Field.Developer,
@@ -146,15 +146,18 @@ internal static class FindingClassification
             ? "Umbraco" : "Developer";
 
     /// <summary>Findings, other than recommendations, that an editor (or a developer) has to fix. The SQL form of <see cref="Target"/>.</summary>
-    internal static IQueryable<AuditRunCheckResult> Fixes(this IQueryable<AuditRunCheckResult> rows, AuditDbContext db, Guid runId, bool inUmbraco)
+    internal static IQueryable<AuditRunCheckResult> Fixes(this IQueryable<AuditRunCheckResult> rows, AuditDbContext db, Guid runId, bool inUmbraco, int[]? editable = null)
     {
         var scopes = db.Set<ResultScope>();
         return rows.Where(r => r.Status == AuditStatus.Failed && r.Severity != AuditSeverity.Recommendation &&
-            (r.DocumentId != null && EditorChecks.Contains(r.CheckId) &&
+            (r.DocumentId != null && (editable == null || editable.Contains(r.DocumentId.Value)) && EditorChecks.Contains(r.CheckId) &&
              scopes.Any(s => s.RunId == runId && s.ResultId == r.Id && !string.IsNullOrWhiteSpace(s.EditorField))) == inUmbraco);
     }
 
     // Never promise a backoffice fix based on a check ID or the presence of a field alone.
+    internal static Task<string?> EditorFieldAsync(AuditContext ctx, string id, CancellationToken ct) =>
+        EditorFieldAsync(ctx, id, null, ct);
+
     internal static async Task<string?> EditorFieldAsync(AuditContext ctx, string id, string? details, CancellationToken ct)
     {
         if (ctx.Page is not { } page) return null;
@@ -162,8 +165,37 @@ internal static class FindingClassification
         if (rule == Field.Developer) return null;
         try
         {
-            var fields = ctx.Services.GetRequiredService<IOptions<PropertyMappingOptions>>().Value
+            var fields = (ctx.Services.GetService<IOptions<PropertyMappingOptions>>()?.Value ?? new PropertyMappingOptions())
                 .Resolve(page.ContentType.Alias, ctx.Culture);
+            // Explicit mappings take precedence over evidence from the rendered heading or body.
+            var mapped = rule switch
+            {
+                Field.Heading => Field.Headings,
+                Field.Body => Field.Text,
+                Field.BodyElements => id.StartsWith("onpage.images.", StringComparison.Ordinal) ? Field.Alt : Field.Links,
+                _ => rule
+            };
+            var explicitAliases = mapped switch
+            {
+                Field.Alt => fields.Alt,
+                Field.Author => fields.Author,
+                Field.Contacts => fields.Contacts,
+                Field.Headings => fields.Headings,
+                Field.Links => fields.Links,
+                Field.OpenGraph => fields.OpenGraph,
+                Field.PublishedDate => fields.PublishedDate,
+                Field.Schema => fields.Schema,
+                Field.Text => fields.Text,
+                Field.UpdatedDate => fields.UpdatedDate,
+                _ => Array.Empty<string>()
+            };
+            foreach (var alias in explicitAliases)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (alias is { Length: > 0 and <= 255 } && page.GetProperty(alias) is { } property &&
+                    PropertyAliases.Compatible(mapped.ToString(), property.PropertyType.EditorAlias)) return alias;
+            }
+            if (rule == mapped && rule is not (Field.Title or Field.Description)) return null;
             var elements = rule == Field.BodyElements ? Violations.Read(details) : null;
             if (rule == Field.BodyElements && elements is not { Complete: true, Total: <= Violations.Limit }) return null;
             foreach (var alias in rule switch
@@ -183,7 +215,7 @@ internal static class FindingClassification
                 }
                 // Empty values and template fallbacks need an explicit site-owner mapping.
                 var key = $"Meresoft:SeoGeoAudit:RenderedFields:{page.ContentType.Alias}:{alias}";
-                if (ctx.Services.GetRequiredService<IConfiguration>().GetValue<bool>(key) &&
+                if (ctx.Services.GetService<IConfiguration>()?.GetValue<bool>(key) == true &&
                     (string.IsNullOrWhiteSpace(value) || !id.EndsWith(".exists", StringComparison.Ordinal))) return alias;
                 if (string.IsNullOrWhiteSpace(value)) continue;
                 using var html = await OnPageHelpers.LoadAsync(ctx, ct);

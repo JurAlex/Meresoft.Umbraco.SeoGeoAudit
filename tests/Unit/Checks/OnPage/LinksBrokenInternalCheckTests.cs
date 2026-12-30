@@ -93,4 +93,37 @@ public sealed class LinksBrokenInternalCheckTests() : AuditCheckTestBase(new Lin
         result.Status.Should().Be(expected, result.Message);
         requests.Should().NotContain(url => url.Contains("other.test"));
     }
+
+    [Theory]
+    [InlineData(200, AuditStatus.Skipped)]
+    [InlineData(404, AuditStatus.Failed)]
+    public async Task PageLimitsCountDistinctAddressesAndPreserveFailures(int code, AuditStatus expected)
+    {
+        var services = new ServiceCollection().Configure<SeoGeoAuditOptions>(o =>
+            o.Engine.MaxLinksPerPage = o.Engine.MaxImagesPerPage = 1);
+        var result = await RunAsync(Page("<a href='/a'></a><a href='/a#x'></a><a href='/b'></a><img src='/i'><img src='/j'>",
+            r => r.RequestUri!.AbsolutePath == "/a" ? code : 200, services));
+        Assert.Equal(expected, result.Status);
+        Assert.Contains("2 of 4", result.Message);
+        if (code == 404) Assert.False(Violations.Read(result.DetailsJson)!.Complete);
+        Assert.Equal(2, requests.Count(r => r.StartsWith("HEAD")));
+        Assert.Contains("HEAD https://example.test/i", requests);
+    }
+
+    [Theory]
+    [InlineData(0, AuditStatus.Skipped)]
+    [InlineData(1, AuditStatus.Passed)]
+    public async Task RedirectLimitIsNotALoop(int limit, AuditStatus expected)
+    {
+        var services = new ServiceCollection().Configure<SeoGeoAuditOptions>(o => o.Engine.MaxLinkRedirects = limit);
+        var result = await RunAsync(Create(request =>
+        {
+            if (request.RequestUri!.AbsoluteUri == PageUrl) return Response("<a href='/first'>x</a>");
+            if (request.RequestUri.AbsolutePath == "/last") return Response("");
+            var response = Response("", status: HttpStatusCode.Found);
+            response.Headers.Location = new Uri("/last", UriKind.Relative);
+            return response;
+        }, services));
+        Assert.Equal(expected, result.Status);
+    }
 }

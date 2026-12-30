@@ -22,28 +22,46 @@ internal static class RunComparison
                          Before = g.Min(r => r.AuditRunId == fromRun ? (int?)r.Status : null),
                          After = g.Min(r => r.AuditRunId == toRun ? (int?)r.Status : null)
                      };
+        const int passed = (int)AuditStatus.Passed;
         const int gone = (int)AuditStatus.NotApplicable;
         var totals = await groups.GroupBy(_ => 1).Select(g => new
         {
-            Added = g.Sum(x => x.IsFailed == 1 && x.WasFailed == 0 ? 1 : 0),
-            // A check that lost its subject was not fixed.
-            Resolved = g.Sum(x => x.WasFailed == 1 && x.IsFailed == 0 && (x.After == null || x.After != gone) ? 1 : 0),
+            Added = g.Sum(x => x.IsFailed == 1 && x.WasFailed == 0 && x.Before == passed ? 1 : 0),
+            WithoutBaseline = g.Sum(x => x.IsFailed == 1 && x.WasFailed == 0 && (x.Before == null || x.Before != passed) ? 1 : 0),
+            Resolved = g.Sum(x => x.WasFailed == 1 && x.IsFailed == 0 && x.After == passed ? 1 : 0),
+            Unverified = g.Sum(x => x.WasFailed == 1 && x.IsFailed == 0 &&
+                (x.After == (int)AuditStatus.Error || x.After == (int)AuditStatus.Skipped || x.After == (int)AuditStatus.Ignored) ? 1 : 0),
+            OutOfScope = g.Sum(x => x.WasFailed == 1 && x.After == null ? 1 : 0),
+            NotApplicable = g.Sum(x => x.WasFailed == 1 && x.IsFailed == 0 && x.After == gone ? 1 : 0),
             Persistent = g.Sum(x => x.WasFailed == 1 && x.IsFailed == 1 ? 1 : 0),
             Single = g.Sum(x => x.Before == null || x.After == null ? 1 : 0)
         }).SingleOrDefaultAsync(ct);
-        var total = totals == null ? 0 : totals.Added + totals.Resolved + totals.Persistent;
+        var total = totals == null ? 0 : totals.Added + totals.Resolved + totals.Persistent
+            + totals.WithoutBaseline + totals.Unverified + totals.OutOfScope + totals.NotApplicable;
         var changes = total <= skip || take == 0 ? [] : await groups
-            .Where(x => x.IsFailed == 1 || x.WasFailed == 1 && (x.After == null || x.After != gone))
+            .Where(x => x.IsFailed == 1 || x.WasFailed == 1)
             .OrderBy(x => x.CheckId).ThenBy(x => x.PageUrl).ThenBy(x => x.DocumentId).ThenBy(x => x.SiteId).ThenBy(x => x.Culture)
             .Skip(skip).Take(take).ToListAsync(ct);
         static AuditStatus Status(int failed, int? other) => failed == 1 ? AuditStatus.Failed : (AuditStatus?)other ?? AuditStatus.Skipped;
+        var metrics = await RunMetrics.LoadAsync(db, [fromRun, toRun], ct);
+        var previous = metrics.GetValueOrDefault(fromRun);
+        var current = metrics.GetValueOrDefault(toRun);
         return new AuditDiff
         {
+            ConfigurationWarning = Engine.AuditConfiguration.Warning(previous, current),
+            FromScoreVersion = previous?.Version ?? 1, ToScoreVersion = current?.Version ?? 1,
             FromRunId = fromRun, ToRunId = toRun, NewIssues = totals?.Added ?? 0, ResolvedIssues = totals?.Resolved ?? 0,
+            Unverified = totals?.Unverified ?? 0,
+            OutOfScope = totals?.OutOfScope ?? 0,
+            NotApplicable = totals?.NotApplicable ?? 0,
+            WithoutBaseline = totals?.WithoutBaseline ?? 0,
             PersistentIssues = totals?.Persistent ?? 0, TotalEntries = total, DifferentAreas = totals?.Single > 0,
             Entries = [.. changes.Select(x => new DiffEntry
             {
                 CheckId = x.CheckId,
+                Change = x.IsFailed == 1
+                    ? x.WasFailed == 1 ? "Persistent" : x.Before == passed ? "Regression" : "WithoutBaseline"
+                    : x.After switch { passed => "Resolved", gone => "NotApplicable", null => "OutOfScope", _ => "Unverified" },
                 PageUrl = x.Culture == null ? x.PageUrl
                     : $"{x.PageUrl}#site={x.SiteId}&document={x.DocumentId}&culture={Uri.EscapeDataString(x.Culture)}",
                 PreviousStatus = Status(x.WasFailed, x.Before), CurrentStatus = Status(x.IsFailed, x.After)

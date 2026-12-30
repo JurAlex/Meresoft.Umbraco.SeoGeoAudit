@@ -6,8 +6,11 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Models;
 public sealed record RunResultDto(Guid Id, Guid AuditRunId, string CheckId, string Category, string Severity,
     string Status, string? Message, string? PageUrl, int? DocumentId, string? DetailsJson, long DurationMs)
 {
+    public string? DocumentType { get; init; }
+    public string OriginalStatus => Status == nameof(AuditStatus.Ignored) ? nameof(AuditStatus.Failed) : Status;
     public string? Priority { get; init; }
     public string? ResolutionTarget { get; init; }
+    public string? EditorVariant { get; init; }
     public string? EditorField { get; init; }
     public string? Scope { get; init; }
     public Guid? DocumentKey { get; init; }

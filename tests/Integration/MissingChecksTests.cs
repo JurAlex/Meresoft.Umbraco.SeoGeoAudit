@@ -128,6 +128,32 @@ public sealed class MissingChecksTests
         Assert.Equal(["tech.canonical.self 2", "tech.canonical.self 3"], Failures(await AuditAsync(alone, "tech.canonical.target")));
     }
 
+    [Theory]
+    [InlineData("/2")]
+    [InlineData("/target")]
+    public async Task DuplicateCanonicalHasOneOwner(string second)
+    {
+        var html = $"<link rel=canonical href='/2'><link rel=canonical href='{second}'>";
+        await using var host = Site(new() { ["/2"] = html });
+        using var client = host.CreateClient();
+        await using var scope = host.Services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ISeoGeoAuditService>();
+        var run = await service.RunAsync(new AuditOptions { Full = true,
+            OnlyChecks = ["tech.canonical.self", "tech.canonical.conflict", "tech.canonical.target"] });
+        Assert.Equal(1, run.FailedChecks);
+        Assert.Equal(85.71m, run.HealthScore);
+        Assert.Single(requests, "GET /2");
+        Assert.DoesNotContain("GET /target", requests);
+        var page = await service.AuditPageAsync(2, "en-US");
+        var rows = page.Results.Where(r => r.CheckId.StartsWith("tech.canonical.")).ToList();
+        Assert.Equal(["tech.canonical.conflict 2"], Failures(rows));
+        Assert.Equal(AuditStatus.NotApplicable, Status(rows, "tech.canonical.self", 2));
+        Assert.Equal(AuditStatus.NotApplicable, Status(rows, "tech.canonical.target", 2));
+        Assert.Equal(AuditSeverity.Critical, Assert.Single(rows, r => r.Status == AuditStatus.Failed).Severity);
+        await using var alone = Site(new() { ["/2"] = html });
+        Assert.Equal(["tech.canonical.self 2"], Failures(await AuditAsync(alone)));
+    }
+
     [Fact]
     public async Task WorkingCanonicalToAnotherPageIsReportedBySelf()
     {

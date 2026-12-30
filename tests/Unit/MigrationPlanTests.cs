@@ -23,9 +23,10 @@ public sealed class MigrationPlanTests
         }
 
         Assert.Single(Steps(string.Empty), Grant);
+        Assert.Equal(["IgnoreRuleHistory"], Steps("Meresoft.SeoGeoAudit.IgnoreRules"));
         // Every state that a released or preview version could have stored.
         foreach (var state in new[] { "InitialCreate", "ResultScopes", "ScoreMetrics", "AuditLifecycle",
-                     "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles", "ResultTemplates", "IgnoreRules" })
+                     "AuditProgressColumns", "SourceRoots", "SiteAuditReports", "ResultProfiles", "ResultTemplates", "IgnoreRules", "IgnoreRuleHistory" })
             Assert.DoesNotContain(Grant, Steps("Meresoft.SeoGeoAudit." + state));
     }
 }

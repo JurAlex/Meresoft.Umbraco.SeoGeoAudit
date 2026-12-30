@@ -1,6 +1,6 @@
 # Meresoft SEO GEO Audit for Umbraco 17
 
-Checks a published Umbraco site for technical SEO, structured data and visibility in generative search (GEO). The package adds a backoffice section with 107 read-only checks, a site dashboard, history, exports and an audit tab on every document.
+Checks a published Umbraco site for technical SEO, structured data and readiness for generative search (GEO). The package adds a backoffice section with 107 read-only checks, a site dashboard, history, exports and an audit tab on every document.
 
 An audit never changes content, media or files. Findings explain what is wrong, which pages are affected and whether an editor or a developer can fix it.
 
@@ -18,7 +18,11 @@ dotnet add package Meresoft.Umbraco.SeoGeoAudit
 
 Start the site. The plugin creates its tables on the first start. Sign in as an administrator, open the **SEO GEO Audit** section and choose **Run audit**. Other groups get the section under **Users → User groups**.
 
-No configuration is required. A full audit runs daily at 03:00 UTC. Change the schedule, limits and thresholds in the section under **Settings**. Google Search Console, PageSpeed Insights and Google Business Profile are off until you connect them.
+No configuration is required. The default daily crawl at 03:00 UTC covers five categories. Select **Performance** and **GEO** on Dashboard for a manual run across all seven. On a document, choose **Quick** after editing or **Complete** to include shared site checks. Change the schedule, limits and thresholds in the section under **Settings**. Google Search Console, PageSpeed Insights and Google Business Profile are off until you connect them.
+
+## Upgrading
+
+Keep the existing audit tables and migration state. Start one application instance with schema permissions first. The new migration records when and by whom an ignored finding was restored. Previous reports retain their original score versions. See the [upgrade procedure](https://github.com/meresoft-dev/Meresoft.Umbraco.SeoGeoAudit#upgrade-an-existing-installation).
 
 ## About
 

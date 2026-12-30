@@ -20,6 +20,10 @@ EF InMemory accepts queries that SQL Server may reject. To run the report, compa
 SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet test tests/Integration
 ```
 
+### Verify an upgrade from the released schema
+
+Set `SEOGEO_SQLSERVER` as above and run `dotnet test tests/Integration --filter FullyQualifiedName~UpgradeHistoryTests`. The test stops at `IgnoreRules`, inserts an existing rule and resumes from that state. It expects exactly one migration, `IgnoreRuleHistory`, and zero steps on restart. It also checks that the rule, earlier scores, settings, snapshots and legacy logs survive. Run `dotnet test tests/Unit --filter FullyQualifiedName~MigrationPlanTests` to check that upgrades do not grant administrator access again.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs for every pull request and for `main`. It restores the exact versions from the lock files, fails on known vulnerabilities, builds the solution without warnings, runs the unit, integration (with a disposable SQL Server) and browser tests, compares the check catalog with the code and keeps the built package for seven days. It uses no secrets. `tests/RealHost`, `tests/E2E/real` and `tests/Load` are only compiled there.
@@ -138,7 +142,7 @@ dotnet test tests/RealHost
 npx playwright test --config tests/E2E/real/playwright.config.ts
 ```
 
-The SQL test replays the ten migration sources in order under unique table names inside a rolled-back transaction. It inserts a legacy report after InitialCreate and checks it after the upgrade. This tests SQL compatibility and data preservation. The existing Umbraco installation already has the latest schema, so its migration tracking key is left alone. A persisted site report and versioned snapshot must survive a restart. Separate tests exercise a two-process lease, stale run recovery and batched retention. The browser test uses the local administrator. Access restrictions and multiple sites are covered by the integration tests with simulated identities and trees.
+The existing-site SQL test replays ten SQL migrations through `IgnoreRules` under unique table names inside a rolled-back transaction. It inserts a legacy report after InitialCreate and checks it after the upgrade. Use the [upgrade integration test](#verify-an-upgrade-from-the-released-schema) for the later restoration columns. The existing Umbraco installation already has the latest schema, so its migration tracking key is left alone. A persisted site report and versioned snapshot must survive a restart. Separate tests exercise a two-process lease, stale run recovery and batched retention. The browser test uses the local administrator. Access restrictions and multiple sites are covered by the integration tests with simulated identities and trees.
 
 ## Synthetic load
 
