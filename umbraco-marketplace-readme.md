@@ -27,4 +27,4 @@ dotnet add package Meresoft.Umbraco.SeoGeoAudit
 
 Start the site. Sign in as an administrator, open the **SEO GEO Audit** section and choose **Run audit**. Other groups get the section under **Users → User groups**.
 
-The full documentation is in the [README on GitHub](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit#readme). Free and MIT licensed, made by [Meresoft](https://meresoft.com/). Bugs and ideas are welcome on the [issue tracker](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/issues).
+The full documentation is in the [README on GitHub](https://github.com/meresoft-dev/Meresoft.Umbraco.SeoGeoAudit#readme). Free and MIT licensed, made by [Meresoft](https://meresoft.com/). Bugs and ideas are welcome on the [issue tracker](https://github.com/meresoft-dev/Meresoft.Umbraco.SeoGeoAudit/issues).

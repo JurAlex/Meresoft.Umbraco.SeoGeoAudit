@@ -22,6 +22,6 @@ No configuration is required. A full audit runs daily at 03:00 UTC. Change the s
 
 ## About
 
-Free and MIT licensed. The full documentation is in the [repository](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit#readme). Report bugs and ideas on the [issue tracker](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/issues).
+Free and MIT licensed. The full documentation is in the [repository](https://github.com/meresoft-dev/Meresoft.Umbraco.SeoGeoAudit#readme). Report bugs and ideas on the [issue tracker](https://github.com/meresoft-dev/Meresoft.Umbraco.SeoGeoAudit/issues).
 
 Made by [Meresoft](https://meresoft.com/). See also [Meresoft Banners](https://www.nuget.org/packages/Meresoft.Umbraco.Banners), a free banner manager for Umbraco 17.
