@@ -23,34 +23,34 @@
     "Free"
   ],
   "PackageType": "Package",
-  "IssueTrackerUrl": "https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/issues",
-  "DocumentationUrl": "https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit#readme",
+  "IssueTrackerUrl": "https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/issues",
+  "DocumentationUrl": "https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit#readme",
   "PackagesByAuthor": [
     "Meresoft.Umbraco.Banners"
   ],
   "Screenshots": [
     {
-      "ImageUrl": "https://raw.githubusercontent.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/01-cover.png",
+      "ImageUrl": "https://raw.githubusercontent.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/01-cover.png",
       "Caption": "One package: 107 read-only checks, the likely cause and the affected pages in the backoffice."
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/02-dashboard.png",
+      "ImageUrl": "https://raw.githubusercontent.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/02-dashboard.png",
       "Caption": "Site health, coverage and the trend between audits. Sample data."
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/03-report.png",
+      "ImageUrl": "https://raw.githubusercontent.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/03-report.png",
       "Caption": "Findings grouped by problem with priority and likely cause, plus CSV, JSON and Markdown export. Sample data."
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/04-problem.png",
+      "ImageUrl": "https://raw.githubusercontent.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/04-problem.png",
       "Caption": "Open a problem to see the templates and pages it affects. Sample data."
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/05-document.png",
+      "ImageUrl": "https://raw.githubusercontent.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/05-document.png",
       "Caption": "An audit tab on every document checks a single page. Sample data."
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/06-settings.png",
+      "ImageUrl": "https://raw.githubusercontent.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/main/docs/marketplace/06-settings.png",
       "Caption": "Thresholds, crawl scope, schedule and integrations without editing files."
     }
   ]
