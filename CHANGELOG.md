@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixes
+
+- Plugin health also checks the table of ignored findings.
+
 ## [1.0.0]
 
 ### Features

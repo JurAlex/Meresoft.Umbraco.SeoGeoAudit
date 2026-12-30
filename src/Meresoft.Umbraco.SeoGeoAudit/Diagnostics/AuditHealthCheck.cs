@@ -88,6 +88,7 @@ public sealed class AuditHealthCheck(IServiceProvider services, TimeProvider clo
             await Probe<AuditSnapshot>();
             await Probe<ResultScope>();
             await Probe<ScheduleLease>();
+            await Probe<IgnoreRule>();
             var cutoff = clock.GetUtcNow().UtcDateTime - RunActivity.Timeout;
             var overdue = await db.AuditRuns.CountAsync(r => r.Status == AuditRunStatus.Running &&
                 (EF.Property<DateTime?>(r, "LastActivityUtc") ?? r.StartedAtUtc) <= cutoff, ct);
