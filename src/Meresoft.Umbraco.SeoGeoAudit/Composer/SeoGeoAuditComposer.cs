@@ -92,7 +92,9 @@ public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanE
     internal static MigrationPlan Plan()
     {
         var plan = new MigrationPlan("Meresoft.SeoGeoAudit");
-        plan.From(string.Empty).To<InitialCreate>("Meresoft.SeoGeoAudit.InitialCreate")
+        // The first step stays ahead of InitialCreate: installations that already have the tables never run it.
+        plan.From(string.Empty).To<GrantAdministratorsAccess>("Meresoft.SeoGeoAudit.AdministratorsAccess")
+            .To<InitialCreate>("Meresoft.SeoGeoAudit.InitialCreate")
             .To<ResultScopes>("Meresoft.SeoGeoAudit.ResultScopes")
             .To<ScoreMetrics>("Meresoft.SeoGeoAudit.ScoreMetrics")
             .To<AuditLifecycle>("Meresoft.SeoGeoAudit.AuditLifecycle")

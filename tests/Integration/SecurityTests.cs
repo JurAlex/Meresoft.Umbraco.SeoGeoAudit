@@ -92,6 +92,30 @@ public sealed class SecurityTests
         Assert.False(File.Exists(host.Robots));
     }
 
+    /// <summary>The browser opens the Google sign-in by itself and has only the backoffice cookie.</summary>
+    [Fact]
+    public async Task GoogleSignInWorksWithTheBackofficeCookie()
+    {
+        await using var host = new TestHost();
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = null;
+        async Task<HttpStatusCode> GetAsync(string path, string? user)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            if (user != null) request.Headers.Add("Cookie", "UMB_UCONTEXT=" + user);
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+        foreach (var path in new[] { OAuth + "authorize", OAuth + "callback?code=a&state=b" })
+        {
+            // The integration is not configured, which only an administrator learns.
+            Assert.Equal(BadRequest, await GetAsync(path, "integration"));
+            Assert.Equal(Forbidden, await GetAsync(path, "connector"));
+            Assert.Equal(Unauthorized, await GetAsync(path, null));
+        }
+        Assert.Equal(Unauthorized, await GetAsync(TestHost.Api + "/settings", "integration"));
+    }
+
     [Fact]
     public async Task SettingsAndInvalidOAuthStateDoNotExposeSecrets()
     {

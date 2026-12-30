@@ -2,8 +2,10 @@ using Meresoft.Umbraco.SeoGeoAudit.Composer;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Infrastructure.Migrations;
 using Umbraco.Cms.Infrastructure.Persistence;
 using Xunit;
@@ -56,9 +58,11 @@ public sealed class SqlServerDatabase : IAsyncDisposable
         var context = Substitute.For<IMigrationContext>();
         context.Database.Returns(target);
         context.Logger.Returns(NullLogger<IMigrationContext>.Instance);
+        // The user group update fails here, which must not stop the steps that follow.
+        await using var services = new ServiceCollection().AddSingleton(Substitute.For<IUserGroupService>()).BuildServiceProvider();
         var plan = AuditMigrationHandler.Plan();
         for (var state = plan.InitialState; plan.Transitions.TryGetValue(state, out var step) && step != null; state = step.TargetState)
-            await ((AsyncMigrationBase)Activator.CreateInstance(step.MigrationType, context)!).RunAsync();
+            await ((AsyncMigrationBase)ActivatorUtilities.CreateInstance(services, step.MigrationType, context)).RunAsync();
         return statements;
     }
 

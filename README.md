@@ -27,11 +27,11 @@ Target Umbraco 17.8.1 or a later 17 release on .NET 10 with SQL Server and a con
 dotnet add package Meresoft.Umbraco.SeoGeoAudit
 ```
 
-Use a single plugin reference. Remove an existing project reference to the same assembly when switching to the package. Start the site, inspect migration logs, [open the section to users](#open-the-section-to-users) and follow the [acceptance checklist](#acceptance-checklist). The package also adds its settings to the `appsettings.json` schema, so editors suggest names and values. Installation was verified on new Umbraco 17.9.0 sites with SQL Server and with SQLite.
+Use a single plugin reference. Remove an existing project reference to the same assembly when switching to the package. Start the site, inspect migration logs, [open the section to other groups](#open-the-section-to-other-groups) if needed and follow the [acceptance checklist](#acceptance-checklist). The package also adds its settings to the `appsettings.json` schema, so editors suggest names and values. Installation was verified on new Umbraco 17.9.0 sites with SQL Server and with SQLite.
 
-### Open the section to users
+### Open the section to other groups
 
-Umbraco hides a new section from everyone, administrators included. In **Users → User groups → Administrators** add **SEO GEO Audit** to the sections, save and reload the backoffice. Repeat for other groups that need it.
+A new installation opens the section to the **Administrators** group once. If you remove that access later, it stays removed. For any other group open **Users → User groups**, add **SEO GEO Audit** to its sections, save and reload the backoffice. Its members can read, run and export audits [within their content start nodes](docs/configuration.md#permissions). Do the same for administrators on a site without SQL Server, where the plugin stays off, or when you upgrade a preview version that did not have the section open.
 
 ## Install from source
 
@@ -142,7 +142,7 @@ Playwright uses the integration host in `tests/Integration/bin/Debug/net10.0` an
 
 ## Reporting issues
 
-Use the [issue tracker](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/issues). Include the Umbraco and package versions and the plugin health from **Settings**. Leave out keys, tokens and private URLs.
+Use the [issue tracker](https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit/issues). Include the Umbraco and package versions and the plugin health from **Settings**. Leave out keys, tokens and private URLs.
 
 ## License
 

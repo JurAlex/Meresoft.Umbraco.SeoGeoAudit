@@ -51,7 +51,18 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
     public Action? OnCrawl { get; init; }
     public int TimeoutMinutes { get; init; } = 60;
 
+    private global::Umbraco.Cms.Core.Models.Membership.IUser? user;
+
     public TestHost() => UseKestrel(0);
+
+    public global::Umbraco.Cms.Core.Sync.IServerMessenger Servers { get; } = Substitute.For<global::Umbraco.Cms.Core.Sync.IServerMessenger>();
+
+    /// <summary>Gives the current Umbraco user the section and start nodes. The token "member" adds no claims.</summary>
+    public void SignIn(bool section, params int[] startNodes)
+    {
+        user!.AllowedSections.Returns(section ? ["content", "SeoGeoAudit"] : ["content"]);
+        user.StartContentIds.Returns(startNodes);
+    }
 
     // Playwright launches this same isolated host and closes stdin when the test ends.
     public static async Task Main(string[] args)
@@ -76,8 +87,10 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
     private void Register(IServiceCollection services)
     {
         services.AddControllers().AddApplicationPart(typeof(RunsController).Assembly);
-        services.AddAuthentication("test").AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, TestAuth>("test", null);
-        services.AddAuthorization(o => o.AddPolicy("BackOfficeAccess", p => p.RequireAuthenticatedUser().RequireClaim("backoffice")));
+        services.AddAuthentication("test").AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, TestAuth>("test", null)
+            // Umbraco signs browsers in with a cookie. Only endpoints that ask for this scheme accept it.
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, TestAuth>(Constants.Security.BackOfficeAuthenticationType, null);
+        services.AddAuthorization(o => o.AddPolicy("BackOfficeAccess", p => p.AddAuthenticationSchemes("test").RequireAuthenticatedUser().RequireClaim("backoffice")));
         SectionEntryPoint.AddPolicies(services);
         services.AddSingleton<Security.SiteRunGate>();
         services.AddSingleton<SettingsOverrides>();
@@ -90,6 +103,16 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
         var security = Substitute.For<IBackOfficeSecurityAccessor>();
         security.BackOfficeSecurity!.CurrentUser!.Id.Returns(42);
         services.AddSingleton(security);
+        user = security.BackOfficeSecurity.CurrentUser;
+        services.AddSingleton(global::Umbraco.Cms.Core.Cache.AppCaches.Disabled);
+        var entities = Substitute.For<IEntityService>();
+        entities.GetAllPaths(Arg.Any<global::Umbraco.Cms.Core.Models.UmbracoObjectTypes>(), Arg.Any<int[]>()).Returns(call =>
+            call.ArgAt<int[]>(1).Select(id => new global::Umbraco.Cms.Core.Models.Entities.TreeEntityPath
+                { Id = id, Path = id == 1 || MultiSite && id == 3 ? $"-1,{id}" : $"-1,1,{id}" }));
+        services.AddSingleton(entities);
+        services.AddSingleton(Servers);
+        services.AddSingleton(sp => new global::Umbraco.Cms.Core.Cache.DistributedCache(Servers,
+            new(() => [ActivatorUtilities.CreateInstance<Configuration.SettingsCacheRefresher>(sp)])));
         services.AddDbContext<AuditDbContext>(ConfigureDatabase ?? (o => o.UseInMemoryDatabase(root.Name)));
         services.AddSingleton(sp => new AuditDatabase(sp.GetRequiredService<IConfiguration>()) { Ready = true });
         services.AddScoped<RunState>();
@@ -272,15 +295,17 @@ internal sealed class TestAuth(Microsoft.Extensions.Options.IOptionsMonitor<Micr
 {
     protected override Task<Microsoft.AspNetCore.Authentication.AuthenticateResult> HandleAuthenticateAsync()
     {
-        var token = Request.Headers.Authorization.ToString();
-        if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside" or "Bearer settings" or "Bearer connector"))
+        var token = Scheme.Name == Constants.Security.BackOfficeAuthenticationType
+            ? "Bearer " + Request.Cookies["UMB_UCONTEXT"] : Request.Headers.Authorization.ToString();
+        if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside" or "Bearer settings" or "Bearer connector" or "Bearer member"))
             return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.NoResult());
-        var claims = new List<Claim> { new("permission", SeoGeoAuditPermissions.Read) };
+        var claims = new List<Claim>();
+        if (token != "Bearer member") claims.Add(new("permission", SeoGeoAuditPermissions.Read));
         if (token != "Bearer outside") claims.Add(new("backoffice", "true"));
         if (token == "Bearer settings") claims.Add(new("permission", SeoGeoAuditPermissions.Settings));
         if (token == "Bearer connector") claims.Add(new("permission", SeoGeoAuditPermissions.Integrations));
         if (token == "Bearer integration") claims.Add(new(ClaimTypes.Role, "admin"));
-        claims.Add(new("SeoGeoAudit.Site", token == "Bearer other" ? "3" : "1"));
+        if (token != "Bearer member") claims.Add(new("SeoGeoAudit.Site", token == "Bearer other" ? "3" : "1"));
         if (token is "Bearer editor" or "Bearer other")
         {
             foreach (var permission in new[] { SeoGeoAuditPermissions.Run, SeoGeoAuditPermissions.Export })

@@ -16,8 +16,10 @@ using Umbraco.Cms.Core.Security;
 namespace Meresoft.Umbraco.SeoGeoAudit.Integrations.GoogleSearchConsole;
 
 /// <summary>Connects Search Console. Administrators only: one Google grant serves every site of the installation.</summary>
+/// <remarks>A browser opens these pages itself, without the token that the backoffice adds to its requests, so the sign-in cookie counts as well.</remarks>
 [Authorize(Policy = Backoffice.SeoGeoAuditPermissions.Integrations)]
 [Authorize(Roles = Constants.Security.AdminGroupAlias)]
+[Authorize(AuthenticationSchemes = Constants.Security.BackOfficeAuthenticationType)]
 [Route("umbraco/backoffice/seogeoaudit/gsc")]
 public sealed class GscOAuthController(IOptions<SeoGeoAuditOptions> options, GoogleSearchConsoleClient client,
     IDataProtectionProvider protection, IBackOfficeSecurityAccessor security) : AuditControllerBase

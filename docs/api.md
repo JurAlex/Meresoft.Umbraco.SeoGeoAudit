@@ -28,9 +28,9 @@ var issues = report.Results.Where(r => r.Status == AuditStatus.Failed).ToArray()
 
 The base path is `/umbraco/management/api/v1/seogeoaudit`. Send a backoffice token in `Authorization: Bearer <token>` and use `Content-Type: application/json` for JSON bodies. Every controller requires `BackOfficeAccess`.
 
-Policy names below use the `SeoGeoAudit.` prefix. Unless the application supplies custom policies, an authenticated user needs the `admin` role or a `permission` claim matching the full policy name. Changes to integration settings require `SeoGeoAudit.Integrations`. Both OAuth routes accept only the `admin` role, because the connection is shared by all sites.
+Policy names below use the `SeoGeoAudit.` prefix. Unless the application supplies custom policies, an authenticated user needs the `admin` role, a `permission` claim matching the full policy name, or, for Read, Run and Export, the SEO GEO Audit section in a user group. With the section, [content start nodes](configuration.md#permissions) decide which sites and pages are available. Changes to integration settings require `SeoGeoAudit.Integrations`. Both OAuth routes accept only the `admin` role, because the connection is shared by all sites.
 
-For other users, the trusted authentication server must issue the following claims with numeric IDs as strings. Each `SeoGeoAudit.Site` grants access to the entire root report within the assigned policies. Specify `full: true` and that `siteId`. Administrators can access global reports and start unscoped runs. Inaccessible runs are omitted from history and return HTTP 404 by ID.
+Without the section, the trusted authentication server must issue the following claims with numeric IDs as strings. Each `SeoGeoAudit.Site` grants access to the entire root report within the assigned policies. Specify `full: true` and that `siteId`. Administrators and section users with access to the content root can access global reports and start unscoped runs. Inaccessible runs are omitted from history and return HTTP 404 by ID.
 
 A page also requires `SeoGeoAudit.Document` for the document ID. Verify CMS permissions before issuing claims. Missing grants return HTTP 403. Trusted internal service calls bypass REST filters.
 

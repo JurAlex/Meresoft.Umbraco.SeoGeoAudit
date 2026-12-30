@@ -141,7 +141,17 @@ Use a secret store for keys. Blank secret inputs preserve saved credentials. Dis
 
 ## Permissions
 
-Give users backoffice access and the appropriate section access. The default policies accept the admin role or a trusted `permission` claim with the full name below. Section visibility alone does not grant API access. Custom authorization policies can replace these defaults.
+Add **SEO GEO Audit** to the sections of a user group. Its members can then read, run and export audits within their content start nodes. Settings and Integrations stay with administrators.
+
+| Start node | Access |
+|---|---|
+| Content root | All sites, including the scheduled audit of the whole installation. |
+| Root of a site | Reports and audits of that site. A grouped crawl needs the root of every contributing site. |
+| Deeper node | Audits and history of the pages below it in the document tab. Site reports stay closed. |
+
+A start node of a user or of any of their groups counts, as elsewhere in Umbraco. Changes apply to the next request. Start nodes never extend an Integrations grant: it covers only the sites named in `SeoGeoAudit.Site` claims.
+
+The host can also grant access with claims. The default policies accept the admin role, the section as described above, or a trusted `permission` claim with the full name below. Custom authorization policies can replace these defaults, and then the section grants nothing by itself.
 
 | Policy | Access |
 |---|---|
@@ -151,7 +161,7 @@ Give users backoffice access and the appropriate section access. The default pol
 | SeoGeoAudit.Settings | View and save global settings and field mappings, read diagnostics. |
 | SeoGeoAudit.Integrations | Test connections and manage credentials. Connecting Search Console also needs the admin role, because the connection is shared by all sites. Analytics also needs Read. Editing integrations in Settings also needs Settings. |
 
-For a non-admin reviewer, issue Read and `SeoGeoAudit.Site` claims for permitted numeric root IDs. For a grouped crawl grant every contributing root. To audit a document add Run and a `SeoGeoAudit.Document` claim for its numeric ID. Verify underlying CMS access before issuing claims. Reserve global runs and reports for administrators. Test both an allowed document and a denied document after changing permissions.
+To grant access with claims, issue Read and `SeoGeoAudit.Site` claims for permitted numeric root IDs. For a grouped crawl grant every contributing root. To audit a document add Run and a `SeoGeoAudit.Document` claim for its numeric ID. Verify underlying CMS access before issuing claims. Test both an allowed document and a denied document after changing permissions.
 
 ## Diagnostics and troubleshooting
 

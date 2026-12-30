@@ -30,7 +30,7 @@ public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFa
         var root = AuditAccess.Root(page);
         var query = from row in db.AuditRunCheckResults.AsNoTracking()
                     join scope in db.Set<ResultScope>() on row.Id equals scope.ResultId
-                    join run in db.VisibleRuns(User) on row.AuditRunId equals run.Id
+                    join run in db.VisibleRuns(User, page) on row.AuditRunId equals run.Id
                     where row.DocumentId == page.Id && scope.Culture == culture && (scope.SourceRootId ?? scope.SiteId) == root
                     select new { run.Status, IsSiteAudit = EF.Property<bool?>(run, "IsSiteAudit"), row, scope.SiteId, scope.EditorField, scope.Profile, run.Id, run.StartedAtUtc };
         var history = await query.Where(x => x.Status == AuditRunStatus.Completed).Select(x => new { x.Id, x.StartedAtUtc }).Distinct()

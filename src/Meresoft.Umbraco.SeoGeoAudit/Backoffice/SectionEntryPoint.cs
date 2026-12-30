@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -32,6 +33,7 @@ public sealed class SectionEntryPoint : IComposer
     internal static void AddPolicies(IServiceCollection services)
     {
         services.AddSingleton<Engine.ActiveAudits>();
+        services.AddSingleton<IAuthorizationHandler, Security.AuditPermissionHandler>();
         services.AddAuthorization(options =>
         {
             string[] permissions =
@@ -42,8 +44,7 @@ public sealed class SectionEntryPoint : IComposer
             foreach (var permission in permissions)
             {
                 if (options.GetPolicy(permission) is not null) continue;
-                options.AddPolicy(permission, policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
-                    ctx.User.IsInRole("admin") || ctx.User.HasClaim("permission", permission)));
+                options.AddPolicy(permission, policy => policy.RequireAuthenticatedUser().AddRequirements(new Security.AuditPermission(permission)));
             }
         });
     }

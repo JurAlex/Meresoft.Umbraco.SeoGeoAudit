@@ -16,15 +16,19 @@ internal static class Seed
         var admin = Constants.Security.SuperUserKey;
         var groups = sp.GetRequiredService<IUserGroupService>();
         var administrators = await groups.GetAsync("admin") ?? throw new InvalidOperationException("No administrator group.");
-        if (!administrators.AllowedSections.Contains("SeoGeoAudit"))
+        var types = sp.GetRequiredService<IContentTypeService>();
+        const string alias = "auditPage";
+        if (types.Get(alias) != null) return;
+        // A new installation opens the section to administrators. An upgrade leaves the groups as they are.
+        var upgraded = Environment.GetEnvironmentVariable("SEOGEO_TEST_UPGRADE") == "1";
+        if (administrators.AllowedSections.Contains("SeoGeoAudit") == upgraded)
+            throw new InvalidOperationException($"Unexpected section access of administrators. Upgrade: {upgraded}.");
+        if (upgraded)
         {
             administrators.AddAllowedSection("SeoGeoAudit");
             var update = await groups.UpdateAsync(administrators, admin);
             if (!update.Success) throw new InvalidOperationException($"Section assignment failed: {update.Status}");
         }
-        var types = sp.GetRequiredService<IContentTypeService>();
-        const string alias = "auditPage";
-        if (types.Get(alias) != null) return;
         var languages = sp.GetRequiredService<ILanguageService>();
         if (!(await languages.CreateAsync(new Language("fr-FR", "French"), admin)).Success)
             throw new InvalidOperationException("Language creation failed.");
@@ -46,6 +50,7 @@ internal static class Seed
         if (!(await types.UpdateAsync(type, admin)).Success) throw new InvalidOperationException("Document hierarchy failed.");
         var content = sp.GetRequiredService<IContentService>();
         var domains = sp.GetRequiredService<IDomainService>();
+        var alpha = 0;
         foreach (var slug in new[] { "alpha", "beta" })
         {
             var root = Publish(slug, -1);
@@ -56,7 +61,9 @@ internal static class Seed
                     { IsoCode = culture, DomainName = $"http://{origin.Authority}/{slug}-{culture[..2]}" })
             });
             if (!result.Success) throw new InvalidOperationException($"Domains failed: {result.Status}");
-            if (slug == "alpha") Publish("about", root.Id);
+            if (slug != "alpha") continue;
+            alpha = root.Id;
+            Publish("about", root.Id);
         }
 
         IContent Publish(string title, int parent)
@@ -79,13 +86,24 @@ internal static class Seed
         if (!media.Save(image).Success) throw new InvalidOperationException("Media creation failed.");
 
         var editor = await groups.GetAsync("editor") ?? throw new InvalidOperationException("No editor group.");
-        var users = sp.GetRequiredService<IUserService>();
-        var email = Database.Require("SEOGEO_TEST_EDITOR");
-        var created = await users.CreateAsync(admin, new UserCreateModel
-            { Name = "Audit editor", UserName = email, Email = email, UserGroupKeys = new HashSet<Guid> { editor.Key } }, true);
-        if (!created.Success) throw new InvalidOperationException($"Editor creation failed: {created.Status}");
-        var changed = await users.ChangePasswordAsync(admin, new ChangeUserPasswordModel
-            { UserKey = created.Result.CreatedUser!.Key, NewPassword = Database.Require("SEOGEO_TEST_PASSWORD") });
-        if (!changed.Success) throw new InvalidOperationException($"Editor password failed: {changed.Status}");
+        await CreateUserAsync(Database.Require("SEOGEO_TEST_EDITOR"), editor.Key);
+        // The section and one site, without any claims from the host.
+        var reviewers = new UserGroup(helper) { Name = "Alpha reviewers", Alias = "alphaReviewers", StartContentId = alpha };
+        reviewers.AddAllowedSection("content");
+        reviewers.AddAllowedSection("SeoGeoAudit");
+        var group = await groups.CreateAsync(reviewers, admin);
+        if (!group.Success) throw new InvalidOperationException($"Reviewer group failed: {group.Status}");
+        await CreateUserAsync("reviewer@example.test", group.Result.Key);
+
+        async Task CreateUserAsync(string email, Guid userGroup)
+        {
+            var users = sp.GetRequiredService<IUserService>();
+            var created = await users.CreateAsync(admin, new UserCreateModel
+                { Name = email, UserName = email, Email = email, UserGroupKeys = new HashSet<Guid> { userGroup } }, true);
+            if (!created.Success) throw new InvalidOperationException($"User creation failed: {created.Status}");
+            var changed = await users.ChangePasswordAsync(admin, new ChangeUserPasswordModel
+                { UserKey = created.Result.CreatedUser!.Key, NewPassword = Database.Require("SEOGEO_TEST_PASSWORD") });
+            if (!changed.Success) throw new InvalidOperationException($"User password failed: {changed.Status}");
+        }
     }
 }

@@ -53,7 +53,7 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
         var sites = groups.Where(site => site.Roots.All(root => User.HasSite(root.Id)))
             .Select(site => new { site.Id, site.Name, rootIds = site.Ids,
                 cultures = site.Roots.SelectMany(root => root.Cultures.Keys).Where(c => !string.IsNullOrEmpty(c)).Distinct(StringComparer.OrdinalIgnoreCase) });
-        return Ok(new { sites, all = User.IsInRole("admin"), categories = registry.GetAll()
+        return Ok(new { sites, all = User.HasAllSites(), categories = registry.GetAll()
             .GroupBy(c => c.Category.ToString()).ToDictionary(g => g.Key, g => g.Select(c => c.Id).ToArray()) });
     }
 
@@ -69,7 +69,10 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
     {
         var sp = HttpContext.RequestServices;
         if (sp.GetRequiredService<IBackOfficeSecurityAccessor>().BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
-        var record = await db.VisibleRuns(User).Where(r => r.Id == id && EF.Property<int?>(r, "OwnerUserId") == user.Id)
+        // A page audit can be started without access to the reports of its site.
+        var record = await db.AuditRuns.AsNoTracking()
+            .Where(r => r.Id == id && EF.Property<int?>(r, "OwnerUserId") == user.Id)
+            .Where(r => EF.Property<bool?>(r, "IsSiteAudit") == false || db.VisibleRuns(User).Any(v => v.Id == r.Id))
             .Select(r => new { r.Status, planned = EF.Property<int?>(r, "PlannedPages"),
                 processed = EF.Property<int?>(r, "ProcessedPages") }).SingleOrDefaultAsync(ct);
         if (record == null) return NotFound();
