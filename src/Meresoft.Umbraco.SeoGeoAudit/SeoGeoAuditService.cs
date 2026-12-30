@@ -101,6 +101,7 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 add(ctx.Page, ctx.Url);
                 return Task.CompletedTask;
             });
+            var ignored = await IgnoredFindings.LoadAsync(db, deadline.Token);
             var home = ctx.With(target.HomeUrl, ctx.Thresholds);
             var errors = new CheckErrorLog(logger, run.Id);
             var checks = registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).ToArray();
@@ -128,10 +129,11 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                     outcome = CheckResult.Error(ex);
                 }
                 errors.Report(check.Id, ctx.Url, outcome.Exception);
+                outcome = ignored.Apply(outcome, check.Id, Security.AuditAccess.Root(ctx.Page!), ctx.Page!.ContentType.Alias, documentId);
                 return new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run.Id, DocumentId = documentId, PageUrl = ctx.Url,
-                    CheckId = check.Id, Category = check.Category, Severity = check.Severity,
+                    CheckId = check.Id, Category = check.Category, Severity = profile.Severity(check),
                     Status = outcome.Status, Message = outcome.Message, DetailsJson = outcome.DetailsJson,
                     DurationMs = outcome.DurationMs
                 };
@@ -153,7 +155,7 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 foreach (var row in stage.Select(i => rows[i]))
                 {
                     var field = row.Status == AuditStatus.Failed
-                        ? await FindingClassification.EditorFieldAsync(ctx, row.CheckId, deadline.Token) : null;
+                        ? await FindingClassification.EditorFieldAsync(ctx, row.CheckId, row.DetailsJson, deadline.Token) : null;
                     db.Add(new ResultScope(row.Id, run.Id, target.SiteId, culture)
                     {
                         SourceRootId = root, EditorField = field, Profile = CheckScopes.IsPage(row.CheckId) ? profile.Name : null,

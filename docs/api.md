@@ -45,10 +45,15 @@ Responses carry `Cache-Control: no-store`. When the site uses a database other t
 | `GET /runs/{runId}/results/{resultId}/score` | Read | Health and coverage for the result’s page variant. |
 | `GET /page/{documentId}?culture=en-US` | Read | Latest matching document results and up to 20 recent completed runs. Use runId to select an earlier report or to poll a page audit by `status`. Results of an unfinished audit are partial and have no score or coverage. `runningRunId` is the page audit in progress, if any. `progress` holds the finished and planned checks of the selected running audit and `canCancel` for its owner. It is null when the audit has ended or runs on another server. |
 | `GET /health` | Settings | Plugin health status and sanitized checks. Inspect status even on HTTP 200. |
-| `GET /settings/fields` | Settings | Eligible types, compatible property aliases and current mappings. |
+| `GET /settings/fields` | Settings | Eligible types, compatible property aliases (`body` also lists rich text) and current mappings. |
 | `PUT /settings/fields?type=product&culture=en-US` | Settings | Save a mapping for this type and culture. A successful write returns 204. |
-| `GET /settings/profiles` | Settings | Document types, available profiles, mappings from the file and saved mappings. |
+| `GET /settings/profiles` | Settings | Document types, profiles with their source, page checks with severities, site thresholds, mappings from the file and saved mappings. |
 | `PUT /settings/profiles?type=contactPage&profile=contact` | Settings | Save the audit profile of a type. An empty profile removes the saved value. Returns 204, or 400 for an unknown type or profile. |
+| `PUT /settings/profiles/definitions/{name}` | Settings | Save a whole profile: `exclude`, `thresholds` and `severities`. Returns 204, or 400 with the reason. |
+| `DELETE /settings/profiles/definitions/{name}` | Settings | Remove the saved profile, which restores the original one. 409 when a document type uses a profile that exists in Settings only. |
+| `GET /ignored` | Read | Rules of accessible sites and pages with reason, author and end date. |
+| `POST /ignored` | Run and Read | Ignore a failed result: `runId`, `resultId`, `scope` (`Page`, `DocumentType` or `Site`), `reason` up to 500 characters and optional `until` (`2027-01-31`). Returns 201. A second rule with the same reach replaces the first. Results list the possible scopes in `ignoreScopes`. |
+| `DELETE /ignored/{id}` | Run | Stop ignoring. Returns 204, or 404 for an unknown or inaccessible rule. |
 | `GET /integrations/sites` | Integrations | Configured provider sites visible to the caller. |
 | `POST /integrations/{siteId}/test/{provider}` | Integrations | Test one saved connection. Inspect the returned status. |
 | `PUT /integrations/{siteId}/business-profile` | Integrations | Supply the OAuth access token as a JSON string over HTTPS, up to 4,096 characters. Success returns 204. |

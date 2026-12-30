@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Cache;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Services;
@@ -40,24 +41,32 @@ public sealed class FieldOverrides(IOptionsMonitor<PropertyMappingOptions> defau
 public sealed class FieldsController(AuditDbContext db, FieldOverrides fields, IContentTypeService documents,
     IBackOfficeSecurityAccessor security, DistributedCache servers) : AuditControllerBase
 {
-    private Task<Dictionary<string, string[]>> TypesAsync(CancellationToken ct) => Task.Run(() =>
+    private static readonly string[] TextEditors = ["Umbraco.TextBox", "Umbraco.TextArea"];
+    // Rich text can hold page content only. Its markup never equals a title or a heading.
+    private static readonly string[] BodyEditors = [.. TextEditors, Constants.PropertyEditors.Aliases.RichText];
+
+    private Task<Dictionary<string, string[]>> TypesAsync(string[] editors, CancellationToken ct) => Task.Run(() =>
         documents.GetAll()
             .GroupBy(t => t.Alias).Where(g => g.Count() == 1)
             .ToDictionary(g => g.Key, g => g.Single().CompositionPropertyTypes
-                .Where(f => f.PropertyEditorAlias is "Umbraco.TextBox" or "Umbraco.TextArea")
+                .Where(f => editors.Contains(f.PropertyEditorAlias))
                 .Select(f => f.Alias).Distinct().Order().ToArray()), ct);
 
     [HttpGet]
-    public async Task<IActionResult> Get(CancellationToken ct) => Ok(new { types = await TypesAsync(ct), mappings = fields.Value.Types });
+    public async Task<IActionResult> Get(CancellationToken ct) => Ok(new
+    {
+        types = await TypesAsync(TextEditors, ct), body = await TypesAsync(BodyEditors, ct), mappings = fields.Value.Types
+    });
 
     [HttpPut]
     public async Task<IActionResult> Put(string type, string culture, PropertyAliases mapping, CancellationToken ct)
     {
         if (security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
         if (culture.Length > 20 || culture != "*" && !System.Text.RegularExpressions.Regex.IsMatch(culture, "^[a-zA-Z0-9-]+$") ||
-            !(await TypesAsync(ct)).TryGetValue(type, out var allowed)) return BadRequest();
-        string[]?[] lists = [mapping.Title, mapping.Description];
-        if (lists.Any(list => list != null && list.Any(alias => !allowed.Contains(alias)))) return BadRequest();
+            !(await TypesAsync(TextEditors, ct)).TryGetValue(type, out var allowed)) return BadRequest();
+        string[]?[] lists = [mapping.Title, mapping.Description, mapping.Heading];
+        if (lists.Any(list => list != null && list.Any(alias => !allowed.Contains(alias))) ||
+            mapping.Body?.Except((await TypesAsync(BodyEditors, ct))[type]).Any() == true) return BadRequest();
         var key = FieldOverrides.Key + "." + type;
         var row = await db.AuditSettings.SingleOrDefaultAsync(s => s.Key == key && s.SiteId == null && s.Culture == culture, ct);
         if (row == null)

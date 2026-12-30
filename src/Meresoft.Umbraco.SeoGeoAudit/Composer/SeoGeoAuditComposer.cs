@@ -102,7 +102,8 @@ public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanE
             .To<SourceRoots>("Meresoft.SeoGeoAudit.SourceRoots")
             .To<SiteAuditReports>("Meresoft.SeoGeoAudit.SiteAuditReports")
             .To<ResultProfiles>("Meresoft.SeoGeoAudit.ResultProfiles")
-            .To<ResultTemplates>("Meresoft.SeoGeoAudit.ResultTemplates");
+            .To<ResultTemplates>("Meresoft.SeoGeoAudit.ResultTemplates")
+            .To<IgnoreRules>("Meresoft.SeoGeoAudit.IgnoreRules");
         return plan;
     }
 

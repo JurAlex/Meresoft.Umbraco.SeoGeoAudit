@@ -181,3 +181,40 @@ test('History supports keyboard inspection and returns focus on Escape', async (
     await page.locator('a[href$="/seogeoaudit/view/settings"]').click();
     await expect(page.getByText('SEO field mappings', { exact: true })).toBeVisible();
 });
+
+test('Ignored findings and custom profiles work on a real database', async ({ page }) => {
+    const headers = await login(page, 'SEOGEO_TEST_ADMIN');
+    const root = runs.replace('/runs', '');
+    const audit = async () => {
+        const started = await page.request.post(runs, { headers, data: { full: true, onlyChecks: ['content.thin'] } });
+        expect(started.status()).toBe(202);
+        const path = runs + '/' + (await started.json()).runId;
+        await expect.poll(async () => (await (await page.request.get(path, { headers })).json()).status, { timeout: 30000 }).toBe('Completed');
+        return (await (await page.request.get(path + '/results?sort=url', { headers })).json()).items as
+            { id: string; auditRunId: string; status: string; severity: string; message: string; profile: string; documentId: number }[];
+    };
+    const before = await audit();
+    const failed = before.find(r => r.status === 'Failed')!;
+    expect(failed).toMatchObject({ severity: 'Warning', ignoreScopes: ['Page', 'DocumentType', 'Site'] });
+    const rule = { runId: failed.auditRunId, resultId: failed.id, scope: 'Page', reason: 'Short by design' };
+    const past = await page.request.post(root + '/ignored', { headers, data: { ...rule, until: '2020-01-01' } });
+    expect(past.status()).toBe(400);
+    expect(await past.text()).toContain('The end date must not be in the past.');
+    expect((await page.request.post(root + '/ignored', { headers, data: rule })).status()).toBe(201);
+
+    const profile = root + '/settings/profiles/definitions/default';
+    expect((await page.request.put(profile, { headers, data: { severities: { 'content.thin': 'Info' } } })).status()).toBe(204);
+    const after = await audit();
+    const own = after.filter(r => r.documentId === failed.documentId);
+    expect(own.every(r => r.status === 'NotApplicable' && r.message.includes('Short by design'))).toBeTruthy();
+    expect(after.some(r => r.status === 'Failed')).toBeTruthy();
+    expect(after.every(r => r.severity === 'Info' && r.profile === 'default')).toBeTruthy();
+
+    await page.locator('a[href$="section/seogeoaudit"]').first().click();
+    const list = page.locator('seogeoaudit-dashboard .ignored');
+    await list.locator('summary').click({ timeout: 15000 });
+    await expect(list.locator('li')).toContainText('Short by design');
+    await list.getByRole('button', { name: /Stop ignoring/ }).click();
+    await expect(list.locator('li')).toHaveCount(0);
+    expect((await page.request.delete(profile, { headers })).status()).toBe(204);
+});

@@ -68,12 +68,14 @@ Check the resulting site and root IDs with `GET /runs/scope` under the [API base
 
 ## Editor field mappings
 
-In **Settings → SEO field mappings**, choose the document type, language code or `*` and compatible text fields, then **Save fields**. The selector supports Umbraco TextBox and TextArea properties. Choose **Default** for the built-in alias order or **Disabled** to prevent editorial routing for that field. A specific culture mapping takes precedence over the type's `*` mapping. Use the configuration form below for ordered alias lists.
+In **Settings → SEO field mappings**, choose the document type, language code or `*` and compatible text fields, then **Save fields**. The selector supports Umbraco TextBox and TextArea properties, and rich text for **Body**. Choose **Default** for the built-in alias order or **Disabled** to prevent editorial routing for that field. A specific culture mapping takes precedence over the type's `*` mapping. Use the configuration form below for ordered alias lists.
 
 | Key under the plugin root | Default | Meaning |
 |---|---|---|
 | PropertyMapping.Types.{alias}.{culture}.Title | metaTitle, seoTitle, pageTitle | Candidate fields for title presence, length and uniqueness. |
 | PropertyMapping.Types.{alias}.{culture}.Description | metaDescription, seoDescription | Candidate fields for description presence, length and uniqueness. |
+| PropertyMapping.Types.{alias}.{culture}.Heading | heading, pageHeading | Candidate fields for a missing main heading. |
+| PropertyMapping.Types.{alias}.{culture}.Body | bodyText, mainContent, content | Candidate fields for content length, missing or empty image alternatives, link texts and broken internal links. |
 | RenderedFields.{alias}.{property} | false | Explicit confirmation by the site owner that the template uses this property. Applies across cultures for this type. |
 
 ```json
@@ -92,11 +94,11 @@ In **Settings → SEO field mappings**, choose the document type, language code 
 }
 ```
 
-The audit first needs a document and a matching property. A nonempty published value matching the trimmed rendered title or description confirms the binding. For empty fields or template transformations, set RenderedFields only after verifying the view. A nonempty field with a missing rendered tag still needs developer investigation. An empty alias list disables lookup for that field. Mapping changes where a failure appears and leaves the score unchanged. The installation-wide empty SEO fields check has its own fixed aliases.
+The audit first needs a document and a matching property. A nonempty published value matching the trimmed rendered title or description confirms the binding. For empty fields or template transformations, set RenderedFields only after verifying the view. A nonempty field with a missing rendered tag still needs developer investigation. Findings about images and links go to an editor only when every listed element is in the published value of one body field. With more than 50 elements, or when some come from the template or from blocks, they stay with developers. Content length needs the text of the field on the page. An empty alias list disables lookup for that field. Mapping changes where a failure appears and leaves the score unchanged. The installation-wide empty SEO fields check has its own fixed aliases.
 
 ## Audit profiles
 
-A profile names the page checks that have no meaning for a document type. Those checks return **Not applicable** and leave the score and coverage untouched. In **Settings → Audit profiles** choose a document type and a profile, then **Save profile**. The change applies to the next audit without a restart. A value saved in Settings takes precedence over the file. Other types use `default`.
+A profile names the page checks that have no meaning for a document type. Those checks return **Not applicable** and leave the score and coverage untouched. It can also set its own limits and change the severity of a check. The severity is stored with each result, so older reports keep theirs. In **Settings → Audit profiles** choose a document type and a profile, then **Save profile**. The change applies to the next audit without a restart. A value saved in Settings takes precedence over the file. Other types use `default`.
 
 | Profile | Checks that do not apply |
 |---|---|
@@ -104,20 +106,30 @@ A profile names the page checks that have no meaning for a document type. Those 
 | product, home | content.author.present, content.author.schema, content.published-date, content.updated-date, content.freshness, content.faq.block, content.question-headings, content.citations, geo.quotes.data-backed, geo.topic-depth |
 | listing, contact | The same and content.thin |
 
-Define more profiles in the configuration file:
+Under **Settings → Edit profiles** create a profile or change an existing one. A profile saved there replaces the whole profile of the same name from the file or the plugin. **Restore original** removes the changes. A profile that exists in Settings only can be deleted after its document types use another one.
+
+Profiles can also be defined in the configuration file:
 
 ```json
 {
   "Profiles": {
     "DocumentTypes": { "contactPage": "contact" },
     "Definitions": {
-      "landing": { "Exclude": ["content.faq.block"], "Thresholds": { "MinContentWords": 150 } }
+      "landing": { "Exclude": ["content.faq.block"], "Thresholds": { "MinContentWords": 150 }, "Severities": { "onpage.og.tags": "Info" } }
     }
   }
 }
 ```
 
-`Exclude` accepts page checks only and replaces the whole list of a supplied profile. `Thresholds` accepts the names from [evaluation thresholds](#evaluation-thresholds). An unknown profile, check or threshold in the file stops startup with a message that names it. A saved value whose profile no longer exists is ignored with a warning in the log.
+`Exclude` accepts page checks only and replaces the whole list of a supplied profile. `Thresholds` accepts the names from [evaluation thresholds](#evaluation-thresholds). `Severities` accepts page checks with `Critical`, `Warning`, `Info` or `Recommendation`. Recommendations do not affect the score. An unknown profile, check, threshold or severity in the file stops startup with a message that names it. A saved value whose profile no longer exists is ignored with a warning in the log.
+
+## Ignored findings
+
+Open a failed finding on Dashboard, in History or in the document widget and choose **Ignore this finding**. Select the page, its document type or the whole site, enter a reason and, if needed, the last day. From the next audit the result is **Not applicable** with the author and the reason, and it does not lower the score or coverage. Stored reports do not change. After the last day (UTC) the finding appears again.
+
+A rule belongs to one content root. When several roots share a site, ignore the finding for each of them. The 30% limit of a site closed to search engines stays. Checks of the whole installation and checks that ended with an error cannot be ignored.
+
+Dashboard lists the rules under **Ignored findings** with **Stop ignoring**. Everyone who can run audits can ignore findings of the pages they can access. Rules for a type or a site need access to the whole site. Findings of a domain that several roots share need access to all of them. Owners of one root see such a rule but cannot remove it.
 
 ## Google integration keys
 

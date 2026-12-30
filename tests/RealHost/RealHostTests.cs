@@ -97,8 +97,8 @@ public sealed class RealHostTests(ITestOutputHelper output)
             await using var db = new SqlConnection(sql.ConnectionString);
             await db.OpenAsync(ct);
             await using var query = new SqlCommand("""
-                IF (SELECT COUNT(*) FROM sys.tables WHERE name LIKE 'SeoGeoAudit%') <> 7
-                    THROW 50000, 'Expected seven audit tables', 1;
+                IF (SELECT COUNT(*) FROM sys.tables WHERE name LIKE 'SeoGeoAudit%') <> 8
+                    THROW 50000, 'Expected eight audit tables', 1;
                 IF (EXISTS (SELECT 1 FROM SeoGeoAuditRuns WHERE Id='12345678-0000-0000-0000-000000000001'))
                     AND NOT EXISTS (SELECT 1 FROM SeoGeoAuditRuns WHERE Id='12345678-0000-0000-0000-000000000001'
                     AND HealthScore=100 AND ErrorMessage='before upgrade') THROW 50001, 'Legacy report lost', 1;

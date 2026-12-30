@@ -140,7 +140,7 @@ public sealed class HostingTests
         var controllers = host.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
             .OfType<ControllerActionDescriptor>().Select(a => a.ControllerTypeInfo.AsType())
             .Where(t => t.Assembly == typeof(AuditDatabase).Assembly).Distinct().ToArray();
-        Assert.Equal(13, controllers.Length);
+        Assert.Equal(14, controllers.Length);
         Assert.All(controllers, type => Assert.Equal("AuditControllerBase", type.BaseType!.Name));
     }
 

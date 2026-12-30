@@ -36,6 +36,13 @@ public sealed class AuditDbContext(DbContextOptions<AuditDbContext> options) : D
         contexts.HasIndex(s => new { s.RunId, s.SiteId, s.Culture });
         contexts.HasOne<AuditRunCheckResult>().WithOne().HasForeignKey<ResultScope>(s => s.ResultId).OnDelete(DeleteBehavior.Cascade);
 
+        var ignored = b.Entity<IgnoreRule>().ToTable("SeoGeoAuditIgnoreRules");
+        ignored.HasIndex(r => new { r.RootId, r.CheckId }).HasDatabaseName("IX_SeoGeoAuditIgnoreRules_Root");
+        ignored.Property(r => r.CheckId).HasMaxLength(100);
+        ignored.Property(r => r.DocumentType).HasMaxLength(255);
+        ignored.Property(r => r.Reason).HasMaxLength(IgnoreRule.MaxReason);
+        ignored.Property(r => r.CreatedBy).HasMaxLength(255);
+
         var runs = b.Entity<AuditRun>().ToTable("SeoGeoAuditRuns");
         runs.Property(r => r.Status).IsConcurrencyToken();
         runs.Property<bool?>("IsSiteAudit");

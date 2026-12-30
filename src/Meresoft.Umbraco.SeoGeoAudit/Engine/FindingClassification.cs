@@ -1,10 +1,13 @@
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
+using AngleSharp.Html.Dom;
 using Meresoft.Umbraco.SeoGeoAudit.Checks.OnPage;
+using Meresoft.Umbraco.SeoGeoAudit.Checks.Technical;
 using Meresoft.Umbraco.SeoGeoAudit.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
+using Umbraco.Cms.Core.Strings;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Engine;
 
@@ -20,9 +23,9 @@ internal static class FindingClassification
             _ => null
         };
 
-    private enum Field { Developer, Title, Description }
+    private enum Field { Developer, Title, Description, Heading, Body, BodyElements }
 
-    // Only confirmed, actionable metadata bindings qualify for editorial work.
+    // Only fields that demonstrably produce the affected part of the page qualify for editorial work.
     private static readonly Dictionary<string, Field> Rules = new(StringComparer.Ordinal)
     {
         ["content.author.present"] = Field.Developer,
@@ -36,7 +39,7 @@ internal static class FindingClassification
         ["content.nap-consistency"] = Field.Developer,
         ["content.published-date"] = Field.Developer,
         ["content.question-headings"] = Field.Developer,
-        ["content.thin"] = Field.Developer,
+        ["content.thin"] = Field.Body,
         ["content.updated-date"] = Field.Developer,
         ["geo.ai-crawlers.allowed"] = Field.Developer,
         ["geo.ai-visibility.gsc"] = Field.Developer,
@@ -52,15 +55,15 @@ internal static class FindingClassification
         ["onpage.description.exists"] = Field.Description,
         ["onpage.description.length"] = Field.Description,
         ["onpage.description.unique"] = Field.Description,
-        ["onpage.h1.exists"] = Field.Developer,
+        ["onpage.h1.exists"] = Field.Heading,
         ["onpage.h1.unique"] = Field.Developer,
         ["onpage.headings.empty"] = Field.Developer,
         ["onpage.headings.hierarchy"] = Field.Developer,
-        ["onpage.images.alt-empty"] = Field.Developer,
-        ["onpage.images.alt-missing"] = Field.Developer,
+        ["onpage.images.alt-empty"] = Field.BodyElements,
+        ["onpage.images.alt-missing"] = Field.BodyElements,
         ["onpage.lang.attribute"] = Field.Developer,
-        ["onpage.links.anchors"] = Field.Developer,
-        ["onpage.links.broken-internal"] = Field.Developer,
+        ["onpage.links.anchors"] = Field.BodyElements,
+        ["onpage.links.broken-internal"] = Field.BodyElements,
         ["onpage.links.internal-count"] = Field.Developer,
         ["onpage.links.nofollow-internal"] = Field.Developer,
         ["onpage.og.tags"] = Field.Developer,
@@ -144,28 +147,45 @@ internal static class FindingClassification
     }
 
     // Never promise a backoffice fix based on a check ID or the presence of a field alone.
-    internal static async Task<string?> EditorFieldAsync(AuditContext ctx, string id, CancellationToken ct)
+    internal static async Task<string?> EditorFieldAsync(AuditContext ctx, string id, string? details, CancellationToken ct)
     {
         if (ctx.Page is not { } page) return null;
         var rule = Rules.GetValueOrDefault(id);
         if (rule == Field.Developer) return null;
-        var title = rule == Field.Title;
         try
         {
             var fields = ctx.Services.GetRequiredService<IOptions<PropertyMappingOptions>>().Value
                 .Resolve(page.ContentType.Alias, ctx.Culture);
-            foreach (var alias in title ? fields.Title : fields.Description)
+            var elements = rule == Field.BodyElements ? Violations.Read(details) : null;
+            if (rule == Field.BodyElements && elements is not { Complete: true, Total: <= Violations.Limit }) return null;
+            foreach (var alias in rule switch
+            {
+                Field.Title => fields.Title, Field.Description => fields.Description, Field.Heading => fields.Heading, _ => fields.Body
+            })
             {
                 if (string.IsNullOrWhiteSpace(alias) || alias.Length > 255 || page.GetProperty(alias) is not { } field) continue;
-                var value = field.GetValue(ctx.Culture) as string;
+                var value = field.GetValue(ctx.Culture) switch
+                {
+                    string text => text, IHtmlEncodedString rich => rich.ToHtmlString(), _ => null
+                };
+                if (elements != null)
+                {
+                    if (Contains(value, elements, ctx.Url)) return alias;
+                    continue;
+                }
                 // Empty values and template fallbacks need an explicit site-owner mapping.
                 var key = $"Meresoft:SeoGeoAudit:RenderedFields:{page.ContentType.Alias}:{alias}";
                 if (ctx.Services.GetRequiredService<IConfiguration>().GetValue<bool>(key) &&
                     (string.IsNullOrWhiteSpace(value) || !id.EndsWith(".exists", StringComparison.Ordinal))) return alias;
                 if (string.IsNullOrWhiteSpace(value)) continue;
                 using var html = await OnPageHelpers.LoadAsync(ctx, ct);
-                var rendered = title ? OnPageHelpers.GetTitle(html) : OnPageHelpers.GetMetaDescription(html);
-                if (value.Trim() == rendered) return alias;
+                if (rule switch
+                    {
+                        Field.Title => value.Trim() == OnPageHelpers.GetTitle(html),
+                        Field.Description => value.Trim() == OnPageHelpers.GetMetaDescription(html),
+                        Field.Heading => OnPageHelpers.GetH1s(html).Contains(value.Trim()),
+                        _ => Shows(html, value)
+                    }) return alias;
             }
         }
         catch (Exception) when (!ct.IsCancellationRequested)
@@ -173,5 +193,26 @@ internal static class FindingClassification
             // Optional routing evidence must never change the outcome of a completed check.
         }
         return null;
+    }
+
+    // Every element must come from the field. Otherwise the template needs a correction as well.
+    private static bool Contains(string? value, Violations.List found, string url)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var page = new Uri(url);
+        string Address(string? raw) => Uri.TryCreate(page, raw, out var address) ? RunScope.WithoutFragment(address) : raw ?? "";
+        using var html = TechnicalHelpers.ParseHtml(value);
+        var own = html.QuerySelectorAll("a[href],img[src]")
+            .Select(e => Address(e.GetAttribute(e.LocalName == "a" ? "href" : "src"))).ToHashSet(StringComparer.Ordinal);
+        return found.Items.All(item => own.Contains(Address(item.Target)));
+    }
+
+    // Templates may change the spaces between elements, so only the other characters count.
+    private static bool Shows(IHtmlDocument page, string value)
+    {
+        static string Text(string? text) => string.Concat((text ?? "").Where(c => !char.IsWhiteSpace(c)));
+        using var html = TechnicalHelpers.ParseHtml(value);
+        var own = Text(html.Body?.TextContent);
+        return own.Length > 0 && Text(page.Body?.TextContent).Contains(own, StringComparison.Ordinal);
     }
 }

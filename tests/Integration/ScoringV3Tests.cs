@@ -210,6 +210,132 @@ public sealed class ScoringV3Tests
     }
 
     [Fact]
+    public async Task RichTextCanBeMappedToTheBodyOnly()
+    {
+        IPropertyType Property(string alias, string editor)
+        {
+            var property = Substitute.For<IPropertyType>();
+            property.Alias.Returns(alias);
+            property.PropertyEditorAlias.Returns(editor);
+            return property;
+        }
+        var type = Substitute.For<IContentType>();
+        type.Alias.Returns("landing");
+        IPropertyType[] properties = [Property("intro", "Umbraco.TextBox"), Property("article", "Umbraco.RichText"), Property("date", "Umbraco.DateTime")];
+        type.CompositionPropertyTypes.Returns(properties);
+        var types = Substitute.For<IContentTypeService>();
+        types.GetAll().Returns([type]);
+        await using var host = new TestHost { ServicesSetup = s => s.AddSingleton(types).AddSingleton<Backoffice.Controllers.FieldOverrides>() };
+        using var client = host.CreateClient();
+        const string url = TestHost.Api + "/settings/fields?type=landing&culture=*";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, new { heading = new[] { "article" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, new { body = new[] { "date" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(url, new { heading = new[] { "intro" }, body = new[] { "article" } })).StatusCode);
+        var fields = await client.GetFromJsonAsync<JsonElement>(TestHost.Api + "/settings/fields");
+        Assert.Equal(["intro"], fields.GetProperty("types").GetProperty("landing").EnumerateArray().Select(a => a.GetString()!));
+        Assert.Equal(["article", "intro"], fields.GetProperty("body").GetProperty("landing").EnumerateArray().Select(a => a.GetString()!));
+    }
+
+    private static async Task<string> SaveAsync(HttpClient client, string name, object definition, HttpStatusCode expected = HttpStatusCode.NoContent)
+    {
+        using var response = await client.PutAsJsonAsync($"{Profiles}/definitions/{name}", definition);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(expected == response.StatusCode, $"{response.StatusCode}: {text}");
+        return text;
+    }
+
+    [Fact]
+    public async Task ACustomProfileChangesChecksThresholdsAndSeverity()
+    {
+        await using var host = WithTypes();
+        using var client = host.CreateClient();
+        await SaveAsync(client, "promo", new
+        {
+            exclude = new[] { "content.author.present" }, thresholds = new { MinContentWords = 1 },
+            severities = new Dictionary<string, string> { ["onpage.description.exists"] = "Info" }
+        });
+        using (var assigned = await client.PutAsync(Profiles + "?type=landing&profile=promo", null))
+            Assert.Equal(HttpStatusCode.NoContent, assigned.StatusCode);
+        var run = await RunAsync(host, "content.author.present", "content.thin", "onpage.description.exists");
+        var rows = await RowsAsync(client, run.Id);
+        Assert.All(rows, r => Assert.Equal("promo", r.Profile));
+        Assert.All(rows, r => Assert.Equal(r.CheckId switch
+        {
+            "content.author.present" => "NotApplicable", "content.thin" => "Passed", _ => "Failed"
+        }, r.Status));
+        Assert.All(rows.Where(r => r.CheckId == "onpage.description.exists"), r => Assert.Equal(("Info", "P3"), (r.Severity, r.Priority)));
+
+        using (var page = await client.PostAsync(TestHost.Api + "/page/2?culture=en-US", null)) page.EnsureSuccessStatusCode();
+        var widget = await client.GetFromJsonAsync<JsonElement>(TestHost.Api + "/page/2?culture=en-US");
+        Assert.Equal("Info", widget.GetProperty("results").EnumerateArray()
+            .Single(r => r.GetProperty("checkId").GetString() == "onpage.description.exists").GetProperty("severity").GetString());
+
+        // A profile in use stays. The message names the types to change first.
+        using (var used = await client.DeleteAsync(Profiles + "/definitions/PROMO"))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, used.StatusCode);
+            Assert.Contains("landing", await used.Content.ReadAsStringAsync());
+        }
+        using (var released = await client.PutAsync(Profiles + "?type=landing&profile=", null)) released.EnsureSuccessStatusCode();
+        using (var deleted = await client.DeleteAsync(Profiles + "/definitions/PROMO")) Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using (var again = await client.DeleteAsync(Profiles + "/definitions/promo")) Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task AChangedSuppliedProfileCanBeRestoredWhileInUse()
+    {
+        await using var host = WithTypes(o =>
+        {
+            o.DocumentTypes["landing"] = "contact";
+            o.Definitions["contact"] = new ProfileDefinition { Exclude = ["content.thin"] };
+        });
+        using var client = host.CreateClient();
+        async Task<JsonElement> ContactAsync() => (await client.GetFromJsonAsync<JsonElement>(Profiles)).GetProperty("profiles")
+            .EnumerateArray().Single(p => p.GetProperty("name").GetString() == "contact");
+        Assert.Equal("Configuration", (await ContactAsync()).GetProperty("source").GetString());
+        await SaveAsync(client, "Contact", new { exclude = Array.Empty<string>() });
+        var changed = await ContactAsync();
+        Assert.Equal(("Settings", 0), (changed.GetProperty("source").GetString(), changed.GetProperty("exclude").GetArrayLength()));
+        using (var restored = await client.DeleteAsync(Profiles + "/definitions/contact")) Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
+        Assert.Equal(1, (await ContactAsync()).GetProperty("exclude").GetArrayLength());
+        var checks = (await client.GetFromJsonAsync<JsonElement>(Profiles)).GetProperty("checks").EnumerateArray().ToArray();
+        Assert.Contains(checks, c => c.GetProperty("id").GetString() == "content.thin" && c.GetProperty("severity").GetString() == "Warning");
+        // Only page checks belong to a profile.
+        Assert.DoesNotContain(checks, c => c.GetProperty("id").GetString() == "tech.robots.exists");
+    }
+
+    [Fact]
+    public async Task InvalidDefinitionsAreRejected()
+    {
+        await using var host = WithTypes();
+        using var client = host.CreateClient();
+        const HttpStatusCode bad = HttpStatusCode.BadRequest;
+        Assert.Contains("content.typo", await SaveAsync(client, "promo", new { exclude = new[] { "content.typo" } }, bad));
+        Assert.Contains("Words", await SaveAsync(client, "promo", new { thresholds = new Dictionary<string, int> { ["Words"] = 1 } }, bad));
+        Assert.Contains("Urgent", await SaveAsync(client, "promo", new { severities = new Dictionary<string, string> { ["content.thin"] = "Urgent" } }, bad));
+        Assert.Contains("7", await SaveAsync(client, "promo", new { severities = new Dictionary<string, string> { ["content.thin"] = "7" } }, bad));
+        Assert.Contains("tech.robots.exists", await SaveAsync(client, "promo", new { severities = new Dictionary<string, string> { ["tech.robots.exists"] = "Info" } }, bad));
+        await SaveAsync(client, new string('x', 51), new { }, bad);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "editor");
+        await SaveAsync(client, "promo", new { }, HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task ADamagedDefinitionDoesNotStopTheAudit()
+    {
+        await using var host = WithTypes();
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        foreach (var (name, json) in new[] { ("broken", "{"), ("empty", "null"), ("old", """{"Exclude":["content.removed"],"Severities":{"content.removed":"Info"}}""") })
+            db.Add(new AuditSetting { Id = Guid.NewGuid(), Key = "ProfileDefinitions." + name, ValueJson = json });
+        db.Add(new AuditSetting { Id = Guid.NewGuid(), Key = "Profiles.landing", ValueJson = "\"old\"" });
+        await db.SaveChangesAsync();
+        await host.Services.GetRequiredService<DocumentProfiles>().LoadAsync(db, default);
+        using var client = host.CreateClient();
+        Assert.All(await RowsAsync(client, (await RunAsync(host, "onpage.title.exists")).Id), r => Assert.Equal("old", r.Profile));
+    }
+
+    [Fact]
     public async Task StoredV2ReportStaysAsItWas()
     {
         await using var host = new TestHost();

@@ -1,6 +1,8 @@
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using Meresoft.Umbraco.SeoGeoAudit.Configuration;
 using Meresoft.Umbraco.SeoGeoAudit.Data;
 using Microsoft.EntityFrameworkCore;
@@ -9,9 +11,14 @@ using Microsoft.Extensions.Options;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Engine;
 
-/// <summary>Checks that have no meaning for a kind of page, and its own thresholds.</summary>
+/// <summary>Checks that have no meaning for a kind of page, its own thresholds and severities.</summary>
 internal sealed record DocumentProfile(string Name, FrozenSet<string> Exclude, IReadOnlyDictionary<string, int> Thresholds)
 {
+    internal IReadOnlyDictionary<string, AuditSeverity> Severities { get; init; } = FrozenDictionary<string, AuditSeverity>.Empty;
+
+    /// <summary>Only page checks can be listed, so the severity of site checks never depends on the page.</summary>
+    internal AuditSeverity Severity(IAuditCheck check) => Severities.TryGetValue(check.Id, out var severity) ? severity : check.Severity;
+
     internal string Reason => $"Not applicable to the {Name} profile";
 
     internal IReadOnlyDictionary<string, string> Limits(IReadOnlyDictionary<string, string> defaults)
@@ -51,22 +58,30 @@ internal sealed class ProfileSet
             var custom = options.Definitions.FirstOrDefault(d => d.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
             profiles[name] = new DocumentProfile(name,
                 (custom?.Exclude ?? Supplied.GetValueOrDefault(name) ?? []).ToFrozenSet(StringComparer.OrdinalIgnoreCase),
-                custom?.Thresholds ?? []);
+                custom?.Thresholds ?? [])
+            {
+                Severities = (custom?.Severities ?? []).ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
+            };
         }
         foreach (var (type, profile) in options.DocumentTypes.Concat(saved ?? new Dictionary<string, string>()))
             if (Contains(profile)) types[type] = profile;
     }
 
     internal IEnumerable<DocumentProfile> All => profiles.Values;
+    internal IEnumerable<string> TypesOf(string profile) =>
+        types.Where(t => t.Value.Equals(profile, StringComparison.OrdinalIgnoreCase)).Select(t => t.Key).Order(StringComparer.Ordinal);
+    internal static bool IsSupplied(string name) => Supplied.ContainsKey(name.ToLowerInvariant());
     internal bool Contains(string name) => profiles.ContainsKey(name);
     internal DocumentProfile Named(string name) => profiles[name];
     internal DocumentProfile For(string? type) => profiles[type == null ? Default : types.GetValueOrDefault(type, Default)];
 }
 
-/// <summary>Current profiles from the configuration file and the mappings saved in Settings.</summary>
+/// <summary>Current profiles and mappings. The ones saved in Settings replace those from the configuration file.</summary>
 public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<DocumentProfiles> logger)
 {
     internal const string Key = "Profiles";
+    internal const string DefinitionKey = "ProfileDefinitions";
+    private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
     private volatile ProfileSet? current;
 
     internal ProfileSet Current => current ??= new ProfileSet(file.Value);
@@ -74,10 +89,29 @@ public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<Docu
     /// <summary>Mappings saved in Settings.</summary>
     internal IReadOnlyDictionary<string, string> Saved { get; private set; } = new Dictionary<string, string>();
 
+    /// <summary>Names of the profiles saved in Settings.</summary>
+    internal IReadOnlySet<string> SavedDefinitions { get; private set; } = new HashSet<string>();
+
+    internal static string Serialize(ProfileDefinition definition) => JsonSerializer.Serialize(definition, Json);
+
     internal async Task LoadAsync(AuditDbContext db, CancellationToken ct)
     {
+        var definitions = new Dictionary<string, ProfileDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in await db.AuditSettings.AsNoTracking().Where(s => s.Key.StartsWith(DefinitionKey + ".") && s.SiteId == null).ToListAsync(ct))
+        {
+            var name = row.Key[(DefinitionKey.Length + 1)..];
+            ProfileDefinition? definition = null;
+            try { definition = JsonSerializer.Deserialize<ProfileDefinition>(row.ValueJson, Json); }
+            catch (JsonException) { }
+            // Names of checks that no longer exist have no effect, so an older definition stays usable.
+            if (definition is { Thresholds: not null, Severities: not null }) definitions[name] = definition;
+            else logger.LogWarning("Ignored the damaged audit profile {Profile}", name);
+        }
+        var options = new ProfileOptions { DocumentTypes = file.Value.DocumentTypes };
+        foreach (var (name, definition) in file.Value.Definitions.Concat(definitions)) options.Definitions[name] = definition;
+
         var saved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var known = new ProfileSet(file.Value);
+        var known = new ProfileSet(options);
         foreach (var row in await db.AuditSettings.AsNoTracking().Where(s => s.Key.StartsWith(Key + ".") && s.SiteId == null).ToListAsync(ct))
         {
             var type = row.Key[(Key.Length + 1)..];
@@ -89,6 +123,7 @@ public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<Docu
             else logger.LogWarning("Ignored the saved audit profile of document type {DocumentType}", type);
         }
         Saved = saved;
-        current = new ProfileSet(file.Value, saved);
+        SavedDefinitions = definitions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        current = new ProfileSet(options, saved);
     }
 }

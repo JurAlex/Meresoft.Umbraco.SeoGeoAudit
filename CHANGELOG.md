@@ -6,6 +6,9 @@
 
 - User groups with the SEO GEO Audit section can read, run and export audits within their content start nodes. No claims from the host are needed. Settings and integrations stay with administrators.
 - Saved settings, field mappings and profiles apply on every server of a load-balanced site without a restart.
+- Findings can be ignored for a page, a document type or a site, with a reason and an optional end date. They return after that date.
+- Audit profiles can be created and changed in Settings, including limits and the severity of page checks.
+- **Fix in Umbraco** also covers missing main headings, content length, image alternatives, link texts and broken links when the affected text comes from a mapped field.
 
 ## [1.0.0]
 

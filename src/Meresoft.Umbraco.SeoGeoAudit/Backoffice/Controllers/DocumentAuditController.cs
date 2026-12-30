@@ -33,10 +33,12 @@ public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFa
                     join run in db.VisibleRuns(User, page) on row.AuditRunId equals run.Id
                     where row.DocumentId == page.Id && scope.Culture == culture && (scope.SourceRootId ?? scope.SiteId) == root
                     select new { run.Status, IsSiteAudit = EF.Property<bool?>(run, "IsSiteAudit"), row, scope.SiteId, scope.EditorField, scope.Profile, run.Id, run.StartedAtUtc };
+        // A requested run is read before the history. Otherwise a run that completes in between is reported without its history entry.
+        var requested = runId == null ? null : await query.Where(x => x.Id == runId).ToListAsync(ct);
         var history = await query.Where(x => x.Status == AuditRunStatus.Completed).Select(x => new { x.Id, x.StartedAtUtc }).Distinct()
             .OrderByDescending(x => x.StartedAtUtc).ThenBy(x => x.Id).Take(20).ToListAsync(ct);
         var selected = runId ?? history.FirstOrDefault()?.Id;
-        var rows = await query.Where(x => x.Id == selected).ToListAsync(ct);
+        var rows = requested ?? await query.Where(x => x.Id == selected).ToListAsync(ct);
         if (runId != null && rows.Count == 0) return NotFound();
         // A page audit saves its results in two stages. Only a completed one has a score.
         var status = rows.FirstOrDefault()?.Status;

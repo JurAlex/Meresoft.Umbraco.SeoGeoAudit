@@ -1,4 +1,5 @@
 import { checkTitle, t } from './localization.js';
+import { ProfileEditor, profileStyles, type Profiles } from './profile-editor.js';
 import { AuditApi, localDate } from './audit-api.js';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth';
@@ -74,6 +75,8 @@ export default class SettingsElement extends UmbLitElement {
     private healthRequest?: AbortController;
     private healthError = '';
 
+    private readonly api = new AuditApi(async () => (await this.getContext(UMB_AUTH_CONTEXT))?.getLatestToken() ?? '');
+
     private async diagnostics() {
         this.healthRequest?.abort();
         const { signal } = this.healthRequest = new AbortController();
@@ -81,8 +84,7 @@ export default class SettingsElement extends UmbLitElement {
         this.healthError = '';
         this.requestUpdate();
         try {
-            const api = new AuditApi(async () => (await this.getContext(UMB_AUTH_CONTEXT))?.getLatestToken() ?? '');
-            const report = await api.request<SettingsElement['health']>('/health', signal);
+            const report = await this.api.request<SettingsElement['health']>('/health', signal);
             if (!signal.aborted) this.health = report;
         } catch (e) {
             if (!signal.aborted) this.healthError = (e as Error).message;
@@ -95,12 +97,12 @@ export default class SettingsElement extends UmbLitElement {
     private busy = false;
     private errors: string[] = [];
     private saved = false;
-    private aliases?: { types: Record<string,string[]>; mappings: Record<string,Record<string,Record<string,string[] | null>>> };
+    private aliases?: { types: Record<string,string[]>; body?: Record<string,string[]>; mappings: Record<string,Record<string,Record<string,string[] | null>>> };
     private type = '';
     private language = '*';
     private aliasStatus = '';
     private readonly fieldUrl = '/umbraco/management/api/v1/seogeoaudit/settings/fields';
-    private readonly fieldNames = ['title', 'description'];
+    private readonly fieldNames = ['title', 'description', 'heading', 'body'];
 
     private async saveAliases(event: SubmitEvent) {
         event.preventDefault();
@@ -133,6 +135,7 @@ export default class SettingsElement extends UmbLitElement {
     private fieldForm() {
         if (!this.aliases) return nothing;
         const fields = this.aliases.types[this.type] || [];
+        const body = this.aliases.body?.[this.type] ?? fields;
         const values = this.aliases.mappings[this.type]?.[this.language];
         return html`<form @submit=${this.saveAliases}><fieldset ?disabled=${this.busy}>
             <legend>${t('SEO field mappings')}</legend>
@@ -141,19 +144,22 @@ export default class SettingsElement extends UmbLitElement {
             }}>${Object.keys(this.aliases.types).map(t => html`<option>${t}</option>`)}</select></label>
             <label>${t('Language (* for all)')}<input required maxlength="20" .value=${this.language}
                 @input=${(e: Event) => { this.language = (e.target as HTMLInputElement).value; this.aliasStatus = ''; this.requestUpdate(); }}></label>
-            ${fields.length ? html`${this.fieldNames.map(name => {
+            ${body.length ? html`${this.fieldNames.map(name => {
                 const value = values?.[name];
                 return html`<label>${label(name)}<select name=${name}>
                     <option value="" .selected=${value == null}>${t('Default')}</option>
                     <option value="-" .selected=${value?.length === 0}>${t('Disabled')}</option>
-                    ${fields.map(f => html`<option .selected=${value?.[0] === f}>${f}</option>`)}
+                    ${(name === 'body' ? body : fields).map(f => html`<option .selected=${value?.[0] === f}>${f}</option>`)}
                 </select></label>`;
             })}<button>${t('Save fields')}</button>` : html`<p>${t('No compatible text fields on this type.')}</p>`}
             <output aria-live="polite">${this.aliasStatus}</output>
         </fieldset></form>`;
     }
 
-    private profiles?: { types: string[]; profiles: { name: string; exclude: string[] }[]; file: Record<string,string>; saved: Record<string,string> };
+    private profiles?: Profiles;
+    private readonly editor = new ProfileEditor(this.api, () => this.requestUpdate(), async () => {
+        this.profiles = await this.api.request<Profiles>('/settings/profiles');
+    });
     private profileType = '';
     private profileStatus = '';
     private readonly profileUrl = '/umbraco/management/api/v1/seogeoaudit/settings/profiles';
@@ -415,6 +421,7 @@ export default class SettingsElement extends UmbLitElement {
             </form>
             ${this.fieldForm()}
             ${this.profileForm()}
+            ${this.profiles ? this.editor.render(this.profiles, label) : nothing}
             ${this.sites ? html`<form @submit=${this.testConnection}>
                 <fieldset ?disabled=${this.busy || this.dirty}><legend>${t('Test connection')}</legend>
                 ${this.sites.length ? html`
@@ -431,7 +438,7 @@ export default class SettingsElement extends UmbLitElement {
             </form>` : nothing}`;
     }
 
-    static override styles = css`
+    static override styles = css`${profileStyles}
         :host{overflow-wrap:anywhere}button,select{max-width:100%;white-space:normal}header,footer{flex-wrap:wrap}
         :host{display:block;overflow:auto;height:100%;color:var(--uui-color-text,#202036)}
         form{max-width:980px;margin:auto;padding:0 20px 24px}

@@ -16,6 +16,9 @@ public sealed record RunResultDto(Guid Id, Guid AuditRunId, string CheckId, stri
     public string? Profile { get; init; }
     public bool Diagnostic => Engine.CheckScopes.Diagnostic(CheckId);
 
+    /// <summary>How far a decision to ignore this finding may reach. Empty when it cannot be ignored.</summary>
+    public string[] IgnoreScopes => Status == nameof(AuditStatus.Failed) && SiteId != null ? Data.IgnoreRule.Scopes(CheckId, DocumentId) : [];
+
     internal static RunResultDto From(AuditRunCheckResult r, string? field = null, bool canOpen = false) => new(r.Id, r.AuditRunId, r.CheckId,
         r.Category.ToString(), r.Severity.ToString(), r.Status.ToString(), Engine.CheckScopes.Retired(r.CheckId) ? null : r.Message, r.PageUrl, r.DocumentId,
         Engine.CheckScopes.Retired(r.CheckId) ? null : r.DetailsJson, r.DurationMs) {
