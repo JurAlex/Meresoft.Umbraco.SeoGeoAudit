@@ -18,8 +18,8 @@
     <PackageIcon>icon.png</PackageIcon>
     <PackageReleaseNotes>First release: 107 read-only SEO and GEO checks, site and page audits, findings grouped by cause, dashboard, history, comparisons and CSV, JSON and Markdown export. Requires SQL Server. See CHANGELOG.md.</PackageReleaseNotes>
     <PackageTags>umbraco umbraco-marketplace seo geo audit structured-data</PackageTags>
-    <PackageProjectUrl>https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit.git</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
