@@ -24,7 +24,7 @@ SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet test tests/Integration
 
 `.github/workflows/ci.yml` runs for every pull request and for `main`. It restores the exact versions from the lock files, fails on known vulnerabilities, builds the solution without warnings, runs the unit, integration (with a disposable SQL Server) and browser tests, compares the check catalog with the code and keeps the built package for seven days. It uses no secrets. `tests/RealHost`, `tests/E2E/real` and `tests/Load` are only compiled there.
 
-After changing a NuGet reference run `dotnet restore` and commit the changed `packages.lock.json` files. Dependabot proposes updates once a week. The lowest supported versions of Umbraco and AngleSharp are raised by hand only.
+After changing a NuGet reference run `dotnet restore --force-evaluate` and commit the changed `packages.lock.json` files. Dependabot proposes updates once a week. It does not always update the lock files of projects that use the changed one. If the restore step of its pull request fails with NU1004, make the same change by hand. The lowest supported versions of Umbraco and AngleSharp are raised by hand only.
 
 ## Publish a release
 
@@ -50,7 +50,7 @@ The check metadata comes from the assembly. Decision text is maintained in the g
 
 ## Choose a test environment
 
-For the existing PO_site installation go directly to [the running preview](#t34-on-the-existing-po_site-preview). Keep its site, catalog and credentials intact. The following generic fixture instructions describe a different environment and are unnecessary for that installation.
+For an Umbraco site that already runs on this computer go directly to [the local site](#t34-on-an-existing-local-site). Keep its site, catalog and credentials intact. The following generic fixture instructions describe a different environment and are unnecessary for that installation.
 
 ## Isolated SQL Server
 
@@ -118,9 +118,9 @@ SEOGEO_TEST_URL=http://127.0.0.1:51875 SEOGEO_REAL_RUNNING=1 \
   npx playwright test -c tests/E2E/real/playwright.config.ts
 ```
 
-## T34 on the existing PO_site preview
+## T34 on an existing local site
 
-The PO_site profile is selected by the exact loopback URL below. Use the existing dedicated Docker SQL Server on 127.0.0.1 with the current published port with catalog PontoonsOnlyPreview. Supply the connection string and admin login variables from the local preview environment. Do not copy secrets into test files. Run when no other site audit is active. The test briefly restarts the existing macOS launch agent and the browser scenario adds a site audit and a document audit to history.
+This profile is selected by the exact loopback URL below. Use the dedicated Docker SQL Server of that site on 127.0.0.1 with its published port. Set `SEOGEO_TEST_CATALOG` to the catalog of the site. Its name must end with `Preview`, so a production database is never selected by mistake. Supply the connection string and admin login variables from the local preview environment. Do not copy secrets into test files. Run when no other site audit is active. The test briefly restarts the existing macOS launch agent and the browser scenario adds a site audit and a document audit to history.
 
 ```bash
 set -euo pipefail
@@ -129,7 +129,8 @@ binding=$(docker port seogeo-umbraco17-sql 1433/tcp)
 export SEOGEO_PREVIEW_SQL_PORT="${binding##*:}"
 export SEOGEO_TEST_URL=http://127.0.0.1:51874
 export SEOGEO_REAL_RUNNING=1 SEOGEO_TEST_KEEP=1
-export SEOGEO_TEST_LAUNCH_AGENT="gui/$(id -u)/local.meresoft.po-site"
+export SEOGEO_TEST_LAUNCH_AGENT="gui/$(id -u)/local.meresoft.<site>"
+: "${SEOGEO_TEST_CATALOG:?Set the catalog of the local site}"
 : "${SEOGEO_TEST_SQLSERVER:?Missing local SQL connection string}"
 : "${SEOGEO_TEST_ADMIN:?Missing backoffice login}"
 : "${SEOGEO_TEST_PASSWORD:?Missing backoffice password}"
