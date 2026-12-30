@@ -1,37 +1,15 @@
 # Changelog
 
-## [Unreleased]
-
-### Features
-
-- User groups with the SEO GEO Audit section can read, run and export audits within their content start nodes. No claims from the host are needed. Settings and integrations stay with administrators.
-- Saved settings, field mappings and profiles apply on every server of a load-balanced site without a restart.
-- Findings can be ignored for a page, a document type or a site, with a reason and an optional end date. They return after that date.
-- Audit profiles can be created and changed in Settings, including limits and the severity of page checks.
-- **Fix in Umbraco** also covers missing main headings, content length, image alternatives, link texts and broken links when the affected text comes from a mapped field.
-- Links between pages: pages that nothing links to, pages with a single link and pages more than three clicks from the home page.
-- Addresses: a missing page must answer HTTP 404, and a site or a page must not open at two addresses that differ in www or a trailing slash.
-- Open Graph images must open as pictures. Broken links to other sites are found when `Scope.CheckExternalLinks` is on. It is off by default.
-- The eight new checks are recommendations and do not change the score.
-- Google Business Profile connects with a Google sign-in for each site and renews its access. A supplied access token still works.
-- **Connect with Google** in Settings opens the sign-in for Search Console and Business Profile.
-
-### Changes
-
-- On large sites, long texts no longer stop the checks of unique titles and descriptions. Only the comparison of texts ends with an error.
-- The document widget no longer misses a page audit that ends while its report is being read.
-- A withdrawn Google consent is reported as `access_denied`, not as `unavailable`.
-
 ## [1.0.0]
 
 ### Features
 
-- 99 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
+- 107 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
 - Manual and scheduled runs, published page audits, history, comparisons and CSV, JSON and Markdown exports.
 - Findings grouped by problem with the likely cause: a template, the shared layout or individual pages.
 - Checks of images, links, headings, sitemap URLs and language links list every affected element, up to 50 per page.
 - Every audited page must open: HTTP errors, redirect loops and redirects to HTTP are found even without a sitemap.
-- Broken internal links and images, each address requested once per audit. Other hosts are never requested.
+- Broken internal links and images, each address requested once per audit. Pages of other hosts are requested only when `Scope.CheckExternalLinks` is on.
 - The canonical URL must open directly and be indexable.
 - Priority trends, sortable findings and full-run export on Dashboard.
 - Separate editorial and developer findings in reports. Copy task uses catalog guidance without sending data to an external model.
@@ -47,6 +25,17 @@
 - Read-only diagnostics and protected provider credentials.
 - The package adds its settings to the `appsettings.json` schema of the site.
 - A new installation opens the section to administrators. Upgrades leave user groups unchanged.
+- User groups with the SEO GEO Audit section can read, run and export audits within their content start nodes. No claims from the host are needed. Settings and integrations stay with administrators.
+- Saved settings, field mappings and profiles apply on every server of a load-balanced site without a restart.
+- Findings can be ignored for a page, a document type or a site, with a reason and an optional end date. They return after that date.
+- Audit profiles can be created and changed in Settings, including limits and the severity of page checks.
+- **Fix in Umbraco** also covers missing main headings, content length, image alternatives, link texts and broken links when the affected text comes from a mapped field.
+- Links between pages: pages that nothing links to, pages with a single link and pages more than three clicks from the home page.
+- Addresses: a missing page must answer HTTP 404, and a site or a page must not open at two addresses that differ in www or a trailing slash.
+- Open Graph images must open as pictures. Broken links to other sites are found when `Scope.CheckExternalLinks` is on. It is off by default.
+- Checks of links between pages, addresses, Open Graph images and other sites are recommendations and do not change the score.
+- Google Business Profile connects with a Google sign-in for each site and renews its access. A supplied access token still works.
+- **Connect with Google** in Settings opens the sign-in for Search Console and Business Profile.
 
 ### Fixes
 
@@ -73,12 +62,16 @@
 - A database chosen in the Umbraco installer is used without a restart.
 - Every numeric setting has a lower and an upper limit. Excluded paths that would exclude the whole site are rejected.
 - Only an administrator can connect Search Console, because the connection is shared by all sites.
+- On large sites, long texts no longer stop the checks of unique titles and descriptions. Only the comparison of texts ends with an error.
+- The document widget no longer misses a page audit that ends while its report is being read.
+- A withdrawn Google consent is reported as `access_denied`, not as `unavailable`.
 - All API responses carry `Cache-Control: no-store`. A Business Profile token is limited to 4,096 characters.
 
 ### Upgrade notes
 
 - Scores change without any change to the site. Stored reports keep their version and value, trends break at the version change and comparisons show a warning.
-- The migration `ResultProfiles` adds one nullable column and `ResultTemplates` two.
+- User groups that already have the section can now read, run and export audits within their start nodes. Review these groups before upgrading.
+- The migration `ResultProfiles` adds one nullable column and `ResultTemplates` two. `IgnoreRules` adds a table.
 - `ExportAsync` writes to a stream supplied by the caller and `DiffAsync` returns the entries in parts.
 - CSV exports end with `ViolationCount` and `Violations`.
 - `IAutoFix`, `AutoFixResult`, `ApplyFixAsync`, `AutoFixable` and the AiVisibility options are removed. Keys left in the configuration or in saved settings are ignored.
@@ -95,5 +88,5 @@
 
 - Use a [full crawl](docs/architecture.md#tree-traversal) for a multisite report.
 - AutoFix and rollback are retired. Complete any required rollback before upgrading.
-- Google Business Profile requires a site mapping and access token. Diagnostics require Settings access.
+- Google Business Profile requires a site mapping and a Google sign-in or access token. Diagnostics require Settings access.
 - Source builds require Node.js and npm. See the [installation guide](README.md).
