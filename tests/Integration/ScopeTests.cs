@@ -101,7 +101,8 @@ public sealed class ScopeTests
             { Full = true, SiteId = 1, OnlyChecks = ["onpage.title.length", "onpage.title.exists"] });
         using var client = host.CreateClient();
         var diff = await client.GetFromJsonAsync<AuditDiffDto>($"{TestHost.Api}/runs/{after.Id}/diff/{before.Id}");
-        Assert.Equal(2, diff!.NewIssues);
+        Assert.Equal(0, diff!.NewIssues);
+        Assert.Equal(2, diff.WithoutBaseline);
         Assert.Equal(2, diff.Entries.Select(e => e.PageUrl).Distinct().Count());
     }
 }

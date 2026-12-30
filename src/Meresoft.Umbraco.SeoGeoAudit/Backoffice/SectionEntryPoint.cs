@@ -32,6 +32,7 @@ public sealed class SectionEntryPoint : IComposer
 
     internal static void AddPolicies(IServiceCollection services)
     {
+        services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, PrivateAuditResponses>();
         services.AddSingleton<Engine.ActiveAudits>();
         services.AddSingleton<IAuthorizationHandler, Security.AuditPermissionHandler>();
         services.AddAuthorization(options =>

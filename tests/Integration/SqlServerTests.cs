@@ -76,4 +76,38 @@ public sealed class SqlServerTests
             Assert.Contains($"## {section} ({total})", markdown);
         }
     }
+
+    [SqlServerFact]
+    public async Task ExplicitFieldsRespectEditGrantsInFiltersAndExports()
+    {
+        await using var database = await SqlServerDatabase.CreateAsync();
+        await using var host = Host(database);
+        using var client = host.CreateClient();
+        var run = Guid.NewGuid();
+        await using (var db = database.Context())
+        {
+            db.Add(new AuditRun { Id = run, Status = AuditRunStatus.Completed, SiteId = 1, TotalChecks = 2 });
+            foreach (var document in new[] { 1, 2 })
+            {
+                var row = new AuditRunCheckResult { Id = Guid.NewGuid(), AuditRunId = run, DocumentId = document,
+                    CheckId = "content.thin", Status = AuditStatus.Failed, Category = AuditCategory.Content };
+                db.Add(row);
+                db.Add(new ResultScope(row.Id, run, 1, "en-US") { EditorField = document == 1 ? "body" : "privateBody" });
+            }
+            await db.SaveChangesAsync();
+        }
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "editor");
+        var root = $"{TestHost.Api}/runs/{run}";
+        var rows = await client.GetFromJsonAsync<JsonElement>(root + "/results?target=Umbraco");
+        Assert.Equal("body", Assert.Single(rows.GetProperty("items").EnumerateArray()).GetProperty("editorField").GetString());
+        var json = await client.GetStringAsync(root + "/export?format=json");
+        Assert.Contains("body", json);
+        Assert.DoesNotContain("privateBody", json);
+        var csv = await client.GetStringAsync(root + "/export");
+        Assert.Contains(",Umbraco,", csv);
+        Assert.Contains(",Developer,", csv);
+        var markdown = await client.GetStringAsync(root + "/export?format=md");
+        Assert.Contains("## Fix in Umbraco (1)", markdown);
+        Assert.Contains("## Developer (1)", markdown);
+    }
 }

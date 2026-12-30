@@ -34,6 +34,11 @@ test('@T33c @T33d @T33e @T33f @T33g Latest site audit matches History and surviv
     const path = runs + '/' + runId;
     const run = await (await page.request.get(path,{headers})).json();
     expect(run.status).toBe('Completed');
+    expect(run.scoreVersion).toBe(4);
+    const exported = await (await page.request.get(path + '/export?format=json', { headers })).json();
+    expect(exported.scoreVersion).toBe(4);
+    expect(exported.metrics.Overall.HealthScore).toBe(run.healthScore);
+    expect(exported.metrics.Overall.Failed).toBe(run.failedChecks);
     await expect(latest).toContainText(run.failedChecks + ' failed · ' + run.errorChecks + ' errors');
     // The report opens by problem. The same findings are listed one by one in the other view.
     await expect(latest).toContainText((run.failedChecks + run.errorChecks) + ' findings');
@@ -144,6 +149,16 @@ test('@T33c @T33d @T33e @T33f @T33g Latest site audit matches History and surviv
     await expect(widget.getByRole('button',{name:/^(Fix|Confirm|Rollback)$/})).toHaveCount(0);
     await expect(widget.locator('[data-group]')).toHaveCount(4);
     await expect(widget.getByText('Fix history')).toHaveCount(0);
+    await expect(widget).toContainText('Profile ', { timeout: 30000 });
+    const started = page.waitForResponse(r => r.url().includes('/seogeoaudit/page/') && r.request().method() === 'POST');
+    await widget.getByRole('button', {name:'Audit this page'}).click();
+    const pending = await (await started).json();
+    const control = runs + '/' + pending.runId;
+    const progress = await page.request.get(control + '/progress', {headers});
+    expect(progress.ok()).toBeTruthy();
+    const cancelled = await page.request.post(control + '/cancel', {headers});
+    expect(cancelled.ok()).toBeTruthy();
+    await expect(widget).toContainText('Audit cancelled', { timeout: 30000 });
     await page.goto(dashboardUrl);
     await page.reload();
     await expect(latest).toHaveAttribute('data-run',runId);

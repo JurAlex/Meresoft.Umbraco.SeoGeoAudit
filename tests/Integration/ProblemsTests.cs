@@ -31,14 +31,14 @@ public sealed class ProblemsTests
         private int page;
 
         public void Add(string check, string? type, int? template, int failed, int passed = 0, AuditStatus status = AuditStatus.Failed,
-            AuditSeverity severity = AuditSeverity.Warning, int site = 1, AuditCategory category = AuditCategory.OnPage)
+            AuditSeverity severity = AuditSeverity.Warning, int site = 1, AuditCategory category = AuditCategory.OnPage, string? url = null)
         {
             for (var i = 0; i < failed + passed; i++)
             {
                 var row = new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run, CheckId = check, Category = category, Severity = severity,
-                    Status = i < failed ? status : AuditStatus.Passed, DocumentId = ++page, PageUrl = $"https://site.test/{type}/{page}"
+                    Status = i < failed ? status : AuditStatus.Passed, DocumentId = ++page, PageUrl = url ?? $"https://site.test/{type}/{page}"
                 };
                 db.Add(row);
                 db.Add(new ResultScope(row.Id, run, site, "en-US") { DocumentType = type, TemplateId = template });
@@ -90,6 +90,22 @@ public sealed class ProblemsTests
             seed.Add("onpage.twitter.tags", "article", 10, 4, status: AuditStatus.NotApplicable);
         });
 
+        var path = $"{TestHost.Api}/runs/{id}/problems/groups?by=";
+        var repeated = await CreateAsync(db, seed => seed.Add("onpage.title.length", "article", 10, 2, url: "https://site.test/same"));
+        var duplicate = Assert.Single((await client.GetFromJsonAsync<PageResponse<FindingGroup>>(
+            $"{TestHost.Api}/runs/{repeated}/problems/groups?by=template&priority=P2"))!.Items);
+        Assert.Equal((1, 2), (duplicate.Pages, duplicate.Occurrences));
+        var pages = (await client.GetFromJsonAsync<PageResponse<FindingGroup>>(path + "page&page=2&pageSize=3"))!;
+        Assert.Equal(32, pages.Total);
+        Assert.Equal(3, pages.Items.Count);
+        Assert.All(pages.Items, g => Assert.Equal(1, g.Pages));
+        var types = (await client.GetFromJsonAsync<PageResponse<FindingGroup>>(path + "documentType&status=Error"))!;
+        Assert.Equal("article", Assert.Single(types.Items).DocumentType);
+        var templates = (await client.GetFromJsonAsync<PageResponse<FindingGroup>>(path + "template&checkId=onpage.title.length"))!;
+        var template = Assert.Single(templates.Items);
+        Assert.Equal(("Article page", 9, 9), (template.Template, template.Pages, template.Occurrences));
+        Assert.Empty((await client.GetFromJsonAsync<PageResponse<FindingGroup>>(path + "page&url=unknown"))!.Items);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(path + "other")).StatusCode);
         var report = (await client.GetFromJsonAsync<ProblemsResponse>($"{TestHost.Api}/runs/{id}/problems"))!.Items;
 
         Assert.Equal(["onpage.lang.attribute", "onpage.title.length", "onpage.viewport", "onpage.h1.exists", "onpage.og.tags"],

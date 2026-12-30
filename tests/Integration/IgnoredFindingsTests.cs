@@ -41,7 +41,7 @@ public sealed class IgnoredFindingsTests
         // The stored report keeps its content.
         Assert.Equal(["Failed", "Failed", "Failed"], Statuses(await RowsAsync(client, before.Run)));
         var after = await AuditAsync(host, client);
-        Assert.Equal(["NotApplicable", "Failed", "Failed"], Statuses(after.Rows));
+        Assert.Equal(["Ignored", "Failed", "Failed"], Statuses(after.Rows));
         Assert.Contains("Accepted by the owner", after.Rows[0].GetProperty("message").GetString());
         Assert.True(after.Score > before.Score);
 
@@ -59,14 +59,14 @@ public sealed class IgnoredFindingsTests
         var first = await AuditAsync(host, client);
         Assert.Equal(Created, (await client.PostAsJsonAsync(Rules, Rule(first, 0, "DocumentType"))).StatusCode);
         var typed = await AuditAsync(host, client);
-        Assert.Contains("NotApplicable", Statuses(typed.Rows));
+        Assert.Contains("Ignored", Statuses(typed.Rows));
         Assert.Contains("Failed", Statuses(typed.Rows));
         var open = Array.FindIndex(typed.Rows, r => r.GetProperty("status").GetString() == "Failed");
         Assert.Equal(Created, (await client.PostAsJsonAsync(Rules, Rule(typed, open, "Site"))).StatusCode);
         // Two roots share the host and the report. The rules belong to the first one.
         var rows = (await AuditAsync(host, client)).Rows;
         Assert.Contains(rows, r => r.GetProperty("documentId").GetInt32() == 3);
-        Assert.All(rows, r => Assert.Equal(r.GetProperty("documentId").GetInt32() == 3 ? "Failed" : "NotApplicable", r.GetProperty("status").GetString()));
+        Assert.All(rows, r => Assert.Equal(r.GetProperty("documentId").GetInt32() == 3 ? "Failed" : "Ignored", r.GetProperty("status").GetString()));
     }
 
     [Fact]
@@ -77,12 +77,12 @@ public sealed class IgnoredFindingsTests
         var audit = await AuditAsync(host, client);
         var tomorrow = DateTime.UtcNow.Date.AddDays(1).ToString("yyyy-MM-dd");
         Assert.Equal(Created, (await client.PostAsJsonAsync(Rules, Rule(audit, 0, "Page", until: tomorrow))).StatusCode);
-        Assert.Contains("NotApplicable", Statuses((await AuditAsync(host, client)).Rows));
+        Assert.Contains("Ignored", Statuses((await AuditAsync(host, client)).Rows));
         await using var scope = host.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<Data.AuditDbContext>();
         foreach (var rule in db.Set<Data.IgnoreRule>()) rule.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1);
         await db.SaveChangesAsync();
-        Assert.DoesNotContain("NotApplicable", Statuses((await AuditAsync(host, client)).Rows));
+        Assert.DoesNotContain("Ignored", Statuses((await AuditAsync(host, client)).Rows));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class IgnoredFindingsTests
         await client.PostAsJsonAsync(Rules, Rule(await AuditAsync(host, client), 0, "Page"));
         var page = await (await client.PostAsync(TestHost.Api + "/page/1?culture=en-US", null)).Content.ReadFromJsonAsync<JsonElement>();
         var row = page.GetProperty("results").EnumerateArray().Single(r => r.GetProperty("checkId").GetString() == Check);
-        Assert.Equal("NotApplicable", row.GetProperty("status").GetString());
+        Assert.Equal("Ignored", row.GetProperty("status").GetString());
     }
 
     [Fact]

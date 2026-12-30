@@ -1,3 +1,4 @@
+using Meresoft.Umbraco.SeoGeoAudit.Abstractions.Models.Configuration;
 using System.Diagnostics;
 using System.Net.Sockets;
 using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
@@ -37,6 +38,19 @@ internal sealed class LinkProbes(PageContentCache pages) : IDisposable
     private const int NoHost = -2;
     private static readonly TimeSpan ExternalTimeout = TimeSpan.FromSeconds(15);
     private volatile bool online;
+    internal SeoGeoAuditOptions.EngineOptions Budget { get; set; } = new();
+    private readonly HashSet<string> targets = new(StringComparer.Ordinal);
+
+    internal bool Reserve(Uri address)
+    {
+        if (pages.Signals.State(address.AbsoluteUri) is PageState.Indexable or PageState.Noindex) return true;
+        lock (targets)
+        {
+            if (targets.Contains(address.AbsoluteUri)) return true;
+            return targets.Count < Budget.MaxLinkTargetsPerRun && targets.Add(address.AbsoluteUri);
+        }
+    }
+
     private readonly BoundedCache<Answer> answers = new(64 << 20);
     private readonly long started = Stopwatch.GetTimestamp();
     private TimeSpan run = TimeSpan.MaxValue, check = TimeSpan.MaxValue;
@@ -53,6 +67,7 @@ internal sealed class LinkProbes(PageContentCache pages) : IDisposable
 
     internal async Task<Link> OpenAsync(Uri address, string culture, Func<bool> late, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         // A page that the audit has already read needs no request.
         if (pages.Signals.State(address.AbsoluteUri) is PageState.Indexable or PageState.Noindex) return new(State.Opens, null, address);
         var link = await FollowAsync(address, HttpMethod.Head, culture, late, ct);
@@ -94,8 +109,11 @@ internal sealed class LinkProbes(PageContentCache pages) : IDisposable
     private async Task<Link> FollowAsync(Uri address, HttpMethod method, string culture, Func<bool> late, CancellationToken ct)
     {
         var uri = address;
-        for (var hop = 0; hop <= MaxHops; hop++)
+        HashSet<string>? visited = null;
+        for (var hop = 0; ; hop++)
         {
+            ct.ThrowIfCancellationRequested();
+            if (!Reserve(uri)) return new(State.Unknown, null, uri);
             var answer = await AskAsync(uri, method, culture, late, ct);
             if (answer.Status is <= 0 or 429) return new(State.Unknown, null, uri);
             // The address exists but needs a sign-in.
@@ -104,9 +122,11 @@ internal sealed class LinkProbes(PageContentCache pages) : IDisposable
             // Links to other sites have their own check.
             if (answer.Location is not { } next || next.Authority != uri.Authority || next.Scheme is not ("http" or "https"))
                 return new(State.Opens, null, uri, answer.Type);
-            uri = next;
+            visited ??= new(StringComparer.Ordinal) { address.AbsoluteUri };
+            uri = new Uri(RunScope.WithoutFragment(next));
+            if (!visited.Add(uri.AbsoluteUri)) return new(State.Broken, "redirect loop", address);
+            if (hop >= Budget.MaxLinkRedirects) return new(State.Unknown, null, uri);
         }
-        return new(State.Broken, "redirect loop", address);
     }
 
     private Task<Answer> AskAsync(Uri uri, HttpMethod method, string culture, Func<bool> late, CancellationToken ct, TimeSpan? timeout = null) =>

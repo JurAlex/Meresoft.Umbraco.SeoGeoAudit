@@ -12,3 +12,7 @@ public sealed record ProblemDto(string CheckId, string Category, string Severity
 
 /// <summary>Pages of one document type and template. Template ID 0 means that the pages have no template.</summary>
 public sealed record ProblemPlace(string DocumentType, int TemplateId, string? Template, int Affected, int Checked);
+
+/// <summary>One group of matching findings and its distinct affected page URLs.</summary>
+public sealed record FindingGroup(string? Url, string? DocumentType, int? TemplateId, string? Template,
+    int Pages, int Occurrences);

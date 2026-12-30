@@ -23,6 +23,8 @@ public sealed class CanonicalSelfCheck : AuditCheckBase
             (await CanonicalTarget.JudgeAsync(ctx, canonical, ct)).Status == AuditStatus.Failed)
             return CheckResult.NotApplicable("The canonical target check reports this URL");
         var links = document.QuerySelectorAll("link[rel~='canonical' i]");
+        if (links.Length > 1 && RunScope.Reports(ctx, RunScope.CanonicalConflict))
+            return CheckResult.NotApplicable("Multiple canonical tags are reported by the conflict check");
         var href = links.FirstOrDefault()?.GetAttribute("href");
         if (links.Length != 1 || string.IsNullOrWhiteSpace(href) ||
             !Uri.TryCreate(new Uri(ctx.Url), href, out var target) ||

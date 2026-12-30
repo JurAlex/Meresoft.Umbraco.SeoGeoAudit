@@ -1,6 +1,6 @@
 import { locale, t } from './localization.js';
 export type RunStatus = 'Running' | 'Completed' | 'Failed' | 'Cancelled';
-export type ResultStatus = 'Passed' | 'Failed' | 'Skipped' | 'Error' | 'NotApplicable';
+export type ResultStatus = 'Passed' | 'Failed' | 'Skipped' | 'Error' | 'NotApplicable' | 'Ignored';
 
 export interface ScoreDto {
     healthScore: number;
@@ -8,7 +8,7 @@ export interface ScoreDto {
     coverage: number;
 }
 
-export interface Blocker { siteId: number; reason: 'Unavailable' | 'RobotsDisallowAll' | 'NoindexEverywhere'; cap: number }
+export interface Blocker { possible?: boolean; evidenceGap?: string; siteId: number; reason: 'Unavailable' | 'RobotsDisallowAll' | 'NoindexEverywhere'; cap: number }
 
 export interface RunDto extends ScoreDto {
     id: string;
@@ -27,11 +27,12 @@ export interface RunDto extends ScoreDto {
     scoreVersion: number;
     skippedChecks: number | null;
     errorChecks: number | null;
-    metrics: { criticalCount: number; warningCount: number; infoCount: number; blockers?: Blocker[]; capped?: boolean; seo: ScoreDto; geo: ScoreDto; categories: Record<string, ScoreDto> } | null;
+    metrics: { geoRecommendations?: number; pageMode?: 'Quick' | 'Complete'; criticalCount: number; warningCount: number; infoCount: number; blockers?: Blocker[]; capped?: boolean; seo: ScoreDto; geo: ScoreDto; categories: Record<string, ScoreDto> } | null;
     errorMessage: string | null;
 }
 
 export interface ResultDto {
+    documentType?: string;
     id: string;
     auditRunId: string;
     checkId: string;
@@ -45,6 +46,7 @@ export interface ResultDto {
     documentKey?: string;
     siteId?: number;
     priority?: string;
+    editorVariant?: string;
     editorField?: string;
     resolutionTarget?: string;
     profile?: string | null;
@@ -58,10 +60,15 @@ export interface ResultDto {
 export type IgnoreScope = 'Page' | 'DocumentType' | 'Site';
 export interface IgnoredDto {
     id: string; siteId: number; checkId: string; documentType: string | null; documentId: number | null; documentKey?: string | null;
-    documentName?: string | null; reason: string; expiresAtUtc: string | null; createdAtUtc: string; createdBy: string; expired: boolean; canRemove: boolean;
+    documentName?: string | null; reason: string; expiresAtUtc: string | null; createdAtUtc: string; createdBy: string; expired: boolean; canRemove: boolean; restoredAtUtc?: string | null; restoredByUserId?: number | null;
 }
 
 /** Pages of one document type and template. Template ID 0 means no template. */
+export type GroupBy = 'page' | 'documentType' | 'template';
+export interface FindingGroup {
+    url?: string; documentType?: string; templateId?: number; template?: string; pages: number; occurrences: number;
+}
+
 export interface ProblemPlace { documentType: string; templateId: number; template: string | null; affected: number; checked: number }
 
 export interface ProblemDto {
@@ -100,7 +107,7 @@ export interface ResultsFilter extends Pagination {
     priority?: string; category?: string; severity?: string; status?: ResultStatus;
     siteId?: number; categories?: string[]; checkId?: string; url?: string; exactUrl?: boolean;
     sort?: string; descending?: boolean;
-    target?: string; issues?: boolean; documentType?: string; templateId?: number;
+    missingGroup?: GroupBy; target?: string; issues?: boolean; documentType?: string; templateId?: number;
 }
 export interface RunsFilter extends Pagination { siteAuditsOnly?: boolean; siteId?: number; status?: RunStatus; from?: string; to?: string }
 
@@ -166,6 +173,10 @@ export class AuditApi {
 
     results(id: string, filter: ResultsFilter = {}, signal?: AbortSignal) {
         return this.request<PageResponse<ResultDto>>('/runs/' + encodeURIComponent(id) + '/results' + query(filter), signal);
+    }
+
+    findingGroups(id: string, filter: ResultsFilter & { by: GroupBy }, signal?: AbortSignal) {
+        return this.request<PageResponse<FindingGroup>>('/runs/' + encodeURIComponent(id) + '/problems/groups' + query(filter), signal);
     }
 
     problems(id: string, filter: Pick<ResultsFilter, 'siteId' | 'categories' | 'url'>, signal?: AbortSignal) {

@@ -51,6 +51,7 @@ public sealed class SeoGeoAuditComposer : IComposer
         services.AddScoped<RunState>();
         services.AddScoped<ILeaseStore>(sp => new LeaseStore(
             sp.GetRequiredService<AuditDatabase>().ConnectionString!, sp.GetRequiredService<TimeProvider>()));
+        services.AddHttpContextAccessor();
         services.AddScoped<AuditRunner>();
         services.AddScoped<Crawler>();
         services.AddScoped<ReportingService>();
@@ -103,7 +104,8 @@ public sealed class AuditMigrationHandler(IRuntimeState runtime, IMigrationPlanE
             .To<SiteAuditReports>("Meresoft.SeoGeoAudit.SiteAuditReports")
             .To<ResultProfiles>("Meresoft.SeoGeoAudit.ResultProfiles")
             .To<ResultTemplates>("Meresoft.SeoGeoAudit.ResultTemplates")
-            .To<IgnoreRules>("Meresoft.SeoGeoAudit.IgnoreRules");
+            .To<IgnoreRules>("Meresoft.SeoGeoAudit.IgnoreRules")
+            .To<IgnoreRuleHistory>("Meresoft.SeoGeoAudit.IgnoreRuleHistory");
         return plan;
     }
 

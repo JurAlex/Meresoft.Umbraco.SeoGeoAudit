@@ -25,7 +25,7 @@ export default class HistoryElement extends UmbLitElement {
     private selected?: RunDto;
     private report?: LatestSiteAudit;
     private baseline?: RunDto;
-    private diff?: { differentScopes: boolean; differentScoreVersions: boolean; newIssues: number; resolvedIssues: number; persistentIssues: number };
+    private diff?: { configurationWarning?: 'Unknown' | 'Different'; differentScopes: boolean; differentScoreVersions: boolean; newIssues: number; resolvedIssues: number; persistentIssues: number; unverified: number; outOfScope: number; notApplicable: number; withoutBaseline: number };
     private detailError = '';
 
     override connectedCallback() {
@@ -119,8 +119,12 @@ export default class HistoryElement extends UmbLitElement {
             <p>${t('Site')} ${run.siteId ? this.sites?.find(s => s.id === run.siteId || s.rootIds?.includes(run.siteId!))?.name ?? run.siteId : this.sites?.length === 1 ? this.sites[0].name : t('All sites')} · ${run.culture || t('All languages')}</p>
             ${this.diff ? html`<h3>${t('Compared with')} ${localDate(this.baseline!.startedAtUtc)}</h3>
                 ${this.diff.differentScopes ? html`<p role="alert">${t('Different scopes or incomplete runs. Changes are not comparable.')}</p>` : nothing}
+                ${this.diff.configurationWarning ? html`<p role="alert">${this.diff.configurationWarning === 'Different'
+                    ? t('Audit settings differ. Scores may not be comparable.') : t('Unknown audit configuration or score version. Scores may not be comparable.')}</p>` : ''}
                 ${this.diff.differentScoreVersions ? html`<p role="alert">${t('Different score versions. Scores are not comparable.')}</p>` : nothing}
-                <p>${this.diff.newIssues} ${t('new')} · ${this.diff.resolvedIssues} ${t('resolved')} · ${this.diff.persistentIssues} ${t('persistent')}</p>` : nothing}
+                <p>${this.diff.newIssues} ${t('regressions')} · ${this.diff.resolvedIssues} ${t('resolved')} · ${this.diff.persistentIssues} ${t('persistent')}</p>
+                <p>${this.diff.withoutBaseline} ${t('without baseline')} · ${this.diff.unverified} ${t('unverified')} ·
+                    ${this.diff.notApplicable} ${t('no longer applicable')} · ${this.diff.outOfScope} ${t('out of scope')}</p>` : nothing}
             ${this.detailError ? html`<p role="alert">${this.detailError}</p>`
                 : this.report?.render(false) ?? html`<p role="status">${t('Loading results…')}</p>`}
         </dialog>`;
@@ -167,7 +171,7 @@ export default class HistoryElement extends UmbLitElement {
                             : this.rows.map(r => html`<tr @click=${() => this.details(r)}>
                                 <td>${localDate(r.startedAtUtc)}</td><td><span class=${r.status}>${t(r.status)}</span></td>
                                 <td>${r.status === 'Completed' ? html`v${r.scoreVersion} · ${r.hasScore ? num(r.healthScore) + '%' : t('No data')}` : '—'}</td>
-                                <td>${r.passedChecks} / ${r.failedChecks}</td><td>${t(r.trigger)}</td>
+                                <td>${r.passedChecks} / ${r.failedChecks}</td><td>${t(r.trigger)}${r.metrics?.pageMode ? ' · ' + t(r.metrics.pageMode) : ''}</td>
                                 <td><button aria-label=${t('View details for {0}', localDate(r.startedAtUtc))}>${t('Details')}</button> <button @click=${(event: Event) => {
                                     event.stopPropagation(); this.baseline = r; this.requestUpdate();
                                 }}>${t('Use as baseline')}</button></td>

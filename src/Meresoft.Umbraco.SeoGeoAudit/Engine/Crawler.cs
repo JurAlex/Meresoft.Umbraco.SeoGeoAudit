@@ -46,7 +46,7 @@ public sealed class Crawler(
     internal sealed record Target(IPublishedContent Page, IPublishedContent Root, string Url, string Domain, string Culture, bool Home = false);
 
     // Await the consumer before visiting more nodes so a full audit need not retain the entire tree.
-    internal async Task<bool> CrawlAsync(AuditOptions options, Func<Target, Task> consume, CancellationToken ct)
+    internal async Task<bool> CrawlAsync(AuditOptions options, Func<Target, Task> consume, CancellationToken ct, ISet<int>? incomplete = null)
     {
         ct.ThrowIfCancellationRequested();
         var seo = services.GetRequiredService<IOptions<SeoGeoAuditOptions>>().Value;
@@ -79,7 +79,11 @@ public sealed class Crawler(
             {
                 if (options.Culture != null && !string.Equals(culture, options.Culture, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!SiteDiscovery.Routable(node, discovery) || !node.IsPublished(culture) || (!seo.Scope.IncludeDrafts && node.IsDraft(culture))) continue;
-                if (seo.Scope.ExcludeDocumentTypes.Contains(node.ContentType.Alias, StringComparer.OrdinalIgnoreCase)) continue;
+                if (seo.Scope.ExcludeDocumentTypes.Contains(node.ContentType.Alias, StringComparer.OrdinalIgnoreCase))
+                {
+                    incomplete?.Add(root.Id);
+                    continue;
+                }
                 var url = node.Url(urls, culture, UrlMode.Absolute);
                 if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
                     !seo.Scope.ExcludePaths.Any(path => MatchesPath(uri.AbsolutePath, path)))
@@ -89,6 +93,7 @@ public sealed class Crawler(
                     await consume(new Target(node, root, url, uri.GetLeftPart(UriPartial.Authority), culture ?? "en-US",
                         Security.AuditAccess.Root(node) == node.Id || bound.Contains(node.Id) || uri.AbsolutePath == "/"));
                 }
+                else incomplete?.Add(root.Id);
             }
 
             if (!navigation.TryGetChildrenKeys(node.Key, out var keys))
@@ -100,6 +105,7 @@ public sealed class Crawler(
                 ct.ThrowIfCancellationRequested();
                 if (await content.GetByIdAsync(key) is { } child)
                     await VisitAsync(child, root);
+                else incomplete?.Add(root.Id);
             }
         }
     }

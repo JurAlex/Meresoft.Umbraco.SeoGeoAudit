@@ -18,7 +18,7 @@ public sealed class ProductCheck : AuditCheckBase
     protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
     {
         using var document = TechnicalHelpers.ParseHtml(await TechnicalHelpers.FetchHtmlAsync(ctx, ct));
-        if (!SchemaExtractor.MatchesAlias(ctx, "product") &&
+        if (ctx.ProfileName != "product" && !SchemaExtractor.MatchesAlias(ctx, "product") &&
             !SchemaExtractor.PropertyNames(ctx).Contains("price", StringComparer.OrdinalIgnoreCase) &&
             document.QuerySelector("[itemprop='price' i], [data-price], .price, meta[property='product:price:amount' i]") is null)
             return CheckResult.Skip("No product or price detected");

@@ -35,6 +35,11 @@ public sealed class AuditRunner(
         using var lease = gate.Enter(options.Full ? options.SiteId : null);
         var seo = seoOptions.Value;
         var parallelism = options.MaxDegreeOfParallelism ?? seo.Engine.MaxDegreeOfParallelism;
+        if (parallelism is < 1 or > 16)
+            throw new ArgumentOutOfRangeException(nameof(options.MaxDegreeOfParallelism));
+        // A zero per-run deadline requests immediate cancellation.
+        if (options.CheckTimeoutMinutes is < 0 or > 60)
+            throw new ArgumentOutOfRangeException(nameof(options.CheckTimeoutMinutes));
         var timeout = TimeSpan.FromMinutes(options.CheckTimeoutMinutes ?? seo.Engine.CheckTimeoutMinutes);
         var run = new AuditRun
         {
@@ -70,8 +75,10 @@ public sealed class AuditRunner(
             var thresholds = BuildThresholds(seo);
             var profiles = documentProfiles.Current;
             // Rules belong to a site, which only a full audit has.
-            var ignored = options.Full ? await IgnoredFindings.LoadAsync(db, token) : null;
+            var ignored = options.Full ? await IgnoredFindings.LoadAsync(db, token, run.StartedAtUtc) : null;
+            scoring.ConfigurationFingerprint = AuditConfiguration.Capture(checks, profiles, thresholds, seo, ignored: ignored?.Ids);
             using var cache = observed = new AuditRunCache(httpFactory.CreateClient("SeoGeoAudit"));
+            cache.Links.Budget = seo.Engine;
             cache.Links.Limit(TimeSpan.FromMinutes(seo.Engine.AuditTimeoutMinutes), timeout);
             var evaluated = checks.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
             cache.Scope = new RunScope(evaluated.Contains, profiles.For, async (add, visit) =>
@@ -90,7 +97,7 @@ public sealed class AuditRunner(
             // A run is limited as a whole only when none of its sites is open to search.
             void Limit(IReadOnlyList<ScoreBlocker> found, int sites)
             {
-                scoring.Limit(found, found.Select(b => b.SiteId).Distinct().Count() == sites);
+                scoring.Limit(found, found.Where(b => !b.Possible).Select(b => b.SiteId).Distinct().Count() == sites);
                 foreach (var ((site, _), score) in state.SiteScores)
                     score.Limit(found.Where(b => b.SiteId == site).ToArray(), true);
             }
@@ -150,7 +157,7 @@ public sealed class AuditRunner(
                 using var http = cache.Client(work.Culture ?? options.Culture ?? "en-US");
                 var ctx = new AuditContext
                 {
-                    Page = work.Page,
+                    Page = work.Page, ProfileName = work.Profile?.Name,
                     Url = work.ReadUrl ?? work.Url ?? http.BaseAddress?.AbsoluteUri ?? string.Empty,
                     SiteDomain = work.Domain ?? http.BaseAddress?.GetLeftPart(UriPartial.Authority) ?? string.Empty,
                     Culture = work.Culture ?? options.Culture ?? "en-US",
@@ -199,6 +206,7 @@ public sealed class AuditRunner(
                 var closing = checks.Where(c => CheckScopes.AfterCrawl(c.Id)).ToArray();
                 var graph = closing.Length > 0 ? cache.Pages.Signals.Graph = new LinkGraph() : null;
                 var ends = new List<Crawler.Target>();
+                var incomplete = new HashSet<int>();
                 var truncated = await crawler.CrawlAsync(options, async target =>
                 {
                     pages++;
@@ -244,7 +252,7 @@ public sealed class AuditRunner(
                         for (var i = before; i < batch.Count; i++) batch[i] = batch[i] with { Completed = Finished };
                     }
                     if (batch.Count >= 400) await FlushAsync();
-                }, token);
+                }, token, incomplete);
                 if (truncated) run.ErrorMessage = $"Truncated: MaxPagesPerRun={seo.Engine.MaxPagesPerRun}";
                 await FlushAsync();
                 if (graph != null)
@@ -261,7 +269,7 @@ public sealed class AuditRunner(
                         }));
                     await FlushAsync();
                 }
-                Limit(await blockers.FinishAsync(token), blockers.Sites);
+                Limit(await blockers.FinishAsync(token, truncated, options.Culture != null, incomplete), blockers.Sites);
             }
             else
             {

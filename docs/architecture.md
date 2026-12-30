@@ -66,7 +66,7 @@ The state of one run (progress and site scores) lives in the scoped `RunState`. 
 
 ## Health and coverage
 
-Version 3 weights Critical at 10, Warning at 3, Info at 1 and Recommendation at 0. Health equals 100 times passed weight divided by combined passed and failed weight. Coverage equals 100 × (Passed + Failed) / (Passed + Failed + Skipped + Errors). `NotApplicable` rows are stored but left out of the score, coverage and totals. Skips and errors reduce coverage. Both percentages round to two decimals with midpoint ties going to even. For 75 passes, 5 failures and 20 skips of equal weight, health is 93.75% and coverage is 80%.
+Version 4 retains the version 3 weights: Critical at 10, Warning at 3, Info at 1 and Recommendation at 0. Health equals 100 times passed weight divided by combined passed and failed weight. Coverage equals 100 × (Passed + Failed) / (Passed + Failed + Skipped + Errors). `NotApplicable` and `Ignored` rows are stored but left out of the score, coverage and totals. Skips and errors reduce coverage. Both percentages round to two decimals with midpoint ties going to even. For 75 passes, 5 failures and 20 skips of equal weight, health is 93.75% and coverage is 80%.
 
 With no passes or failures the database stores zero and `hasScore=false`. The UI displays **No data**. All failures with nonzero coverage give a genuine 0%. Both counts once in each topic and once overall.
 
@@ -122,7 +122,7 @@ The queue holds up to 500 work items. Parallel workers receive separate scopes a
 
 With `Full = false` the engine executes each selected check once using the application base URL from Umbraco ApplicationMainUrl. Configure a valid absolute URL before using this mode. `AuditPageAsync` saves a separate report for the requested document and language.
 
-A page audit has two stages within one run. The first saves the 78 checks that do not depend on the size of the site or the number of links. The second runs 14 checks: broken internal links, duplicate titles, descriptions and content, topic depth, HTTP 4xx and 5xx, sitemap consistency and indexability, and the five PageSpeed metrics. The document widget starts the audit with `background=true`, shows the first stage and polls until the run is `Completed`. The score is calculated once from all results, with the same formula as before. If the second stage fails or is cancelled, the first stage stays stored without a score.
+A Complete page audit has two stages within one run. The first saves 80 built-in checks. The second runs 17 deferred checks covering internal and external links, Open Graph images, duplicate titles, descriptions and content, topic depth, HTTP 4xx and 5xx, sitemap consistency and indexability, trailing slashes and five PageSpeed metrics. Installation and post-crawl link graph checks require a site audit. The document widget starts the audit with `background=true`, shows the first stage and polls until the run is `Completed`. The score is calculated once from all results, with the same formula as before. If the second stage fails or is cancelled, the first stage stays stored without a score.
 
 ### Request limits and caching
 
@@ -138,7 +138,7 @@ Link statuses are kept apart from page responses so that links cannot push pages
 
 ## Storage and recovery
 
-The migration sequence is InitialCreate → ResultScopes → ScoreMetrics → AuditLifecycle → AuditProgressColumns → SourceRoots → SiteAuditReports → ResultProfiles → ResultTemplates. Umbraco applies outstanding steps on startup. See the [upgrade procedure](../README.md#upgrade-an-existing-installation).
+The migration sequence is GrantAdministratorsAccess → InitialCreate → ResultScopes → ScoreMetrics → AuditLifecycle → AuditProgressColumns → SourceRoots → SiteAuditReports → ResultProfiles → ResultTemplates → IgnoreRules → IgnoreRuleHistory. Only a new installation grants the Administrators group access. An installation at IgnoreRules adds two nullable columns to the existing rules table and keeps all previous reports and permissions. Umbraco applies outstanding steps on startup. See the [upgrade procedure](../README.md#upgrade-an-existing-installation).
 
 Maintenance updates running audit heartbeats and checks for overdue runs on one-minute loops. After five minutes without activity a stale run can be marked Failed. A new audit is required to recheck the scope. Cleanup runs on startup and approximately every 24 hours, removing expired data in batches of 500 while protecting active runs and eligible legacy logs. See [retention settings](configuration.md#scheduling-execution-and-storage).
 
@@ -151,6 +151,7 @@ Maintenance updates running audit heartbeats and checks for overdue runs on one-
 | `SeoGeoAuditFixLogs` | Original and changed values, user and rollback state |
 | `SeoGeoAuditSettings` | Settings, protected credentials |
 | `SeoGeoAuditResultScopes` | Site and culture for each scoped result |
+| `SeoGeoAuditIgnoreRules` | Accepted findings, expiry, creator and restoration history |
 | `SeoGeoAuditLeases` | Scheduler ownership and expiry |
 
 Completed runs can store score snapshots with the run ID, site, culture, capture time, score version, category scores and failure counts by severity. The Dashboard aggregates stored results for the current filters. Changing a filter leaves the original report intact.
@@ -165,3 +166,10 @@ Configure `Meresoft:SeoGeoAudit:PropertyMapping:Types:product:en-US:Title` as an
 |---|---|
 | Title | metaTitle, seoTitle, pageTitle |
 | Description | metaDescription, seoDescription |
+| Alt, Links, Headings, Text, Author, PublishedDate, UpdatedDate, OpenGraph, Contacts, Schema | Explicit mapping only. See [field mappings](configuration.md#editor-field-mappings). |
+
+### Audit lifetime and retired APIs
+
+Create a separate dependency injection scope for each concurrent audit. The runner and repository share progress and per-site scores through scoped `RunState`. Worker scopes do not own the parent run. Cancelling one run does not cancel other scopes.
+
+Automatic fixes and direct AI providers are unavailable. Use the report recommendations for manual changes. Historical records remain available for reading.

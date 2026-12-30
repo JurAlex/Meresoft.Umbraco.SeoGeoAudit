@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+using Meresoft.Umbraco.SeoGeoAudit.Security;
 using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -13,6 +15,15 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Reporting;
 /// <summary>Writes audit data as UTF-8 CSV, JSON or Markdown without loading the whole run.</summary>
 public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db) : IReportingService
 {
+    private readonly int[]? editable;
+
+    /// <summary>Uses the requesting editor's document grants for backoffice exports.</summary>
+    public ReportingService(IAuditRunRepository runs, AuditDbContext db, IHttpContextAccessor accessor)
+        : this(runs, db) => editable = accessor.HttpContext?.User.EditableDocuments();
+
+    private string? Field(AuditRunCheckResult result, ResultScope? scope) =>
+        editable == null || editable.Contains(result.DocumentId ?? 0) ? scope?.EditorField : null;
+
     private const int PartSize = 32 * 1024;
     private const int BatchSize = 500;
 
@@ -85,7 +96,16 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
                 var after = last;
                 batch = await scopes.Where(s => s.SiteId == site.SiteId && s.Culture == site.Culture && s.ResultId.CompareTo(after) > 0)
                     .OrderBy(s => s.ResultId).Take(BatchSize).ToListAsync(ct);
-                foreach (var scope in batch) yield return scope;
+                HashSet<Guid>? allowed = null;
+                if (editable != null)
+                {
+                    var ids = batch.Where(x => x.EditorField != null).Select(x => x.ResultId).ToArray();
+                    allowed = ids.Length == 0 ? [] : (await db.AuditRunCheckResults.AsNoTracking()
+                        .Where(r => r.AuditRunId == runId && ids.Contains(r.Id) && r.DocumentId.HasValue && editable.Contains(r.DocumentId.Value))
+                        .Select(r => r.Id).ToListAsync(ct)).ToHashSet();
+                }
+                foreach (var scope in batch)
+                    yield return allowed == null || allowed.Contains(scope.ResultId) ? scope : scope with { EditorField = null };
                 read += batch.Count;
                 if (batch.Count > 0) last = batch[^1].ResultId;
             } while (batch.Count == BatchSize);
@@ -135,9 +155,9 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
         {
             JsonSerializer.Serialize(json, new
             {
-                r.Id, r.AuditRunId, r.CheckId, r.Category, r.Severity, r.Status, Message = Text(r, r.Message), r.PageUrl, r.DocumentId,
+                r.Id, r.AuditRunId, r.CheckId, r.Category, r.Severity, r.Status, OriginalStatus = r.Status == AuditStatus.Ignored ? AuditStatus.Failed : r.Status, Message = Text(r, r.Message), r.PageUrl, r.DocumentId,
                 DetailsJson = Text(r, r.DetailsJson), r.DurationMs, priority = FindingClassification.Priority(r.Status, r.Severity),
-                resolutionTarget = FindingClassification.Target(r, scope?.EditorField)
+                resolutionTarget = FindingClassification.Target(r, Field(r, scope))
             });
             await SendPartAsync(PartSize);
         }
@@ -150,6 +170,7 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
             await SendPartAsync(PartSize);
         }
         json.WriteEndObject();
+        json.WriteString("configurationNote", AuditConfiguration.ExportNote(metrics));
         json.WriteNumber("scoreVersion", metrics?.Version ?? 1);
         json.WritePropertyName("metrics");
         JsonSerializer.Serialize(json, metrics);
@@ -170,8 +191,8 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
             ? score.HealthScore.ToString(CultureInfo.InvariantCulture) : "";
 
         var csv = new StringBuilder("CheckId,Category,Severity,Status,Message,PageUrl,DocumentId,DurationMs,SiteId,Culture,priority,resolutionTarget");
-        if (metrics != null) csv.Append(",ScoreVersion,HealthScore,HasScore,Coverage,Skipped,Errors,SEO,GEO,CategoryScore");
-        csv.Append(",Profile");
+        if (metrics != null) csv.Append(",ScoreVersion,HealthScore,HasScore,Coverage,Skipped,Errors,SEO,GEO,CategoryScore,GeoRecommendations");
+        csv.Append(",ConfigurationFingerprint,ConfigurationNote,Profile");
         if (metrics != null) csv.Append(",ScoreLimits");
         csv.Append(",ViolationCount,Violations\r\n");
         var results = Results(run.Id);
@@ -179,14 +200,15 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
         {
             csv.AppendJoin(',', Cell(r.CheckId), r.Category, r.Severity, r.Status,
                 Cell(Text(r, r.Message)), Cell(r.PageUrl), r.DocumentId, r.DurationMs, scope?.SiteId, Cell(scope?.Culture),
-                FindingClassification.Priority(r.Status, r.Severity), FindingClassification.Target(r, scope?.EditorField));
+                FindingClassification.Priority(r.Status, r.Severity), FindingClassification.Target(r, Field(r, scope)));
             if (metrics != null)
                 csv.AppendJoin(',', "", metrics.Version, Value(metrics.Overall), metrics.Overall.HasScore,
                     metrics.Overall.Coverage.ToString(CultureInfo.InvariantCulture),
                     metrics.Overall.Skipped, metrics.Overall.Errors, Value(metrics.Seo), Value(metrics.Geo),
-                    Value(metrics.Categories[r.Category.ToString()]));
+                    Value(metrics.Categories[r.Category.ToString()]), metrics.GeoRecommendations);
+            csv.Append(',').Append(Cell(metrics?.ConfigurationFingerprint)).Append(',').Append(Cell(AuditConfiguration.ExportNote(metrics)));
             csv.Append(',').Append(Cell(scope?.Profile));
-            if (metrics != null) csv.Append(',').AppendJoin(';', metrics.Blockers.Select(b => $"{b.SiteId}:{b.Reason}"));
+            if (metrics != null) csv.Append(',').AppendJoin(';', metrics.Blockers.Select(b => b.Possible ? $"{b.SiteId}:Possible:{b.Reason}:{b.EvidenceGap}" : $"{b.SiteId}:{b.Reason}"));
             var violations = Violations.Read(Text(r, r.DetailsJson));
             csv.Append(',').Append(violations?.Total).Append(',').Append(Cell(Join(violations, " | "))).Append("\r\n");
             if (csv.Length >= PartSize) await SendAsync(csv, destination, ct);
@@ -203,16 +225,22 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
             .Append(metrics?.Overall.HasScore == false || run.TotalChecks == 0 ? "No data" :
                 run.HealthScore.ToString(CultureInfo.InvariantCulture))
             .Append(" (v").Append(metrics?.Version ?? 1).AppendLine(")");
+        report.AppendLine(AuditConfiguration.ExportNote(metrics));
+        if (AuditConfiguration.Known(metrics)) report.AppendLine($"Configuration: {metrics!.ConfigurationFingerprint}");
         if (metrics != null)
         {
             static string Value(Score? score) => score is { HasScore: true } ? $"{score.HealthScore}%" : "No data";
             var score = metrics.Overall;
             report.AppendLine($"Coverage {score.Coverage}% · Skipped {score.Skipped} · Errors {score.Errors}");
+            report.AppendLine("GEO Readiness does not measure visibility in generative models.");
+            if (metrics.GeoRecommendations is int count) report.AppendLine($"Experimental GEO recommendations: {count}");
             foreach (var blocker in metrics.Blockers)
-                report.AppendLine($"> Site {blocker.SiteId}: {blocker.Text}. " + (metrics.Capped
+                report.AppendLine(blocker.Possible
+                    ? $"> Site {blocker.SiteId}: Possible blocker: {blocker.Text}. {blocker.EvidenceGap}."
+                    : $"> Site {blocker.SiteId}: {blocker.Text}. " + (metrics.Capped
                     ? $"The score is limited to {blocker.Cap}%." : $"The score of this site is limited to {blocker.Cap}%."));
             if (metrics.Blockers.Count > 0) report.AppendLine();
-            report.AppendLine($"SEO {Value(metrics.Seo)} · GEO {Value(metrics.Geo)}");
+            report.AppendLine($"SEO {Value(metrics.Seo)} · GEO Readiness {Value(metrics.Geo)}");
             foreach (var category in metrics.Categories)
                 report.AppendLine($"- {category.Key} {Value(category.Value)}");
         }
@@ -222,10 +250,11 @@ public sealed class ReportingService(IAuditRunRepository runs, AuditDbContext db
         var recommended = failed.Where(r => r.Severity == AuditSeverity.Recommendation);
         (string Name, bool Priorities, IQueryable<AuditRunCheckResult> Rows)[] sections =
         [
-            ("Fix in Umbraco", true, failed.Fixes(db, run.Id, inUmbraco: true)),
-            ("Developer", true, failed.Fixes(db, run.Id, inUmbraco: false)),
+            ("Fix in Umbraco", true, failed.Fixes(db, run.Id, inUmbraco: true, editable)),
+            ("Developer", true, failed.Fixes(db, run.Id, inUmbraco: false, editable)),
             ("Recommendations", false, recommended.Where(r => r.CheckId != CheckScopes.DiagnosticId)),
             ("CMS diagnostics", false, recommended.Where(r => r.CheckId == CheckScopes.DiagnosticId)),
+            ("Ignored failures", false, results.Where(r => r.Status == AuditStatus.Ignored)),
             ("Check errors", false, results.Where(r => r.Status == AuditStatus.Error))
         ];
         foreach (var (name, priorities, rows) in sections)

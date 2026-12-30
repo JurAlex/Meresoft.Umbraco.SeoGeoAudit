@@ -37,7 +37,11 @@ Length checks count UTF-16 code units, so a displayed character can span multipl
 | Engine.MaxDegreeOfParallelism | 4 | Concurrent work items, 1–16. Start low on a shared server. HTTP limits still apply. |
 | Engine.AuditTimeoutMinutes | 60 | Whole-run deadline in minutes, 5–720. Exceeding it fails the run. Link checks stop requesting new addresses after three quarters of it. |
 | Engine.CheckTimeoutMinutes | 5 | Deadline for one check in minutes, 1–60. An individual timeout records Error. |
-| Engine.MaxPagesPerRun | 10000 | Cap on eligible page variants in a full crawl, 1–100,000. A truncated run can finish with partial results. |
+| Engine.MaxLinksPerPage | 500 | Distinct internal links per page (1–10000). |
+| Engine.MaxImagesPerPage | 200 | Distinct internal image addresses per page (1–10000). |
+| Engine.MaxLinkTargetsPerRun | 50000 | Unique link and image probe targets per run, including redirect destinations (1–1000000). |
+| Engine.MaxLinkRedirects | 10 | Redirects followed per link or image probe (0–20). |
+| Engine.MaxPagesPerRun | 10000 | Cap of 1–100,000 on eligible page variants in a full crawl. A truncated run can finish with partial results. |
 | Storage.RetentionMonths | 12 | Keep history for 1–60 months. Expired reports, results, snapshots and eligible legacy logs are cleaned in batches. Export records you need before shortening retention. |
 | Storage.FixRollbackDays | 30 | Legacy log protection period, 0–365 days. Hidden from Settings and preserved on save. Zero removes the additional time protection. No rollback operation is available. |
 
@@ -69,7 +73,7 @@ Check the resulting site and root IDs with `GET /runs/scope` under the [API base
 
 ## Editor field mappings
 
-In **Settings → SEO field mappings**, choose the document type, language code or `*` and compatible text fields, then **Save fields**. The selector supports Umbraco TextBox and TextArea properties, and rich text for **Body**. Choose **Default** for the built-in alias order or **Disabled** to prevent editorial routing for that field. A specific culture mapping takes precedence over the type's `*` mapping. Use the configuration form below for ordered alias lists.
+In **Settings → SEO field mappings**, choose the document type, language code or `*` and compatible fields, then **Save fields**. TextBox and TextArea work for all groups. The table below lists additional supported editors. Choose **Default** for the built-in alias order or **Disabled** to prevent editorial routing for that field. A specific culture mapping takes precedence over the type's `*` mapping. Use the configuration form below for ordered alias lists.
 
 | Key under the plugin root | Default | Meaning |
 |---|---|---|
@@ -95,6 +99,20 @@ In **Settings → SEO field mappings**, choose the document type, language code 
 }
 ```
 
+The following keys also live under `PropertyMapping.Types.{alias}.{culture}`. Each takes an ordered alias array, for example `"Text": ["articleBody"]`. All start empty. Configuring one of these fields confirms that the template uses it. Only bind properties that directly control the reported output, and verify your implementation for all mapped checks.
+
+| Key | Check family | Additional editors |
+|---|---|---|
+| Alt | Missing or empty image alt text | RichText |
+| Links | Internal links, broken targets and anchor text | RichText, MultiUrlPicker |
+| Headings | H1, heading content and hierarchy, question headings | RichText |
+| Text | Thin or duplicate content, citations, structure, introductions and FAQ | RichText |
+| Author | Author presence and metadata | None |
+| PublishedDate, UpdatedDate | Publication, update and freshness | DateTime, DateTimePicker |
+| OpenGraph | Open Graph metadata | MediaPicker3 |
+| Contacts | Contact consistency and Business Profile comparison | RichText, MultiUrlPicker |
+| Schema | Article, product, review, FAQ, LocalBusiness, sameAs, generated and required fields | None |
+
 The audit first needs a document and a matching property. A nonempty published value matching the trimmed rendered title or description confirms the binding. For empty fields or template transformations, set RenderedFields only after verifying the view. A nonempty field with a missing rendered tag still needs developer investigation. Findings about images and links go to an editor only when every listed element is in the published value of one body field. With more than 50 elements, or when some come from the template or from blocks, they stay with developers. Content length needs the text of the field on the page. An empty alias list disables lookup for that field. Mapping changes where a failure appears and leaves the score unchanged. The installation-wide empty SEO fields check has its own fixed aliases.
 
 ## Audit profiles
@@ -103,11 +121,14 @@ A profile names the page checks that have no meaning for a document type. Those 
 
 | Profile | Checks that do not apply |
 |---|---|
-| default, article | None |
-| product, home | content.author.present, content.author.schema, content.published-date, content.updated-date, content.freshness, content.faq.block, content.question-headings, content.citations, geo.quotes.data-backed, geo.topic-depth |
-| listing, contact | The same and content.thin |
+| default | None |
+| article | schema.product |
+| product, home | Product excludes schema.article. Home excludes schema.article and schema.product. Both also exclude content.author.present, content.author.schema, content.published-date, content.updated-date, content.freshness, content.faq.block, content.question-headings, content.citations, geo.quotes.data-backed, geo.topic-depth |
+| listing, contact | The editorial checks listed above and content.thin. Schema checks remain conditional. |
 
 Under **Settings → Edit profiles** create a profile or change an existing one. A profile saved there replaces the whole profile of the same name from the file or the plugin. **Restore original** removes the changes. A profile that exists in Settings only can be deleted after its document types use another one.
+
+Use **Save a copy as** to copy a profile with a unique name. **Reset draft** discards your edits. If another user has saved a newer revision, reload Settings before trying again. Leave threshold fields blank to inherit site values. Choose **Does not apply** to exclude a check or **Recommendation** to keep it without a score penalty.
 
 Profiles can also be defined in the configuration file:
 
@@ -126,7 +147,7 @@ Profiles can also be defined in the configuration file:
 
 ## Ignored findings
 
-Open a failed finding on Dashboard, in History or in the document widget and choose **Ignore this finding**. Select the page, its document type or the whole site, enter a reason and, if needed, the last day. From the next audit the result is **Not applicable** with the author and the reason, and it does not lower the score or coverage. Stored reports do not change. After the last day (UTC) the finding appears again.
+Open a failed finding on Dashboard, in History or in the document widget and choose **Ignore this finding**. Select the page, its document type or the whole site, enter a reason and, if needed, the last day. From the next audit the result is **Ignored** with the author and the reason, and it does not lower the score or coverage. Stored reports do not change. After the last day (UTC) the finding appears again.
 
 A rule belongs to one content root. When several roots share a site, ignore the finding for each of them. The 30% limit of a site closed to search engines stays. Checks of the whole installation and checks that ended with an error cannot be ignored.
 
@@ -197,3 +218,13 @@ The same check is registered in the host's ASP.NET Core health report as `Mereso
 | Provider panel empty | Save settings, verify domain and credentials, test the connection, then run the relevant category. Refresh only rereads stored data. |
 | Changes missing after restart | Check database overrides, the Data Protection key ring and the application identity on each node. |
 | Access denied or missing report | Verify policies and site/document grants. Inaccessible reports may return 404. See [API permissions](api.md#rest-and-permissions). |
+
+## Input limits
+
+The full crawl accepts 1–100,000 page variants. PageSpeed Insights accepts 1–10,000 pages and 0–720 cache hours. Cron expressions have five fields and at most 256 characters. Provider client identifiers, keys and secrets accept up to 8,192 characters each. Use the [API limits](api.md) for access tokens.
+
+### Internal link coverage
+
+The broken-link check ignores fragments and counts an address once, in the first category where it appears. Candidates above the page or run limit never enter the probe queue. The run budget is shared across pages, images and redirect chains. A GET retry for a failed HEAD uses the same slot. A repeated URL confirms a loop. Reaching the redirect limit alone leaves the destination unverified. The previous fixed limit was 20 redirects.
+
+If any target remains unverified, the result reports the count and is Skipped unless there are confirmed failures. Those remain Failed with incomplete evidence. The 2,073-link page in the earlier load report exceeds the default 500-link budget. Raise MaxLinksPerPage for equivalent coverage when repeating that benchmark.

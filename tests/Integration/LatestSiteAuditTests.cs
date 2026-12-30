@@ -94,7 +94,9 @@ public sealed class LatestSiteAuditTests
         Assert.Contains("## Fix in Umbraco (1)",report);
         Assert.Contains("## Developer (2)",report);
         client.DefaultRequestHeaders.Authorization = new("Bearer","reader");
-        var restricted = Assert.Single((await Read("Umbraco")).Items);
+        Assert.Empty((await Read("Umbraco")).Items);
+        var restricted = Assert.Single((await Read("Developer")).Items, r => r.CheckId == "onpage.title.exists");
+        Assert.Equal("Developer", restricted.ResolutionTarget);
         Assert.Null(restricted.DocumentKey);
         Assert.Null(restricted.EditorField);
     }

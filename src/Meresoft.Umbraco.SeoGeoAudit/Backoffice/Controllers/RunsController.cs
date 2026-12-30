@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Umbraco.Cms.Core.Web;
 
+using Umbraco.Extensions;
+
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Backoffice endpoints for runs.</summary>
@@ -114,12 +116,15 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
         var different = runs.Any(r => r.Status != AuditRunStatus.Completed || r.ErrorMessage != null)
             || runs.Select(r => (r.SiteId, r.Culture)).Distinct().Count() > 1
             || diff.DifferentAreas;
-        var metrics = await RunMetrics.LoadAsync(db, [fromRunId, id], ct);
         return new AuditDiffDto(fromRunId, id, diff.NewIssues, diff.ResolvedIssues, diff.PersistentIssues, diff.Entries)
         {
+            Unverified = diff.Unverified,
+            OutOfScope = diff.OutOfScope,
+            NotApplicable = diff.NotApplicable,
+            WithoutBaseline = diff.WithoutBaseline,
             TotalEntries = diff.TotalEntries, DifferentScopes = different,
-            FromScoreVersion = metrics.GetValueOrDefault(fromRunId)?.Version ?? 1,
-            ToScoreVersion = metrics.GetValueOrDefault(id)?.Version ?? 1
+            ConfigurationWarning = diff.ConfigurationWarning, FromScoreVersion = diff.FromScoreVersion,
+            ToScoreVersion = diff.ToScoreVersion
         };
     }
 
@@ -144,9 +149,17 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
             : culture.Trim();
         try
         {
-            if (background && service is SeoGeoAuditService pages)
-                return await StartPageAsync(await pages.ResolvePageAsync(page.Id, culture, ct), ct);
-            var result = await service.AuditPageAsync(page.Id, culture, ct);
+            var mode = Request.Query["mode"].ToString().ToLowerInvariant();
+            if (mode is not ("" or "quick" or "complete")) return BadRequest("Invalid page audit mode.");
+            PageAuditResult result;
+            if (service is SeoGeoAuditService pages && (background || mode == "quick"))
+            {
+                var target = await pages.ResolvePageAsync(page.Id, culture, ct) with { Quick = mode == "quick" };
+                if (background) return await StartPageAsync(target, ct);
+                result = await pages.AuditPageAsync(target, null, null, ct);
+            }
+            else if (mode == "quick") return BadRequest("Quick audits are unavailable.");
+            else result = await service.AuditPageAsync(page.Id, culture, ct);
             var metrics = result.Results.FirstOrDefault() is { } first
                 ? await RunMetrics.GetAsync(db, first.AuditRunId, ct) : null;
             if (metrics == null)
@@ -159,11 +172,11 @@ public sealed class RunsController(AuditDbContext db, ISeoGeoAuditService servic
                 ? await ResultScope.LoadAsync(db, sample.AuditRunId, ct) : [];
             return Ok(new
             {
-                Metrics = metrics, ScoreVersion = metrics.Version, metrics.Overall.HasScore, metrics.Overall.Coverage,
+                Mode = metrics.PageMode, Metrics = metrics, ScoreVersion = metrics.Version, metrics.Overall.HasScore, metrics.Overall.Coverage,
                 ErrorChecks = metrics.Overall.Errors, SkippedChecks = metrics.Overall.Skipped,
                 result.DocumentId, result.Culture, result.Url, result.AuditedAtUtc, result.HealthScore,
-                Results = result.Results.Select(row => RunResultDto.From(row, fields.GetValueOrDefault(row.Id)?.EditorField, true) with
-                    { DocumentKey = page.Key, Culture = result.Culture, Profile = fields.GetValueOrDefault(row.Id)?.Profile }).ToArray()
+                Results = result.Results.Select(row => RunResultDto.From(row, User.CanEdit(page.Id) ? fields.GetValueOrDefault(row.Id)?.EditorField : null, true) with
+                    { DocumentKey = page.Key, EditorVariant = page.ContentType.VariesByCulture() ? result.Culture : "invariant", Culture = result.Culture, Profile = fields.GetValueOrDefault(row.Id)?.Profile }).ToArray()
             });
         }
         catch (SiteBusyException) { return Conflict("Site audit already running."); }

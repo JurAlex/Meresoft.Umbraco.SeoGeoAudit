@@ -6,6 +6,22 @@
 
 - Plugin health also checks the table of ignored findings.
 
+### Audit changes
+
+- Extended editor field mappings, document variant links and permission-aware report routing.
+- Time-limited page, type and site exceptions preserve diagnostic evidence and decision history.
+- Group findings by URL, document type or template. GEO Readiness separates zero-weight Geo recommendations.
+- Custom page profiles support rule exclusions, severity overrides, thresholds and revision checks.
+- Quick and Complete document audits with separate histories.
+- Configurable link, image, run and redirect budgets with explicit incomplete coverage.
+- History warns when audit configurations differ or cannot be verified. Exports include comparison guidance.
+- Concurrent audits keep progress and site scores in separate service scopes.
+- Weighted health v4, assessment coverage, category scores and separate SEO and GEO views.
+- Duplicate canonical tags produce one critical finding. Relative and absolute Open Graph URLs are compared after resolution.
+- Incomplete evidence of a site-wide block now shows a warning without lowering the score. Older reports retain their original caps.
+- History counts only a verified pass as a resolution. It distinguishes regressions from findings without a baseline.
+- The new IgnoreRuleHistory migration adds nullable restoration metadata to existing ignore rules.
+
 ## [1.0.0]
 
 ### Features

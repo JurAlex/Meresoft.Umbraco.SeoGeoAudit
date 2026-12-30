@@ -3,7 +3,7 @@ using Meresoft.Umbraco.SeoGeoAudit.Checks.Technical;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Engine;
 
-internal enum PageState { Unread, Failed, Indexable, Noindex }
+internal enum PageState { Unread, Unknown, Failed, Indexable, Noindex }
 
 /// <summary>Remembers how the audited pages answered. It never sends a request of its own.</summary>
 internal sealed class PageSignals
@@ -18,15 +18,20 @@ internal sealed class PageSignals
     internal PageState State(string url) => pages.GetValueOrDefault(new Uri(url).AbsoluteUri);
 
     // Any successful read settles a page. A later failure cannot undo it.
-    internal bool Pending(Uri uri) => pages.TryGetValue(uri.AbsoluteUri, out var state) && state is (PageState.Unread or PageState.Failed);
+    internal bool Pending(Uri uri) => pages.TryGetValue(uri.AbsoluteUri, out var state) && state is (PageState.Unread or PageState.Unknown or PageState.Failed);
 
-    internal void Failed(Uri uri) => pages.TryUpdate(uri.AbsoluteUri, PageState.Failed, PageState.Unread);
+    internal void Failed(Uri uri) => pages.TryUpdate(uri.AbsoluteUri, PageState.Unknown, PageState.Unread);
 
     internal async Task ReadAsync(Uri uri, HttpResponseMessage response, CancellationToken ct)
     {
         if (!response.IsSuccessStatusCode)
         {
-            Failed(uri);
+            if ((int)response.StatusCode is >= 400 and not 429)
+            {
+                pages.TryUpdate(uri.AbsoluteUri, PageState.Failed, PageState.Unread);
+                pages.TryUpdate(uri.AbsoluteUri, PageState.Failed, PageState.Unknown);
+            }
+            else Failed(uri);
             return;
         }
         var noindex = TechnicalHelpers.HasDirective(response, "noindex");
@@ -70,23 +75,31 @@ internal sealed class SiteBlockers(AuditRunCache cache, TimeSpan timeout)
         cache.Pages.Signals.Track(url);
     }
 
-    internal async Task<IReadOnlyList<ScoreBlocker>> FinishAsync(CancellationToken ct)
+    internal async Task<IReadOnlyList<ScoreBlocker>> FinishAsync(CancellationToken ct, bool truncated = false, bool filtered = false, ISet<int>? incomplete = null)
     {
         var found = new List<ScoreBlocker>();
         foreach (var (id, site) in sites)
         {
-            var states = site.Pages.Select(cache.Pages.Signals.State).Where(s => s != PageState.Unread).ToHashSet();
-            var readable = states.Contains(PageState.Indexable) || states.Contains(PageState.Noindex);
-            if (states.Count > 0 && !readable)
+            ct.ThrowIfCancellationRequested();
+            var states = site.Pages.Select(cache.Pages.Signals.State).ToHashSet();
+            var gap = truncated ? "Page limit reached" : filtered ? "Culture filter applied" :
+                incomplete?.Contains(id) == true ? "Incomplete page scope" : null;
+            void Add(BlockerReason reason, string? missing) =>
+                found.Add(new ScoreBlocker(id, reason) { Possible = missing != null, EvidenceGap = missing });
+
+            if (!states.Contains(PageState.Indexable))
             {
-                found.Add(new ScoreBlocker(id, BlockerReason.Unavailable));
-                continue;
+                if (states.Contains(PageState.Noindex))
+                    Add(BlockerReason.NoindexEverywhere, gap ?? (states.Count == 1 ? null : "Some pages could not be read"));
+                else if (states.Contains(PageState.Failed) || states.Contains(PageState.Unknown))
+                    Add(BlockerReason.Unavailable, gap ?? (states.SetEquals([PageState.Failed]) ? null : "Unverified page responses"));
             }
+
+            // Robots evidence is independent of page responses, but depends on domain coverage.
             var closed = true;
             foreach (var (domain, culture) in site.Domains)
                 if (closed) closed = await ClosedAsync(domain, culture, ct);
-            if (closed) found.Add(new ScoreBlocker(id, BlockerReason.RobotsDisallowAll));
-            if (readable && !states.Contains(PageState.Indexable)) found.Add(new ScoreBlocker(id, BlockerReason.NoindexEverywhere));
+            if (closed) Add(BlockerReason.RobotsDisallowAll, gap);
         }
         return found;
     }

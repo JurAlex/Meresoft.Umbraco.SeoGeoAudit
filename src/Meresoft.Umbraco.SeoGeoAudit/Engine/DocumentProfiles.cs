@@ -44,7 +44,8 @@ internal sealed class ProfileSet
 
     private static readonly Dictionary<string, string[]> Supplied = new()
     {
-        [Default] = [], ["article"] = [], ["product"] = Editorial, ["home"] = Editorial,
+        [Default] = [], ["article"] = ["schema.product"], ["product"] = [.. Editorial, "schema.article"],
+        ["home"] = [.. Editorial, "schema.article", "schema.product"],
         ["listing"] = [.. Editorial, "content.thin"], ["contact"] = [.. Editorial, "content.thin"]
     };
 
@@ -67,6 +68,7 @@ internal sealed class ProfileSet
             if (Contains(profile)) types[type] = profile;
     }
 
+    internal IEnumerable<string> MappedTypes => types.Where(t => !t.Value.Equals(Default, StringComparison.OrdinalIgnoreCase)).Select(t => t.Key);
     internal IEnumerable<DocumentProfile> All => profiles.Values;
     internal IEnumerable<string> TypesOf(string profile) =>
         types.Where(t => t.Value.Equals(profile, StringComparison.OrdinalIgnoreCase)).Select(t => t.Key).Order(StringComparer.Ordinal);
@@ -81,6 +83,19 @@ public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<Docu
 {
     internal const string Key = "Profiles";
     internal const string DefinitionKey = "ProfileDefinitions";
+    private const string PreviewKey = "ProfileDefinition";
+
+    // Read preview profiles without rewriting settings during startup. Released names take precedence.
+    internal static async Task<Dictionary<string, AuditSetting>> DefinitionsAsync(AuditDbContext db, CancellationToken ct)
+    {
+        var rows = await db.AuditSettings.Where(s => s.SiteId == null && s.Culture == null &&
+            (s.Key.StartsWith(DefinitionKey + ".") || s.Key.StartsWith(PreviewKey + "."))).ToListAsync(ct);
+        var selected = new Dictionary<string, AuditSetting>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows.OrderBy(r => r.Key.StartsWith(DefinitionKey + ".", StringComparison.OrdinalIgnoreCase)))
+            selected[row.Key[(row.Key.IndexOf('.') + 1)..]] = row;
+        return selected;
+    }
+
     private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
     private volatile ProfileSet? current;
 
@@ -92,14 +107,17 @@ public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<Docu
     /// <summary>Names of the profiles saved in Settings.</summary>
     internal IReadOnlySet<string> SavedDefinitions { get; private set; } = new HashSet<string>();
 
+    internal IReadOnlyDictionary<string, Guid> Revisions { get; private set; } = new Dictionary<string, Guid>();
+
     internal static string Serialize(ProfileDefinition definition) => JsonSerializer.Serialize(definition, Json);
 
     internal async Task LoadAsync(AuditDbContext db, CancellationToken ct)
     {
+        var revisions = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
         var definitions = new Dictionary<string, ProfileDefinition>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in await db.AuditSettings.AsNoTracking().Where(s => s.Key.StartsWith(DefinitionKey + ".") && s.SiteId == null).ToListAsync(ct))
+        foreach (var (name, row) in await DefinitionsAsync(db, ct))
         {
-            var name = row.Key[(DefinitionKey.Length + 1)..];
+            revisions[name] = row.Id;
             ProfileDefinition? definition = null;
             try { definition = JsonSerializer.Deserialize<ProfileDefinition>(row.ValueJson, Json); }
             catch (JsonException) { }
@@ -123,6 +141,7 @@ public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<Docu
             else logger.LogWarning("Ignored the saved audit profile of document type {DocumentType}", type);
         }
         Saved = saved;
+        Revisions = revisions;
         SavedDefinitions = definitions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         current = new ProfileSet(options, saved);
     }

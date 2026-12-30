@@ -5,6 +5,8 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 /// <summary>Page and services available to an audit check.</summary>
 public sealed class AuditContext
 {
+    internal string? ProfileName { get; init; }
+
     /// <summary>Published content, if available.</summary>
     public IPublishedContent? Page { get; init; }
 

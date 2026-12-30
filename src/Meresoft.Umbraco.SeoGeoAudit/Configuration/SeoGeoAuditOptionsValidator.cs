@@ -16,6 +16,10 @@ public sealed class SeoGeoAuditOptionsValidator : IValidateOptions<SeoGeoAuditOp
         new("Engine.AuditTimeoutMinutes", 5, 720, o => o.Engine.AuditTimeoutMinutes, (o, v) => o.Engine.AuditTimeoutMinutes = v),
         new("Engine.CheckTimeoutMinutes", 1, 60, o => o.Engine.CheckTimeoutMinutes, (o, v) => o.Engine.CheckTimeoutMinutes = v),
         new("Engine.MaxPagesPerRun", 1, 100_000, o => o.Engine.MaxPagesPerRun, (o, v) => o.Engine.MaxPagesPerRun = v),
+        new("Engine.MaxLinksPerPage", 1, 10000, o => o.Engine.MaxLinksPerPage, (o, v) => o.Engine.MaxLinksPerPage = v),
+        new("Engine.MaxImagesPerPage", 1, 10000, o => o.Engine.MaxImagesPerPage, (o, v) => o.Engine.MaxImagesPerPage = v),
+        new("Engine.MaxLinkTargetsPerRun", 1, 1000000, o => o.Engine.MaxLinkTargetsPerRun, (o, v) => o.Engine.MaxLinkTargetsPerRun = v),
+        new("Engine.MaxLinkRedirects", 0, 20, o => o.Engine.MaxLinkRedirects, (o, v) => o.Engine.MaxLinkRedirects = v),
         new("Storage.RetentionMonths", 1, 60, o => o.Storage.RetentionMonths, (o, v) => o.Storage.RetentionMonths = v),
         new("Storage.FixRollbackDays", 0, 365, o => o.Storage.FixRollbackDays, (o, v) => o.Storage.FixRollbackDays = v),
         new("Integrations.PageSpeedInsights.MaxPagesPerRun", 1, 10_000,
@@ -33,12 +37,19 @@ public sealed class SeoGeoAuditOptionsValidator : IValidateOptions<SeoGeoAuditOp
         new("Thresholds.MaxImageSizeKb", 1, 102_400, o => o.Thresholds.MaxImageSizeKb, (o, v) => o.Thresholds.MaxImageSizeKb = v),
         new("Thresholds.MaxDomSize", 1, 100_000, o => o.Thresholds.MaxDomSize, (o, v) => o.Thresholds.MaxDomSize = v)
     ];
+    internal const int MaxCredentialLength = 8192;
 
     public ValidateOptionsResult Validate(string? name, SeoGeoAuditOptions options)
     {
+        if (options.Schedule == null || options.Engine == null || options.Scope?.ExcludePaths == null ||
+            options.Scope.ExcludeDocumentTypes == null || options.Storage == null || options.Thresholds == null ||
+            options.Integrations?.PageSpeedInsights == null || options.Integrations.GoogleSearchConsole == null ||
+            options.Integrations.GoogleBusinessProfile == null)
+            return ValidateOptionsResult.Fail("Audit settings must contain all required groups and lists.");
+
         var errors = new List<string>();
         var cron = options.Schedule.Cron;
-        if (string.IsNullOrWhiteSpace(cron) || CrontabSchedule.TryParse(cron) is null)
+        if (string.IsNullOrWhiteSpace(cron) || cron.Length > 256 || CrontabSchedule.TryParse(cron) is null)
             errors.Add("Schedule.Cron must be a valid five-field cron expression.");
         foreach (var limit in Limits)
             if (limit.Get(options) is var value && (value < limit.Min || value > limit.Max))
@@ -46,6 +57,12 @@ public sealed class SeoGeoAuditOptionsValidator : IValidateOptions<SeoGeoAuditOp
         if (!options.Scope.ExcludePaths.All(IsPath))
             errors.Add("Scope.ExcludePaths must contain paths that start with a slash, such as /private. " +
                 "An empty path or a single slash would exclude the whole site.");
+
+        var providers = options.Integrations;
+        string[] credentials = [providers.GoogleSearchConsole.ClientId, providers.GoogleSearchConsole.ClientSecret,
+            providers.PageSpeedInsights.ApiKey, providers.GoogleBusinessProfile.ClientId, providers.GoogleBusinessProfile.ClientSecret];
+        if (credentials.Any(value => value == null || value.Length > MaxCredentialLength))
+            errors.Add($"Provider credentials must be strings of at most {MaxCredentialLength} characters.");
 
         var thresholds = options.Thresholds;
         if (thresholds.TitleLengthMin >= thresholds.TitleLengthMax)

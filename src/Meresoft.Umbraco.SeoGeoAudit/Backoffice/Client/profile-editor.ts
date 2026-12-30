@@ -1,9 +1,9 @@
-import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit';
+import { css, html, keyed, nothing } from '@umbraco-cms/backoffice/external/lit';
 import type { AuditApi } from './audit-api.js';
 import { checkTitle, t } from './localization.js';
 
 export interface Profile {
-    name: string; exclude: string[]; thresholds: Record<string, number>; severities: Record<string, string>;
+    name: string; revision?: string; exclude: string[]; thresholds: Record<string, number>; severities: Record<string, string>;
     source: 'Supplied' | 'Configuration' | 'Settings'; removable: boolean;
 }
 export interface Profiles {
@@ -18,6 +18,7 @@ const sources = { Supplied: 'Supplied with the plugin', Configuration: 'From the
 /** Creates, changes and restores audit profiles. */
 export class ProfileEditor {
     private name = '';
+    private draft = 0;
     private status = '';
     private failed = false;
     private busy = false;
@@ -42,7 +43,15 @@ export class ProfileEditor {
     private save(event: SubmitEvent, data: Profiles) {
         event.preventDefault();
         const form = new FormData(event.currentTarget as HTMLFormElement);
-        const name = this.name || String(form.get('name')).trim();
+        const copy = String(form.get('copy') ?? '').trim();
+        const name = copy || this.name || String(form.get('name')).trim();
+        if ((copy || !this.name) && data.profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+            this.failed = true;
+            this.status = t('Choose a unique profile name.');
+            this.update();
+            return;
+        }
+        const revision = copy ? undefined : data.profiles.find(p => p.name === this.name)?.revision;
         const exclude: string[] = [], levels: Record<string, string> = {}, thresholds: Record<string, number> = {};
         for (const { id } of data.checks) {
             const value = String(form.get('check:' + id));
@@ -54,7 +63,7 @@ export class ProfileEditor {
             if (value) thresholds[key] = Number(value);
         }
         void this.run(t('Profile saved. It applies to the next audit.'), async () => {
-            await this.api.request('/settings/profiles/definitions/' + encodeURIComponent(name), undefined,
+            await this.api.request('/settings/profiles/definitions/' + encodeURIComponent(name) + (revision ? "?revision=" + revision : ""), undefined,
                 { exclude, thresholds, severities: levels }, 'PUT');
             return name;
         });
@@ -62,7 +71,7 @@ export class ProfileEditor {
 
     private reset(profile: Profile) {
         void this.run(t(profile.removable ? 'Profile deleted.' : 'Original profile restored.'), async () => {
-            await this.api.request('/settings/profiles/definitions/' + encodeURIComponent(profile.name), undefined, undefined, 'DELETE');
+            await this.api.request('/settings/profiles/definitions/' + encodeURIComponent(profile.name) + (profile.revision ? "?revision=" + profile.revision : ""), undefined, undefined, 'DELETE');
             return profile.removable ? '' : profile.name;
         });
     }
@@ -73,13 +82,14 @@ export class ProfileEditor {
             Object.entries(values ?? {}).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1];
         const setting = (id: string) => profile?.exclude.some(e => e.toLowerCase() === id.toLowerCase()) ? excluded : find(profile?.severities, id) ?? '';
         const changed = data.checks.filter(c => setting(c.id)).length;
-        return html`<form @submit=${(e: SubmitEvent) => this.save(e, data)}><fieldset ?disabled=${this.busy}>
+        return keyed(this.name + ":" + this.draft, html`<form @submit=${(e: SubmitEvent) => this.save(e, data)}><fieldset ?disabled=${this.busy}>
             <legend>${t('Edit profiles')}</legend>
             <label>${t('Profile to edit')}<select @change=${(e: Event) => { this.name = (e.target as HTMLSelectElement).value; this.status = ''; this.update(); }}>
                 <option value="" .selected=${!profile}>${t('New profile')}</option>
                 ${data.profiles.map(p => html`<option value=${p.name} .selected=${p === profile}>${p.name}</option>`)}
             </select></label>
-            ${profile ? html`<p>${t(sources[profile.source])}</p>`
+            ${profile ? html`<p>${t(sources[profile.source])}</p>
+                <label>${t('Save a copy as')}<input name="copy" maxlength="50" pattern="[A-Za-z0-9_\\-]+"></label>`
                 : html`<label>${t('Name')}<input name="name" required maxlength="50" pattern="[A-Za-z0-9_\\-]+" title=${t('Letters, digits, hyphens and underscores')}></label>`}
             <details><summary>${t('Limits')} · ${Object.keys(profile?.thresholds ?? {}).length}</summary>
                 <p>${t('An empty field uses the value of the site.')}</p>
@@ -94,9 +104,10 @@ export class ProfileEditor {
                 </select></label>`)}</div>
             </details>
             <div class="actions"><button>${t(profile ? 'Save changes' : 'Create profile')}</button>
+                <button type="button" @click=${() => { this.name = ''; this.status = ''; this.draft++; this.update(); }}>${t('Reset draft')}</button>
                 ${profile?.source === 'Settings' ? html`<button type="button" @click=${() => this.reset(profile)}>${t(profile.removable ? 'Delete profile' : 'Restore original')}</button>` : nothing}</div>
             <p role=${this.failed ? 'alert' : 'status'}>${this.status}</p>
-        </fieldset></form>`;
+        </fieldset></form>`);
     }
 }
 

@@ -83,7 +83,7 @@ public sealed class AuditPipelineTests
         Assert.Equal(1, snapshot.SiteId);
         Assert.Equal(run.Id, db.Entry(snapshot).Property<Guid?>("RunId").CurrentValue);
         Assert.Equal("en-US", db.Entry(snapshot).Property<string>("Culture").CurrentValue);
-        Assert.Equal(3, db.Entry(snapshot).Property<int?>("ScoreVersion").CurrentValue);
+        Assert.Equal(4, db.Entry(snapshot).Property<int?>("ScoreVersion").CurrentValue);
         Assert.Equal(run.FinishedAtUtc, snapshot.CapturedAtUtc);
         var scoped = rows.Where(r => r.PageUrl != null).ToArray();
         Assert.Equal(scoped.Count(r => r.Status != AuditStatus.NotApplicable), snapshot.TotalChecks);

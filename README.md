@@ -63,7 +63,7 @@ At `RuntimeLevel.Run`, migrations create eight `SeoGeoAudit*` tables. Back up th
 1. Finish any required historical AutoFix rollback in the previous version. The current version has no automatic editing or rollback UI. Export reports you need to retain.
 2. Pause scheduled starts, finish active audits and back up the SQL database, application, configuration and Data Protection keys. Record a known report ID and its totals.
 3. Update the existing package reference or source reference. Remove obsolete manually deployed plugin files and duplicate manifests. Deploy matching backend and browser assets together.
-4. Start one application instance with schema permissions. Allow Umbraco to apply the remaining migrations from its recorded state. Keep the existing audit tables and migration state intact. See [migration order](docs/architecture.md#storage-and-recovery).
+4. Start one application instance with schema permissions. Allow Umbraco to apply the remaining migrations from its recorded state. Keep the existing audit tables and migration state intact. Upgrading from the IgnoreRules state adds restoration metadata through the IgnoreRuleHistory migration. See [migration order](docs/architecture.md#storage-and-recovery).
 5. Verify the previous report in History, the eight tables, saved configuration, site grouping, permissions and diagnostics. Restart and confirm that the previous report still opens. Run a fresh audit before comparing scores.
 6. Resume scheduling when all instances use the same build. If the upgrade fails, stop new starts, inspect migration logs and restore the matching pre-upgrade application and database backup together.
 

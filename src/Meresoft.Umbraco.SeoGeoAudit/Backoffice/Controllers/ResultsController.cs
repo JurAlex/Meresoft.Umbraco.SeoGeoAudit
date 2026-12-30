@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using Umbraco.Extensions;
+
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Backoffice endpoints for results.</summary>
@@ -65,7 +67,15 @@ public sealed class ResultsController(AuditDbContext db) : AuditControllerBase
         if (issues) query = query.Where(r => r.Status == AuditStatus.Failed || r.Status == AuditStatus.Error);
         if (target == "Recommendation")
             query = query.Where(r => r.Status == AuditStatus.Failed && r.Severity == AuditSeverity.Recommendation);
-        else if (target != null) query = query.Fixes(db, runId, target == "Umbraco");
+        else if (target != null) query = query.Fixes(db, runId, target == "Umbraco", User.EditableDocuments());
+        switch (Request.Query["missingGroup"].ToString())
+        {
+            case "page": query = query.Where(r => r.PageUrl == null); break;
+            case "documentType": query = query.Where(r => !scopes.Any(s => s.ResultId == r.Id && s.DocumentType != null)); break;
+            case "template": query = query.Where(r => !scopes.Any(s => s.ResultId == r.Id && s.TemplateId != null)); break;
+            case "": break;
+            default: return BadRequest("Invalid missing group.");
+        }
         if (documentType != null)
             query = query.Where(r => scopes.Any(s => s.ResultId == r.Id && s.RunId == runId && s.DocumentType == documentType));
         if (templateId is int template)
@@ -112,18 +122,20 @@ public sealed class ResultsController(AuditDbContext db) : AuditControllerBase
         var ids = rows.Select(r => r.Id).ToArray();
         var contexts = await db.Set<ResultScope>().AsNoTracking().Where(s => ids.Contains(s.ResultId))
             .ToDictionaryAsync(s => s.ResultId, ct);
-        var keys = new Dictionary<int, Guid>();
+        var keys = new Dictionary<int, (Guid Key, bool Varies)>();
         using var reference = HttpContext.RequestServices.GetRequiredService<global::Umbraco.Cms.Core.Web.IUmbracoContextFactory>().EnsureUmbracoContext();
         if (reference.UmbracoContext.Content is { } cache)
             foreach (var id in rows.Select(r => r.DocumentId).OfType<int>().Distinct())
-                if (await cache.GetByIdAsync(id) is { } pageNode && User.CanAudit(pageNode)) keys[id] = pageNode.Key;
+                if (await cache.GetByIdAsync(id) is { } pageNode && User.CanAudit(pageNode)) keys[id] = (pageNode.Key, pageNode.ContentType.VariesByCulture());
         return new PageResponse<RunResultDto>(rows.Select(row =>
         {
             var context = contexts.GetValueOrDefault(row.Id);
             var canOpen = keys.TryGetValue(row.DocumentId ?? 0, out var key);
-            return RunResultDto.From(row, context?.EditorField, canOpen) with
+            return RunResultDto.From(row, canOpen && User.CanEdit(row.DocumentId!.Value) ? context?.EditorField : null, canOpen) with
             {
-                DocumentKey = canOpen ? key : null, SiteId = context?.SiteId, Culture = context?.Culture, Profile = context?.Profile,
+                DocumentType = context?.DocumentType,
+                EditorVariant = canOpen ? key.Varies ? context?.Culture : "invariant" : null,
+                DocumentKey = canOpen ? key.Key : null, SiteId = context?.SiteId, Culture = context?.Culture, Profile = context?.Profile,
                 Scope = row.DocumentId != null ? "Page" : context == null ? "Installation" :
                     row.PageUrl?.Contains("#root-", StringComparison.Ordinal) == true ? "Site" : "Domain"
             };
