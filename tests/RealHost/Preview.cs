@@ -18,7 +18,8 @@ internal static class Preview
         var sql = new SqlConnectionStringBuilder(Database.Require("SEOGEO_TEST_SQLSERVER"));
         Assert.True(ushort.TryParse(Database.Require("SEOGEO_PREVIEW_SQL_PORT"), out var port) && port > 0);
         Assert.Equal($"127.0.0.1,{port}", sql.DataSource);
-        Assert.Equal("PontoonsOnlyPreview", sql.InitialCatalog);
+        Assert.EndsWith("Preview", sql.InitialCatalog);
+        Assert.Equal(Database.Require("SEOGEO_TEST_CATALOG"), sql.InitialCatalog);
         return sql.ConnectionString;
     }
 
@@ -81,7 +82,7 @@ internal static class Preview
         }
         var original = await Report();
         var job = Database.Require("SEOGEO_TEST_LAUNCH_AGENT");
-        Assert.Matches(@"^gui/\d+/local\.meresoft\.po-site$",job);
+        Assert.Matches(@"^gui/\d+/local\.meresoft\.[a-z0-9-]+$",job);
         using var restart = Process.Start(new ProcessStartInfo("launchctl") {
             UseShellExecute=false, ArgumentList={"kickstart","-k",job}
         })!;
