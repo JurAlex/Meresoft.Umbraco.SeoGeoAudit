@@ -184,7 +184,7 @@ export default class DashboardElement extends UmbLitElement {
                 ${points.map((p, i) => {
                     const previous = points[i - 1];
                     if (!p.run.hasScore) return nothing;
-                    const color = ['#767676', '#2478b8', '#7a4fb5'][p.run.scoreVersion - 1] ?? '#7a4fb5';
+                    const color = ['#767676', '#2478b8', '#7a4fb5', '#157652'][p.run.scoreVersion - 1] ?? '#7a4fb5';
                     return svg`
                         ${previous?.run.hasScore && previous.run.scoreVersion === p.run.scoreVersion
                             ? svg`<line x1=${previous.x} y1=${previous.y} x2=${p.x} y2=${p.y} stroke=${color} stroke-width="3"/>`
@@ -194,7 +194,7 @@ export default class DashboardElement extends UmbLitElement {
                         </circle>`;
                 })}
             </svg>
-            <small>${points.length} ${t('completed audits · oldest to newest · v1 gray · v2 blue · v3 purple')}</small>
+            <small>${points.length} ${t('completed audits · oldest to newest · v1 gray · v2 blue · v3 purple · v4 green')}</small>
         </section>`;
     }
 
@@ -307,7 +307,7 @@ export default class DashboardElement extends UmbLitElement {
                 ${last.metrics ? html`
                     <p>${last.skippedChecks} ${t('skipped')} · <button class="jump" @click=${() => this.jump('Error')}>${last.errorChecks} ${t('errors')}</button></p>
                     <details><summary>${t('SEO, GEO & categories')}</summary>
-                    ${Object.entries({ SEO: last.metrics.seo, GEO: last.metrics.geo, ...last.metrics.categories })
+                    ${Object.entries({ SEO: last.metrics.seo, 'GEO Readiness': last.metrics.geo, ...last.metrics.categories })
                         .map(([name, value]) => html`<p>${t(name)} · ${value.hasScore ? num(value.healthScore) + '%' : t('No data')} · ${t('Coverage')} ${num(value.coverage)}%</p>`)}
                     </details>` : nothing}
                 </section>

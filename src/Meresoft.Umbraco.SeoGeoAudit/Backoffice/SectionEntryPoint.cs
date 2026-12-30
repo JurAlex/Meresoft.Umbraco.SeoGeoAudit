@@ -18,6 +18,7 @@ public sealed class SectionEntryPoint : IComposer
 {
     public void Compose(IUmbracoBuilder builder)
     {
+        if (!Composer.AuditDatabase.Supported(builder.Config)) return;
         var services = builder.Services;
         services.AddSingleton<IPackageManifestReader, AuditManifestReader>();
         services.AddSingleton<FieldOverrides>();
@@ -31,6 +32,7 @@ public sealed class SectionEntryPoint : IComposer
 
     internal static void AddPolicies(IServiceCollection services)
     {
+        services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, PrivateAuditResponses>();
         services.AddSingleton<Engine.ActiveAudits>();
         services.AddAuthorization(options =>
         {

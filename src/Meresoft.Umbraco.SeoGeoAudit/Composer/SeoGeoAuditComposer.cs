@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Composing;
 using Umbraco.Cms.Core.DependencyInjection;
@@ -35,6 +36,13 @@ public sealed class SeoGeoAuditComposer : IComposer
     public void Compose(IUmbracoBuilder builder)
     {
         var services = builder.Services;
+        if (!AuditDatabase.Supported(builder.Config))
+        {
+            builder.BuilderLoggerFactory.CreateLogger<SeoGeoAuditComposer>().LogWarning(
+                "SEO GEO Audit disabled. Configure Umbraco with a SQL Server connection and restart the application.");
+            services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(o => o.Conventions.Add(new AuditDatabase.HideControllers()));
+            return;
+        }
         services.Configure<SiteDiscoveryOptions>(builder.Config.GetSection("Meresoft:SeoGeoAudit:SiteDiscovery"));
         services.Configure<SeoGeoAuditOptions>(builder.Config.GetSection("Meresoft:SeoGeoAudit"));
         services.AddSingleton<IValidateOptions<SeoGeoAuditOptions>, SeoGeoAuditOptionsValidator>();
@@ -47,6 +55,8 @@ public sealed class SeoGeoAuditComposer : IComposer
         services.AddScoped<ISnapshotRepository, SnapshotRepository>();
         services.AddScoped<AuditCheckRegistry>();
         services.AddScoped<IAuditCheckRegistry>(sp => sp.GetRequiredService<AuditCheckRegistry>());
+        services.AddHttpContextAccessor();
+        services.AddScoped<AuditExecutionState>();
         services.AddScoped<AuditRunner>();
         services.AddScoped<Crawler>();
         services.AddScoped<ReportingService>();

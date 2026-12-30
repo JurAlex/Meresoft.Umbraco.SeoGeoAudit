@@ -31,7 +31,7 @@ public sealed class IntegrationsController(IOptions<ExternalServicesOptions> res
     {
         if (!User.HasSite(siteId) || security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
         if (!resources.Value.Sites.TryGetValue(siteId, out var target) || !BusinessProfileClient.Valid(target) ||
-            string.IsNullOrWhiteSpace(token) || token.Any(char.IsWhiteSpace)) return BadRequest();
+            string.IsNullOrWhiteSpace(token) || token.Length > SeoGeoAuditOptionsValidator.MaxCredentialLength || token.Any(char.IsWhiteSpace)) return BadRequest();
         if (resources.Value.Match($"https://{target.Domain}/")?.Key != siteId) return BadRequest();
         await HttpContext.RequestServices.GetRequiredService<BusinessProfileClient>().StoreAsync(siteId, token, user.Id, ct);
         return NoContent();

@@ -17,14 +17,14 @@ internal static class RunMetrics
     internal static IQueryable<AuditRun> SiteAudits(this IQueryable<AuditRun> runs) =>
         runs.Where(r => EF.Property<bool?>(r, "IsSiteAudit") == true);
 
-    internal static void Apply(AuditDbContext? db, AuditRun run, AuditMetrics metrics)
+    internal static void Apply(AuditDbContext? db, AuditRun run, AuditMetrics metrics, AuditProgress? progress = null)
     {
         var score = metrics.Overall;
         run.PassedChecks = score.Passed;
         run.FailedChecks = score.Failed;
         run.TotalChecks = score.Passed + score.Failed + score.Skipped + score.Errors;
         run.HealthScore = score.HealthScore;
-        if (db?.Progress is { } progress)
+        if (db != null && progress != null)
         {
             db.Entry(run).Property<int?>("OwnerUserId").CurrentValue = progress.Owner;
             db.Entry(run).Property<int?>("PlannedPages").CurrentValue = progress.Planned;

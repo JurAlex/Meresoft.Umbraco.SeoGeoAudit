@@ -31,6 +31,33 @@ public sealed class ScoringV3Tests
         (await client.GetFromJsonAsync<PageResponse<RunResultDto>>($"{Runs}/{run}/results?pageSize=200{filter}"))!.Items;
 
     [Fact]
+    public async Task TruncatedNoindexIsOnlyPossible()
+    {
+        await using var host = new TestHost
+        {
+            HasTitle = true,
+            OptionsSetup = o => o.Engine.MaxPagesPerRun = 1,
+            ObserveRequest = (http, next) =>
+            {
+                http.Response.Headers["X-Robots-Tag"] = "noindex";
+                return next(http);
+            }
+        };
+        using var client = host.CreateClient();
+        var run = await RunAsync(host, "onpage.title.exists");
+        Assert.Contains("Truncated", run.ErrorMessage);
+        Assert.Equal(100, run.HealthScore);
+        var detail = await client.GetFromJsonAsync<JsonElement>($"{Runs}/{run.Id}");
+        var metrics = detail.GetProperty("metrics");
+        Assert.False(metrics.GetProperty("capped").GetBoolean());
+        Assert.True(metrics.GetProperty("blockers")[0].GetProperty("possible").GetBoolean());
+        Assert.Contains("Possible blocker", await client.GetStringAsync($"{Runs}/{run.Id}/export?format=md"));
+        Assert.Contains("Possible", await client.GetStringAsync($"{Runs}/{run.Id}/export"));
+        var dashboard = await client.GetFromJsonAsync<JsonElement>(TestHost.Api + "/dashboard?categories=OnPage&siteId=1");
+        Assert.Equal(100, dashboard.GetProperty("items")[0].GetProperty("healthScore").GetDecimal());
+    }
+
+    [Fact]
     public async Task ClosedSiteIsLimitedInEveryReport()
     {
         await using var host = new TestHost { HasTitle = true };
@@ -251,5 +278,56 @@ public sealed class ScoringV3Tests
 
         var next = await RunAsync(host, "onpage.title.exists");
         Assert.True((await client.GetFromJsonAsync<AuditDiffDto>($"{Runs}/{next.Id}/diff/{run.Id}"))!.DifferentScoreVersions);
+    }
+
+    [Fact]
+    public async Task ProfileEditsAreVersionedAndDoNotRewriteHistory()
+    {
+        await using var host = WithTypes();
+        using var client = host.CreateClient();
+        var url = Profiles + "/definitions/special";
+        var definition = new ProfileDefinition { Thresholds = { ["MinContentWords"] = 100 },
+            Severities = { ["content.thin"] = "Recommendation" } };
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(Profiles + "/definitions/home", definition)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, new { exclude = new[] { "bad" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, new { severities = new { bad = "Info" } })).StatusCode);
+        var created = await client.PutAsJsonAsync(url, definition);
+        created.EnsureSuccessStatusCode();
+        static Guid Revision(JsonElement response) => response.GetProperty("profiles").EnumerateArray()
+            .Single(p => p.GetProperty("name").GetString() == "special").GetProperty("revision").GetGuid();
+        var revision = Revision(await created.Content.ReadFromJsonAsync<JsonElement>());
+        (await client.PutAsync(Profiles + "?type=landing&profile=special", null)).EnsureSuccessStatusCode();
+        var snapshot = host.Services.GetRequiredService<DocumentProfiles>().Current;
+        var before = await RunAsync(host, "content.thin", "onpage.title.exists");
+        Assert.Equal(100m, before.HealthScore);
+        var update = url + "?revision=" + revision;
+        definition.Severities["content.thin"] = "Critical";
+        var changed = await client.PutAsJsonAsync(update, definition);
+        changed.EnsureSuccessStatusCode();
+        Assert.Equal("Recommendation", snapshot.For("landing").Severities["content.thin"]);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(update, definition)).StatusCode);
+        var after = await RunAsync(host, "content.thin", "onpage.title.exists");
+        Assert.True(after.HealthScore < before.HealthScore);
+        Assert.Equal(100m, (await client.GetFromJsonAsync<RunDetailDto>($"{Runs}/{before.Id}"))!.HealthScore);
+        Assert.Equal("Different", (await client.GetFromJsonAsync<AuditDiffDto>($"{Runs}/{after.Id}/diff/{before.Id}"))!.ConfigurationWarning);
+        var remove = url + "?revision=" + Revision(await changed.Content.ReadFromJsonAsync<JsonElement>());
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync(remove)).StatusCode);
+        (await client.PutAsync(Profiles + "?type=landing&profile=", null)).EnsureSuccessStatusCode();
+        (await client.DeleteAsync(remove)).EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "editor");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(url, definition)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("product", 3, 3)]
+    [InlineData("article", 3, 3)]
+    [InlineData("home", 0, 6)]
+    public async Task AssignedSchemaIntentOverridesGenericAliases(string profile, int failures, int excluded)
+    {
+        await using var host = WithTypes(o => o.DocumentTypes["landing"] = profile);
+        using var client = host.CreateClient();
+        var run = await RunAsync(host, "schema.article", "schema.product");
+        Assert.Equal(failures, run.FailedChecks);
+        Assert.Equal(excluded, (await RowsAsync(client, run.Id, "&status=NotApplicable")).Count);
     }
 }

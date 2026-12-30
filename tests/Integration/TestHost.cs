@@ -97,6 +97,8 @@ public sealed class TestHost : WebApplicationFactory<TestHost>
         services.AddScoped<Diagnostics.AuditHealthCheck>();
         services.AddScoped<IReportingService, ReportingService>();
         services.AddScoped<Crawler>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<AuditExecutionState>();
         services.AddScoped<AuditRunner>();
         services.AddScoped<ISeoGeoAuditService, SeoGeoAuditService>();
         services.AddSeoGeoAuditChecks();
@@ -268,10 +270,15 @@ internal sealed class TestAuth(Microsoft.Extensions.Options.IOptionsMonitor<Micr
     protected override Task<Microsoft.AspNetCore.Authentication.AuthenticateResult> HandleAuthenticateAsync()
     {
         var token = Request.Headers.Authorization.ToString();
-        if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside" or "Bearer settings"))
+        if (token is not ("Bearer integration" or "Bearer reader" or "Bearer editor" or "Bearer other" or "Bearer outside" or "Bearer settings" or "Bearer analyst"))
             return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.NoResult());
         var claims = new List<Claim> { new("permission", SeoGeoAuditPermissions.Read) };
         if (token != "Bearer outside") claims.Add(new("backoffice", "true"));
+        if (token == "Bearer analyst")
+        {
+            claims.Add(new("permission", SeoGeoAuditPermissions.Integrations));
+            claims.Add(new("permission", SeoGeoAuditPermissions.Settings));
+        }
         if (token == "Bearer settings") claims.Add(new("permission", SeoGeoAuditPermissions.Settings));
         if (token == "Bearer integration") claims.Add(new(ClaimTypes.Role, "admin"));
         claims.Add(new("SeoGeoAudit.Site", token == "Bearer other" ? "3" : "1"));

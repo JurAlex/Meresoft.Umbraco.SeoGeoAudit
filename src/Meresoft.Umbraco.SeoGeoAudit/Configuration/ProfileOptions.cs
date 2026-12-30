@@ -22,6 +22,9 @@ public sealed class ProfileDefinition
     /// <summary>IDs of inapplicable page checks. When set, replaces the list of a supplied profile.</summary>
     public string[]? Exclude { get; set; }
 
+    /// <summary>Page check severity overrides. Recommendation has zero weight.</summary>
+    public Dictionary<string, string> Severities { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Threshold values by name.</summary>
     public Dictionary<string, int> Thresholds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -43,11 +46,20 @@ public sealed class ProfileOptionsValidator(IServiceScopeFactory scopes) : IVali
             var path = $"Profiles.Definitions.{key}";
             if (string.IsNullOrWhiteSpace(key) || key.Length > ProfileSet.MaxNameLength)
                 errors.Add($"{path} must have a name of at most {ProfileSet.MaxNameLength} characters.");
+            foreach (var (id, severity) in definition.Severities)
+                if (checks.GetById(id) is not { } rule || !CheckScopes.IsPage(rule.Id) ||
+                    !Enum.GetNames<AuditSeverity>().Contains(severity, StringComparer.OrdinalIgnoreCase) ||
+                    (definition.Exclude ?? []).Contains(id, StringComparer.OrdinalIgnoreCase))
+                    errors.Add($"{path}.Severities contains an invalid or disabled page check '{id}'.");
             foreach (var id in definition.Exclude ?? [])
                 if (checks.GetById(id) is not { } check) errors.Add($"{path}.Exclude contains the unknown check '{id}'.");
                 else if (!CheckScopes.IsPage(check.Id)) errors.Add($"{path}.Exclude contains '{id}', which does not check a page.");
             foreach (var (threshold, value) in definition.Thresholds)
                 if (!limits.ContainsKey(threshold)) errors.Add($"{path}.Thresholds contains the unknown threshold '{threshold}'.");
+                else if (threshold.Equals("MaxImageSizeKb", StringComparison.OrdinalIgnoreCase) && value is < 1 or > int.MaxValue / 1024)
+                    errors.Add($"{path}.Thresholds.MaxImageSizeKb is out of range.");
+                else if (threshold.Equals("MaxDomSize", StringComparison.OrdinalIgnoreCase) && value < 1)
+                    errors.Add($"{path}.Thresholds.MaxDomSize must be positive.");
                 else if (value < 0) errors.Add($"{path}.Thresholds.{threshold} must not be negative.");
             var effective = profiles.Named(key).Limits(limits);
             foreach (var pair in new[] { "TitleLength", "DescriptionLength" })

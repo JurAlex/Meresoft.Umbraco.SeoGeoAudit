@@ -31,13 +31,13 @@ public sealed class SqlServerDatabase : IAsyncDisposable
 
     public AuditDbContext Context() => new(new DbContextOptionsBuilder<AuditDbContext>().UseSqlServer(Connection).Options);
 
-    public static async Task<SqlServerDatabase> CreateAsync()
+    public static async Task<SqlServerDatabase> CreateAsync(Func<string, string, Task>? afterStep = null)
     {
         var database = new SqlServerDatabase();
         await ExecuteAsync(database.Connect("master"), $"CREATE DATABASE [{database.name}]; ALTER DATABASE [{database.name}] SET RECOVERY SIMPLE");
         try
         {
-            foreach (var statement in await MigrationSqlAsync()) await ExecuteAsync(database.Connection, statement);
+            await database.UpgradeAsync(null, afterStep);
             return database;
         }
         catch
@@ -48,7 +48,7 @@ public sealed class SqlServerDatabase : IAsyncDisposable
     }
 
     // Collects the statements of the production migrations in their order.
-    private static async Task<List<string>> MigrationSqlAsync()
+    internal async Task<int> UpgradeAsync(string? from, Func<string, string, Task>? afterStep = null)
     {
         var statements = new List<string>();
         var target = Substitute.For<IUmbracoDatabase>();
@@ -57,9 +57,16 @@ public sealed class SqlServerDatabase : IAsyncDisposable
         context.Database.Returns(target);
         context.Logger.Returns(NullLogger<IMigrationContext>.Instance);
         var plan = AuditMigrationHandler.Plan();
-        for (var state = plan.InitialState; plan.Transitions.TryGetValue(state, out var step) && step != null; state = step.TargetState)
+        var applied = 0;
+        for (var state = from ?? plan.InitialState; plan.Transitions.TryGetValue(state, out var step) && step != null; state = step.TargetState)
+        {
+            statements.Clear();
             await ((AsyncMigrationBase)Activator.CreateInstance(step.MigrationType, context)!).RunAsync();
-        return statements;
+            foreach (var statement in statements) await ExecuteAsync(Connection, statement);
+            if (afterStep != null) await afterStep(Connection, step.TargetState);
+            applied++;
+        }
+        return applied;
     }
 
     public static async Task ExecuteAsync(string connection, string sql)

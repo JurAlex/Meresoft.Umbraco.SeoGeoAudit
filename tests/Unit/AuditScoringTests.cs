@@ -73,7 +73,7 @@ public sealed class AuditScoringTests
         var scoring = Create();
         scoring.Add([Row(AuditStatus.Passed, AuditSeverity.Critical), Row(AuditStatus.Failed, AuditSeverity.Recommendation)]);
         var m = scoring.Finish();
-        Assert.Equal(3, m.Version);
+        Assert.Equal(4, m.Version);
         Assert.Equal(new Score(100, true, 100, 1, 1, 0, 0), m.Overall);
         Assert.Equal(1, m.RecommendationCount);
         Assert.Equal(0, m.InfoCount);

@@ -74,7 +74,7 @@ internal static class Preview
                 WHERE IsSiteAudit=1 AND Status=1 AND ISJSON(ScoreMetricsJson)=1
                 AND (SELECT COUNT(*) FROM SeoGeoAuditRunCheckResults c WHERE c.AuditRunId=r.Id AND c.Status<>4)=r.TotalChecks
                 AND EXISTS (SELECT 1 FROM SeoGeoAuditResultScopes s WHERE s.RunId=r.Id AND s.EditorField IS NOT NULL)
-                AND EXISTS (SELECT 1 FROM SeoGeoAuditSnapshots s WHERE s.RunId=r.Id AND s.ScoreVersion IN (2,3) AND ISJSON(s.CategoryScoresJson)=1)
+                AND EXISTS (SELECT 1 FROM SeoGeoAuditSnapshots s WHERE s.RunId=r.Id AND s.ScoreVersion IN (2,3,4) AND ISJSON(s.CategoryScoresJson)=1)
                 ORDER BY FinishedAtUtc DESC
                 """,db);
             return Assert.IsType<string>(await cmd.ExecuteScalarAsync(ct));

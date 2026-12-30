@@ -28,6 +28,6 @@ export function compareIssues(a: ResultDto, b: ResultDto) {
 
 export function limits(blockers: Blocker[] | undefined, capped: boolean | undefined, site: (id: number) => string) {
     return blockers?.length ? html`<ul class="limits" role="alert">${blockers.map(b => html`<li>
-        <b>${site(b.siteId)}</b> · ${t('blocker.' + b.reason)}
-        ${t(capped ? 'Score limited to {0}%.' : 'Score of this site limited to {0}%.', num(b.cap))}</li>`)}</ul>` : nothing;
+        <b>${site(b.siteId)}</b> · ${b.possible ? t('Possible blocker') + ' · ' : ''}${t('blocker.' + b.reason)}
+        ${b.possible ? b.evidenceGap : t(capped ? 'Score limited to {0}%.' : 'Score of this site limited to {0}%.', num(b.cap))}</li>`)}</ul>` : nothing;
 }

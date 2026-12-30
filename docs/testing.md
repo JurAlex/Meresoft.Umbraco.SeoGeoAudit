@@ -108,7 +108,7 @@ SEOGEO_TEST_URL=http://127.0.0.1:51875 SEOGEO_REAL_RUNNING=1 \
 
 ## T34 on the existing PO_site preview
 
-The PO_site profile is selected by the exact loopback URL below. Use the existing dedicated Docker SQL Server on 127.0.0.1 with the current published port with catalog PontoonsOnlyPreview. Supply the connection string and admin login variables from the local preview environment. Do not copy secrets into test files. Run when no other site audit is active. The test briefly restarts the existing macOS launch agent and the browser scenario adds a site audit and a document audit to history.
+The PO_site profile is selected by the exact loopback URL below. Use the existing dedicated Docker SQL Server on 127.0.0.1 with the current published port with catalog PontoonsOnlyPreview. Supply the connection string and admin login variables from the local preview environment. Do not copy secrets into test files. Run when no other site audit is active. The test briefly restarts the existing macOS launch agent and the browser scenario adds a site audit, a completed document audit and an intentionally cancelled document audit to history. The browser checks the v4 score against the JSON export, the displayed profile, progress and cancellation, and the latest site report after both document runs.
 
 ```bash
 set -euo pipefail

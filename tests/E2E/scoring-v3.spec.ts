@@ -154,3 +154,110 @@ test('A page audit shows its progress and can be cancelled', async ({ mount, pag
     await expect(view.getByLabel('Health score')).toContainText('64');
     await expect(history.locator('option')).toHaveCount(1);
 });
+
+test('An incomplete crawl warns without claiming a score cap', async ({ mount, page }) => {
+    await page.route('**/seogeoaudit/dashboard?*', route => route.fulfill({ json: {
+        items: [{ ...score, healthScore: 100, id: 'example', status: 'Completed', startedAtUtc: '2026-12-29T12:00:00Z',
+            scoreVersion: 4, passedChecks: 1, totalChecks: 1, failedChecks: 0, skippedChecks: 0, errorChecks: 0,
+            priorityCounts: [0,0,0,0,0], metrics: { capped: false, blockers: [{ siteId: 1, reason: 'NoindexEverywhere',
+                possible: true, evidenceGap: 'Page limit reached', cap: 30 }], seo: score, geo: score, categories: {} } }],
+        problems: [], pages: [], sites: [], pageCount: 1
+    }}));
+    await mount('dashboard');
+    const warning = page.locator('.limits');
+    await expect(warning).toContainText('Possible blocker');
+    await expect(warning).toContainText('Page limit reached');
+    await expect(warning).not.toContainText('limited to');
+});
+
+for (const admin of [true, false]) {
+    test('Shared Search Console settings respect administrator access: ' + admin, async ({ mount, page }) => {
+        await page.route('**/seogeoaudit/settings', route => route.fulfill({ json: {
+            enabled: true, thresholds: {}, scope: {}, schedule: { enabled: true, cron: '0 3 * * *' },
+            engine: {}, storage: {}, canManageSearchConsole: admin,
+            integrations: { googleSearchConsole: { clientId: 'shared-id' } }
+        }}));
+        await page.route('**/integrations/sites', route => route.fulfill({ json: [] }));
+        await mount('settings');
+        const view = page.locator('seogeoaudit-settings');
+        await expect(view.getByText('Integrations', { exact: true })).toBeVisible();
+        await expect(view.locator('input').filter({ visible: true }).first()).toBeVisible();
+        expect(await view.locator('input').evaluateAll(nodes =>
+            nodes.some(node => (node as HTMLInputElement).value === 'shared-id'))).toBe(admin);
+    });
+}
+
+test('Quick and Complete display separate document histories', async ({ mount, page }) => {
+    await page.route('**/seogeoaudit/page/1?*', route => {
+        const mode = new URL(route.request().url()).searchParams.get('mode');
+        return route.fulfill({ json: { ...score, mode, healthScore: mode === 'Quick' ? 77 : 91,
+            history: [{ id: mode, startedAtUtc: '2026-12-29T12:00:00Z' }], results: [] } });
+    });
+    await mount('document-widget');
+    const view = page.locator('seogeoaudit-document-widget');
+    await expect(view.getByLabel('Page history')).toHaveValue('Complete');
+    await view.getByLabel('Audit mode').selectOption('Quick');
+    await expect(view.getByLabel('Page history')).toHaveValue('Quick');
+    await expect(view.getByLabel('Health score')).toContainText('77');
+});
+
+test('A profile copy preserves rules and can reset the draft', async ({ mount, page }) => {
+    await page.route('**/seogeoaudit/settings', r => r.fulfill({ json: {
+        enabled: true, thresholds: {}, scope: {}, schedule: { enabled: true, cron: '0 3 * * *' }, engine: {}, storage: {}, integrations: {}
+    }}));
+    await page.route('**/integrations/sites', r => r.fulfill({ json: [] }));
+    await page.route('**/settings/fields', r => r.fulfill({ json: { types: {}, mappings: {} } }));
+    const data = { types: ['post'], file: {}, saved: {}, limits: { minContentWords: '300' },
+        rules: [{ id: 'content.thin', severity: 'Warning' }], profiles: [
+            { name: 'default', exclude: [] }, { name: 'contact', exclude: ['content.thin'] }] };
+    await page.route('**/settings/profiles', r => r.fulfill({ json: data }));
+    let body;
+    await page.route('**/settings/profiles/definitions/mycopy', r => {
+        body = r.request().postDataJSON();
+        return r.fulfill({ json: { ...data, profiles: [...data.profiles, { name: 'mycopy', revision: 'new', ...body }] } });
+    });
+    await mount('settings');
+    const view = page.locator('seogeoaudit-settings');
+    await view.getByText('Edit page rules').click();
+    await view.getByLabel('Source profile').selectOption('contact');
+    const rule = view.locator('select[name="rule:content.thin"]');
+    await expect(rule).toHaveValue('Disabled');
+    await rule.selectOption('Recommendation');
+    await view.getByLabel('Custom profile name').fill('mycopy');
+    await view.getByPlaceholder('300').fill('150');
+    await view.getByText('Save page rules').click();
+    await expect(view.getByText('Delete profile')).toBeVisible();
+    expect(body).toEqual({ exclude: [], thresholds: { minContentWords: 150 }, severities: { 'content.thin': 'Recommendation' } });
+    await view.getByText('Reset to default').click();
+    await expect(rule).toHaveValue('');
+    await expect(view.getByLabel('Custom profile name')).toHaveValue('');
+});
+
+test('A confirmed editable field opens the audited variant', async ({ mount, page }) => {
+    const key = 'b87ca810-4544-4527-8cb9-78d3c848bfa1';
+    await page.route('**/seogeoaudit/page/1?*', route => route.fulfill({ json: {
+        ...score, history: [], results: [{ id: 'a', auditRunId: 'r', checkId: 'content.thin', category: 'Content',
+            severity: 'Warning', status: 'Failed', priority: 'P2', documentKey: key, culture: 'en-US',
+            editorVariant: 'en-US', editorField: 'body', resolutionTarget: 'Umbraco', message: 'Short text' }]
+    }}));
+    await mount('document-widget');
+    const view = page.locator('seogeoaudit-document-widget');
+    const link = view.getByRole('link', { name: 'Open field · body', includeHidden: true });
+    await expect(link).toHaveAttribute('href', '/umbraco/section/content/workspace/document/edit/' + key + '/en-US/view/content');
+
+    await link.evaluate(element => {
+        element.addEventListener('click', event => {
+            event.preventDefault();
+            history.pushState({}, '', (element as HTMLAnchorElement).pathname);
+            const workspace = document.createElement('div');
+            document.body.append(workspace);
+            const field = document.createElement('div');
+            field.dataset.mark = 'property:body';
+            field.textContent = 'Editable body';
+            field.scrollIntoView = () => field.dataset.located = 'true';
+            workspace.attachShadow({ mode: 'open' }).append(field);
+        });
+    });
+    await link.dispatchEvent('click');
+    await expect(page.getByText('Editable body')).toHaveAttribute('data-located', 'true');
+});

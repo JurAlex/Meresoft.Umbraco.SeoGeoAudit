@@ -19,20 +19,24 @@ public sealed class AuditRunner(
     IHttpClientFactory httpFactory,
     IOptions<SeoGeoAuditOptions> seoOptions,
     ILogger<AuditRunner> logger,
-    IServiceProvider services)
+    IServiceProvider services, AuditExecutionState state, AuditDbContext? databaseContext = null)
 {
+    /// <summary>Creates a runner using the application scope.</summary>
+    public AuditRunner(AuditCheckRegistry registry, IAuditRunRepository runs,
+        ICheckResultRepository checkResults, IHttpClientFactory httpFactory,
+        IOptions<SeoGeoAuditOptions> seoOptions, ILogger<AuditRunner> logger, IServiceProvider services)
+        : this(registry, runs, checkResults, httpFactory, seoOptions, logger, services,
+            services.GetService<AuditExecutionState>() ?? new(), services.GetService<AuditDbContext>()) { }
+
     /// <summary>Creates a runner for checks that do not require application services.</summary>
     public AuditRunner(AuditCheckRegistry registry, IAuditRunRepository runs,
         ICheckResultRepository checkResults, IHttpClientFactory httpFactory,
         IOptions<SeoGeoAuditOptions> seoOptions, ILogger<AuditRunner> logger)
-        : this(registry, runs, checkResults, httpFactory, seoOptions, logger, new EmptyProvider())
+        : this(registry, runs, checkResults, httpFactory, seoOptions, logger, Standalone)
     {
     }
 
-    private sealed class EmptyProvider : IServiceProvider
-    {
-        public object? GetService(Type serviceType) => null;
-    }
+    private static readonly IServiceProvider Standalone = new ServiceCollection().BuildServiceProvider();
 
     /// <summary>Runs selected checks and returns their persisted summary.</summary>
     public async Task<AuditRun> RunAsync(AuditOptions options, CancellationToken ct)
@@ -40,8 +44,14 @@ public sealed class AuditRunner(
         foreach (var id in options.OnlyChecks ?? [])
             if (CheckScopes.Retired(id) || CheckScopes.Withdrawn(id)) throw new ArgumentException($"Unsupported check ID: {id}", nameof(options));
         using var lease = services.GetService<Security.SiteRunGate>()?.Enter(options.Full ? options.SiteId : null);
+        var profiles = services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions());
         var seo = seoOptions.Value;
         var parallelism = options.MaxDegreeOfParallelism ?? seo.Engine.MaxDegreeOfParallelism;
+        if (parallelism is < 1 or > 16)
+            throw new ArgumentOutOfRangeException(nameof(options.MaxDegreeOfParallelism));
+        // A zero per-run deadline requests immediate cancellation.
+        if (options.CheckTimeoutMinutes is < 0 or > 60)
+            throw new ArgumentOutOfRangeException(nameof(options.CheckTimeoutMinutes));
         var timeout = TimeSpan.FromMinutes(options.CheckTimeoutMinutes ?? seo.Engine.CheckTimeoutMinutes);
         var run = new AuditRun
         {
@@ -54,14 +64,15 @@ public sealed class AuditRunner(
         };
 
         using var scope = logger.BeginScope("CorrelationId: {CorrelationId}", run.Id);
-        var progress = services.GetService<AuditDbContext>()?.Progress;
+        var progress = state.Progress;
+        var ignored = await IgnoredFindings.SnapshotAsync(databaseContext, run, ct);
         var scoring = new AuditScoring(registry);
-        RunMetrics.Apply(services.GetService<AuditDbContext>(), run, scoring.Finish());
+        RunMetrics.Apply(databaseContext, run, scoring.Finish(), state.Progress);
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var pages = 0;
         AuditRunCache? observed = null;
         var errors = new CheckErrorLog(logger, run.Id);
-        RunMetrics.MarkScope(services.GetService<AuditDbContext>(), run, options.Full);
+        RunMetrics.MarkScope(databaseContext, run, options.Full);
         await runs.CreateAsync(run, ct);
         logger.LogInformation("Audit {RunId} started by {Trigger}", run.Id, run.Trigger);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -75,8 +86,9 @@ public sealed class AuditRunner(
                 .Where(c => (options.IncludePerformance || c.Category != AuditCategory.Performance)
                     && (options.IncludeGeo || c.Category != AuditCategory.Geo)).ToList();
             var thresholds = BuildThresholds(seo);
-            var profiles = services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions());
+            scoring.ConfigurationFingerprint = AuditConfiguration.Capture(checks, profiles, thresholds, seo, ignored: ignored.Ids);
             using var cache = observed = new AuditRunCache(httpFactory.CreateClient("SeoGeoAudit"));
+            cache.Links.Budget = seo.Engine;
             cache.Links.Limit(TimeSpan.FromMinutes(seo.Engine.AuditTimeoutMinutes), timeout);
             var evaluated = checks.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
             cache.Scope = new RunScope(evaluated.Contains, profiles.For, async (add, visit) =>
@@ -95,8 +107,8 @@ public sealed class AuditRunner(
             // A run is limited as a whole only when none of its sites is open to search.
             void Limit(IReadOnlyList<ScoreBlocker> found, int sites)
             {
-                scoring.Limit(found, found.Select(b => b.SiteId).Distinct().Count() == sites);
-                foreach (var ((site, _), score) in services.GetService<AuditDbContext>()?.SiteScores ?? [])
+                scoring.Limit(found, found.Where(b => !b.Possible).Select(b => b.SiteId).Distinct().Count() == sites);
+                foreach (var ((site, _), score) in state.SiteScores)
                     score.Limit(found.Where(b => b.SiteId == site).ToArray(), true);
             }
 
@@ -109,13 +121,8 @@ public sealed class AuditRunner(
                     await Parallel.ForEachAsync(Enumerable.Range(0, batch.Count), parallel, async (i, workerToken) =>
                     {
                         var work = batch[i];
-                        if (services is EmptyProvider)
-                            rows[i] = await ExecuteAsync(work, services, workerToken);
-                        else
-                        {
-                            await using var worker = services.CreateAsyncScope();
-                            rows[i] = await ExecuteAsync(work, worker.ServiceProvider, workerToken);
-                        }
+                        await using var worker = services.CreateAsyncScope();
+                        rows[i] = await ExecuteAsync(work, worker.ServiceProvider, workerToken);
                         work.Completed?.Invoke();
                     });
                 }
@@ -126,7 +133,7 @@ public sealed class AuditRunner(
                     rows = rows.Where(row => row != null).ToArray();
                 }
                 if (!ct.IsCancellationRequested || !options.Full) token.ThrowIfCancellationRequested();
-                var db = services.GetService<AuditDbContext>();
+                var db = databaseContext;
                 var contexts = new List<ResultScope>();
                 if (db != null)
                 {
@@ -147,13 +154,13 @@ public sealed class AuditRunner(
                     {
                         if (batch[i].SiteId is not int site) continue;
                         var key = (site, batch[i].Culture ?? "");
-                        if (!db.SiteScores.TryGetValue(key, out var score))
-                            db.SiteScores[key] = score = new AuditScoring(registry);
+                        if (!state.SiteScores.TryGetValue(key, out var score))
+                            state.SiteScores[key] = score = new AuditScoring(registry) { ConfigurationFingerprint = scoring.ConfigurationFingerprint };
                         score.Add([rows[i]]);
                     }
                 }
                 scoring.Add(rows);
-                RunMetrics.Apply(db, run, scoring.Finish());
+                RunMetrics.Apply(db, run, scoring.Finish(), state.Progress);
                 batch.Clear();
                 token.ThrowIfCancellationRequested();
             }
@@ -167,7 +174,7 @@ public sealed class AuditRunner(
                 using var http = cache.Client(work.Culture ?? options.Culture ?? "en-US");
                 var ctx = new AuditContext
                 {
-                    Page = work.Page,
+                    Page = work.Page, ProfileName = work.Profile?.Name,
                     Url = work.ReadUrl ?? work.Url ?? http.BaseAddress?.AbsoluteUri ?? string.Empty,
                     SiteDomain = work.Domain ?? http.BaseAddress?.GetLeftPart(UriPartial.Authority) ?? string.Empty,
                     Culture = work.Culture ?? options.Culture ?? "en-US",
@@ -195,9 +202,9 @@ public sealed class AuditRunner(
                 return new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run.Id, CheckId = check.Id,
-                    Category = check.Category, Severity = check.Severity,
+                    Category = check.Category, Severity = work.Profile?.Severity(check) ?? check.Severity,
                     DocumentId = work.DocumentId, PageUrl = work.Url,
-                    Status = result.Status, Message = result.Message,
+                    Status = ignored.Apply(result.Status, check.Id, work.SiteId, work.DocumentId, work.Page?.ContentType.Alias), Message = result.Message,
                     DetailsJson = result.DetailsJson, DurationMs = result.DurationMs
                 };
             }
@@ -213,6 +220,7 @@ public sealed class AuditRunner(
                 var first = true;
                 var psi = seo.Integrations.PageSpeedInsights;
                 var slots = 0;
+                var incomplete = new HashSet<int>();
                 var truncated = await crawler.CrawlAsync(options, async target =>
                 {
                     pages++;
@@ -252,10 +260,10 @@ public sealed class AuditRunner(
                         for (var i = before; i < batch.Count; i++) batch[i] = batch[i] with { Completed = Finished };
                     }
                     if (batch.Count >= 400) await FlushAsync();
-                }, token);
+                }, token, incomplete);
                 if (truncated) run.ErrorMessage = $"Truncated: MaxPagesPerRun={seo.Engine.MaxPagesPerRun}";
                 await FlushAsync();
-                Limit(await blockers.FinishAsync(token), blockers.Sites);
+                Limit(await blockers.FinishAsync(token, truncated, options.Culture != null, incomplete), blockers.Sites);
             }
             else
             {
@@ -263,9 +271,9 @@ public sealed class AuditRunner(
                 await FlushAsync();
             }
             token.ThrowIfCancellationRequested();
-            RunMetrics.Apply(services.GetService<AuditDbContext>(), run, scoring.Finish());
+            RunMetrics.Apply(databaseContext, run, scoring.Finish(), state.Progress);
             run.FinishedAtUtc = DateTime.UtcNow;
-            if (options.Full && services.GetService<AuditDbContext>() is { } database)
+            if (options.Full && databaseContext is { } database)
                 database.Entry(run).Property<int?>("ProcessedPages").CurrentValue = pages;
             run.Status = AuditRunStatus.Completed;
             await runs.UpdateAsync(run, ct);
@@ -276,7 +284,7 @@ public sealed class AuditRunner(
             run.Status = options.Full && ct.IsCancellationRequested && ex is OperationCanceledException
                 ? AuditRunStatus.Cancelled : AuditRunStatus.Failed;
             run.FinishedAtUtc = DateTime.UtcNow;
-            RunMetrics.Apply(services.GetService<AuditDbContext>(), run, scoring.Finish());
+            RunMetrics.Apply(databaseContext, run, scoring.Finish(), state.Progress);
             run.ErrorMessage = run.Status == AuditRunStatus.Cancelled ? "Audit cancelled. Partial results retained."
                 : deadline.IsCancellationRequested && !ct.IsCancellationRequested
                 ? "Audit timeout" : ex.GetType().Name;

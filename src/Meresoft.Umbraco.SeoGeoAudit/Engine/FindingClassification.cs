@@ -20,30 +20,30 @@ internal static class FindingClassification
             _ => null
         };
 
-    private enum Field { Developer, Title, Description }
+    private enum Field { Developer, Title, Description, Alt, Links, Headings, Text, Author, PublishedDate, UpdatedDate, OpenGraph, Contacts, Schema }
 
     // Only confirmed, actionable metadata bindings qualify for editorial work.
     private static readonly Dictionary<string, Field> Rules = new(StringComparer.Ordinal)
     {
-        ["content.author.present"] = Field.Developer,
-        ["content.author.schema"] = Field.Developer,
-        ["content.chunkability"] = Field.Developer,
-        ["content.citations"] = Field.Developer,
-        ["content.duplicate"] = Field.Developer,
-        ["content.faq.block"] = Field.Developer,
-        ["content.freshness"] = Field.Developer,
-        ["content.front-loading"] = Field.Developer,
-        ["content.nap-consistency"] = Field.Developer,
-        ["content.published-date"] = Field.Developer,
-        ["content.question-headings"] = Field.Developer,
-        ["content.thin"] = Field.Developer,
-        ["content.updated-date"] = Field.Developer,
+        ["content.author.present"] = Field.Author,
+        ["content.author.schema"] = Field.Author,
+        ["content.chunkability"] = Field.Text,
+        ["content.citations"] = Field.Text,
+        ["content.duplicate"] = Field.Text,
+        ["content.faq.block"] = Field.Text,
+        ["content.freshness"] = Field.UpdatedDate,
+        ["content.front-loading"] = Field.Text,
+        ["content.nap-consistency"] = Field.Contacts,
+        ["content.published-date"] = Field.PublishedDate,
+        ["content.question-headings"] = Field.Headings,
+        ["content.thin"] = Field.Text,
+        ["content.updated-date"] = Field.UpdatedDate,
         ["geo.ai-crawlers.allowed"] = Field.Developer,
         ["geo.ai-visibility.gsc"] = Field.Developer,
         ["geo.entity.linking"] = Field.Developer,
         ["geo.llms-txt.exists"] = Field.Developer,
         ["geo.llms-txt.valid"] = Field.Developer,
-        ["geo.nap.gbp"] = Field.Developer,
+        ["geo.nap.gbp"] = Field.Contacts,
         ["geo.quotes.data-backed"] = Field.Developer,
         ["geo.structured-summary"] = Field.Developer,
         ["geo.topic-depth"] = Field.Developer,
@@ -52,18 +52,18 @@ internal static class FindingClassification
         ["onpage.description.exists"] = Field.Description,
         ["onpage.description.length"] = Field.Description,
         ["onpage.description.unique"] = Field.Description,
-        ["onpage.h1.exists"] = Field.Developer,
-        ["onpage.h1.unique"] = Field.Developer,
-        ["onpage.headings.empty"] = Field.Developer,
-        ["onpage.headings.hierarchy"] = Field.Developer,
-        ["onpage.images.alt-empty"] = Field.Developer,
-        ["onpage.images.alt-missing"] = Field.Developer,
+        ["onpage.h1.exists"] = Field.Headings,
+        ["onpage.h1.unique"] = Field.Headings,
+        ["onpage.headings.empty"] = Field.Headings,
+        ["onpage.headings.hierarchy"] = Field.Headings,
+        ["onpage.images.alt-empty"] = Field.Alt,
+        ["onpage.images.alt-missing"] = Field.Alt,
         ["onpage.lang.attribute"] = Field.Developer,
-        ["onpage.links.anchors"] = Field.Developer,
-        ["onpage.links.broken-internal"] = Field.Developer,
-        ["onpage.links.internal-count"] = Field.Developer,
-        ["onpage.links.nofollow-internal"] = Field.Developer,
-        ["onpage.og.tags"] = Field.Developer,
+        ["onpage.links.anchors"] = Field.Links,
+        ["onpage.links.broken-internal"] = Field.Links,
+        ["onpage.links.internal-count"] = Field.Links,
+        ["onpage.links.nofollow-internal"] = Field.Links,
+        ["onpage.og.tags"] = Field.OpenGraph,
         ["onpage.title.exists"] = Field.Title,
         ["onpage.title.keyword-position"] = Field.Developer,
         ["onpage.title.length"] = Field.Title,
@@ -82,18 +82,18 @@ internal static class FindingClassification
         ["perf.lcp"] = Field.Developer,
         ["perf.no-js.content-accessible"] = Field.Developer,
         ["perf.ttfb"] = Field.Developer,
-        ["schema.article"] = Field.Developer,
+        ["schema.article"] = Field.Schema,
         ["schema.breadcrumblist"] = Field.Developer,
-        ["schema.faqpage"] = Field.Developer,
-        ["schema.generation.from-properties"] = Field.Developer,
+        ["schema.faqpage"] = Field.Schema,
+        ["schema.generation.from-properties"] = Field.Schema,
         ["schema.jsonld.format"] = Field.Developer,
-        ["schema.localbusiness"] = Field.Developer,
+        ["schema.localbusiness"] = Field.Schema,
         ["schema.organization"] = Field.Developer,
-        ["schema.product"] = Field.Developer,
-        ["schema.review"] = Field.Developer,
-        ["schema.sameas"] = Field.Developer,
-        ["schema.validation.empty-fields"] = Field.Developer,
-        ["schema.validation.required-fields"] = Field.Developer,
+        ["schema.product"] = Field.Schema,
+        ["schema.review"] = Field.Schema,
+        ["schema.sameas"] = Field.Schema,
+        ["schema.validation.empty-fields"] = Field.Schema,
+        ["schema.validation.required-fields"] = Field.Schema,
         ["schema.website"] = Field.Developer,
         ["tech.canonical.conflict"] = Field.Developer,
         ["tech.canonical.self"] = Field.Developer,
@@ -135,11 +135,11 @@ internal static class FindingClassification
             ? "Umbraco" : "Developer";
 
     /// <summary>Findings, other than recommendations, that an editor (or a developer) has to fix. The SQL form of <see cref="Target"/>.</summary>
-    internal static IQueryable<AuditRunCheckResult> Fixes(this IQueryable<AuditRunCheckResult> rows, AuditDbContext db, Guid runId, bool inUmbraco)
+    internal static IQueryable<AuditRunCheckResult> Fixes(this IQueryable<AuditRunCheckResult> rows, AuditDbContext db, Guid runId, bool inUmbraco, int[]? editable = null)
     {
         var scopes = db.Set<ResultScope>();
         return rows.Where(r => r.Status == AuditStatus.Failed && r.Severity != AuditSeverity.Recommendation &&
-            (r.DocumentId != null && EditorChecks.Contains(r.CheckId) &&
+            (r.DocumentId != null && (editable == null || editable.Contains(r.DocumentId.Value)) && EditorChecks.Contains(r.CheckId) &&
              scopes.Any(s => s.RunId == runId && s.ResultId == r.Id && !string.IsNullOrWhiteSpace(s.EditorField))) == inUmbraco);
     }
 
@@ -154,9 +154,29 @@ internal static class FindingClassification
         {
             var fields = (ctx.Services.GetService<IOptions<PropertyMappingOptions>>()?.Value ?? new PropertyMappingOptions())
                 .Resolve(page.ContentType.Alias, ctx.Culture);
-            foreach (var alias in title ? fields.Title : fields.Description)
+            var aliases = rule switch
+            {
+                Field.Alt => fields.Alt,
+                Field.Links => fields.Links,
+                Field.Headings => fields.Headings,
+                Field.Text => fields.Text,
+                Field.Author => fields.Author,
+                Field.PublishedDate => fields.PublishedDate,
+                Field.UpdatedDate => fields.UpdatedDate,
+                Field.OpenGraph => fields.OpenGraph,
+                Field.Contacts => fields.Contacts,
+                Field.Schema => fields.Schema,
+                _ => title ? fields.Title : fields.Description
+            };
+            foreach (var alias in aliases)
             {
                 if (string.IsNullOrWhiteSpace(alias) || alias.Length > 255 || page.GetProperty(alias) is not { } field) continue;
+                ct.ThrowIfCancellationRequested();
+                if (rule is not (Field.Title or Field.Description))
+                {
+                    if (PropertyAliases.Compatible(rule.ToString(), field.PropertyType.EditorAlias)) return alias;
+                    continue;
+                }
                 var value = field.GetValue(ctx.Culture) as string;
                 // Empty values and template fallbacks need an explicit site-owner mapping.
                 var key = $"Meresoft:SeoGeoAudit:RenderedFields:{page.ContentType.Alias}:{alias}";

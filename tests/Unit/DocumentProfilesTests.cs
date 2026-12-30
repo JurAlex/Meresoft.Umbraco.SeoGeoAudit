@@ -45,7 +45,12 @@ public sealed class DocumentProfilesTests
     {
         var profile = new ProfileSet(Bind(("DocumentTypes:landing", name.ToUpperInvariant()))).For("LANDING");
         Assert.Equal(name, profile.Name);
-        Assert.Equal((editorial ? Editorial : []).Concat(thin ? ["content.thin"] : []).Order(StringComparer.Ordinal),
+        string[] schema = name switch
+        {
+            "article" => ["schema.product"], "product" => ["schema.article"],
+            "home" => ["schema.article", "schema.product"], _ => []
+        };
+        Assert.Equal((editorial ? Editorial : []).Concat(thin ? ["content.thin"] : []).Concat(schema).Order(StringComparer.Ordinal),
             profile.Exclude.Order(StringComparer.Ordinal));
         Assert.True(Validate(Bind(("DocumentTypes:landing", name))).Succeeded);
     }
@@ -96,5 +101,26 @@ public sealed class DocumentProfilesTests
         var result = Validate(Bind((key, value)));
         Assert.True(result.Failed);
         Assert.Contains(expected, result.FailureMessage);
+    }
+
+    [Fact]
+    public void FingerprintsCompareEffectiveMappingsAndThresholdsWithoutCredentials()
+    {
+        var options = new SeoGeoAuditOptions();
+        string Capture(params (string Key, string Value)[] entries) => AuditConfiguration.Capture(
+            [], new ProfileSet(Bind(entries)), AuditRunner.BuildThresholds(options), options);
+        var original = Capture();
+        Assert.Equal(original, Capture(("DocumentTypes:post", "default")));
+        var mapped = Capture(("DocumentTypes:post", "contact"), ("DocumentTypes:news", "article"));
+        Assert.NotEqual(original, mapped);
+        options.Integrations.PageSpeedInsights.ApiKey = "ignored";
+        Assert.Equal(mapped, Capture(("DocumentTypes:news", "article"), ("DocumentTypes:post", "contact")));
+        options.Thresholds.TitleLengthMin++;
+        Assert.NotEqual(original, Capture());
+        var metrics = new AuditScoring(new AuditCheckRegistry([])).Finish() with { ConfigurationFingerprint = original };
+        Assert.Null(AuditConfiguration.Warning(metrics, metrics));
+        Assert.Equal("Different", AuditConfiguration.Warning(metrics, metrics with { ConfigurationFingerprint = mapped }));
+        Assert.Equal("Unknown", AuditConfiguration.Warning(metrics, metrics with { Version = 100 }));
+        Assert.Equal("Unknown", AuditConfiguration.Warning(null, metrics));
     }
 }

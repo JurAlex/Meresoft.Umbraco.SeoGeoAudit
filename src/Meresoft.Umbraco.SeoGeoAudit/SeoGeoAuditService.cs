@@ -16,8 +16,16 @@ namespace Meresoft.Umbraco.SeoGeoAudit;
 /// <summary>Coordinates audit execution, comparisons, page checks and exports.</summary>
 public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository runs,
     ICheckResultRepository results, Crawler crawler, IAuditCheckRegistry registry,
-    IReportingService reports, IServiceProvider services) : ISeoGeoAuditService
+    IReportingService reports, IServiceProvider services, AuditExecutionState state,
+    AuditDbContext? databaseContext = null) : ISeoGeoAuditService
 {
+    /// <summary>Creates an audit service using the application scope.</summary>
+    public SeoGeoAuditService(AuditRunner runner, IAuditRunRepository runs,
+        ICheckResultRepository results, Crawler crawler, IAuditCheckRegistry registry,
+        IReportingService reports, IServiceProvider services)
+        : this(runner, runs, results, crawler, registry, reports, services,
+            services.GetService<AuditExecutionState>() ?? new(), services.GetService<AuditDbContext>()) { }
+
     public Task<AuditRun> RunAsync(AuditOptions options, CancellationToken ct = default) =>
         runner.RunAsync(options, ct);
 
@@ -50,7 +58,10 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
     /// Addresses of one page audit. Umbraco may derive them from the current request, so a background audit
     /// receives them from the request that started it.
     /// </summary>
-    internal sealed record PageTarget(int DocumentId, string Culture, string Url, string HomeUrl, int SiteId);
+    internal sealed record PageTarget(int DocumentId, string Culture, string Url, string HomeUrl, int SiteId)
+    {
+        internal bool Quick { get; init; }
+    }
 
     internal async Task<PageTarget> ResolvePageAsync(int documentId, string culture, CancellationToken ct)
     {
@@ -73,6 +84,7 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
         Action<Guid>? firstStageSaved, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        var profiles = services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions());
         var (documentId, culture) = (target.DocumentId, target.Culture);
         using var reference = services.GetRequiredService<IUmbracoContextFactory>().EnsureUmbracoContext();
         var options = services.GetRequiredService<IOptions<SeoGeoAuditOptions>>().Value;
@@ -88,16 +100,17 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             SiteId = target.SiteId
         };
         using var lease = services.GetService<Security.SiteRunGate>()?.Enter(run.SiteId);
-        var scoring = new AuditScoring(registry);
-        RunMetrics.Apply(services.GetService<AuditDbContext>(), run, scoring.Finish());
-        RunMetrics.MarkScope(services.GetService<AuditDbContext>(), run, false);
+        var ignored = await IgnoredFindings.SnapshotAsync(databaseContext, run, ct);
+        var scoring = new AuditScoring(registry) { PageMode = target.Quick ? "Quick" : "Complete" };
+        RunMetrics.Apply(databaseContext, run, scoring.Finish(), state.Progress);
+        RunMetrics.MarkScope(databaseContext, run, false);
         await runs.CreateAsync(run, ct);
         created?.Invoke(run.Id);
         try
         {
-            var profile = (services.GetService<DocumentProfiles>()?.Current ?? new ProfileSet(new Configuration.ProfileOptions()))
-                .For(ctx.Page?.ContentType.Alias);
-            ctx = ctx.With(ctx.Url, profile.Limits(ctx.Thresholds));
+            var profile = profiles.For(ctx.Page?.ContentType.Alias);
+            ctx = ctx.With(ctx.Url, profile.Limits(ctx.Thresholds), profile.Name);
+            cache.Links.Budget = options.Engine;
             cache.Links.Limit(TimeSpan.FromMinutes(options.Engine.AuditTimeoutMinutes), TimeSpan.FromMinutes(options.Engine.CheckTimeoutMinutes));
             cache.Scope = new RunScope(_ => true, _ => profile, (add, _) =>
             {
@@ -106,9 +119,10 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
             });
             var home = ctx.With(target.HomeUrl, ctx.Thresholds);
             var errors = new CheckErrorLog(services.GetService<ILogger<SeoGeoAuditService>>(), run.Id);
-            var checks = registry.GetAll().Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).ToArray();
+            var checks = registry.GetAll().Where(c => target.Quick ? CheckScopes.Quick(c.Id) : CheckScopes.For(c.Id) != CheckScope.Installation).ToArray();
+            scoring.ConfigurationFingerprint = AuditConfiguration.Capture(checks, profiles, ctx.Thresholds, options, ctx.Page?.ContentType.Alias ?? "", ignored.Ids);
             var rows = new AuditRunCheckResult[checks.Length];
-            var progress = services.GetService<AuditDbContext>()?.Progress;
+            var progress = state.Progress;
             if (progress != null) progress.PlannedChecks = checks.Length;
 
             async Task<AuditRunCheckResult> ExecuteAsync(IAuditCheck check)
@@ -134,8 +148,8 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                 return new AuditRunCheckResult
                 {
                     Id = Guid.NewGuid(), AuditRunId = run.Id, DocumentId = documentId, PageUrl = ctx.Url,
-                    CheckId = check.Id, Category = check.Category, Severity = check.Severity,
-                    Status = outcome.Status, Message = outcome.Message, DetailsJson = outcome.DetailsJson,
+                    CheckId = check.Id, Category = check.Category, Severity = profile.Severity(check),
+                    Status = ignored.Apply(outcome.Status, check.Id, target.SiteId, documentId, ctx.Page?.ContentType.Alias), Message = outcome.Message, DetailsJson = outcome.DetailsJson,
                     DurationMs = outcome.DurationMs
                 };
             }
@@ -152,7 +166,7 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
                     if (progress != null) Interlocked.Increment(ref progress.ProcessedChecks);
                 }
                 deadline.Token.ThrowIfCancellationRequested();
-                if (services.GetService<AuditDbContext>() is { } db)
+                if (databaseContext is { } db)
                 {
                     var root = Security.AuditAccess.Root(ctx.Page!);
                     foreach (var row in stage.Select(i => rows[i]))
@@ -172,9 +186,9 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
 
             await RunStageAsync(false);
             firstStageSaved?.Invoke(run.Id);
-            await RunStageAsync(true);
+            if (!target.Quick) await RunStageAsync(true);
             scoring.Add(rows);
-            RunMetrics.Apply(services.GetService<AuditDbContext>(), run, scoring.Finish());
+            RunMetrics.Apply(databaseContext, run, scoring.Finish(), state.Progress);
             run.Status = AuditRunStatus.Completed;
             run.FinishedAtUtc = DateTime.UtcNow;
             await runs.UpdateAsync(run, ct);
@@ -199,10 +213,10 @@ public sealed class SeoGeoAuditService(AuditRunner runner, IAuditRunRepository r
 
 internal static class AuditContextExtensions
 {
-    internal static AuditContext With(this AuditContext ctx, string url, IReadOnlyDictionary<string, string> thresholds) => new()
+    internal static AuditContext With(this AuditContext ctx, string url, IReadOnlyDictionary<string, string> thresholds, string? profile = null) => new()
     {
         Page = ctx.Page, Url = url, Culture = ctx.Culture, SiteDomain = ctx.SiteDomain, Http = ctx.Http,
-        Services = ctx.Services, Thresholds = thresholds
+        Services = ctx.Services, Thresholds = thresholds, ProfileName = profile
     };
 }
 

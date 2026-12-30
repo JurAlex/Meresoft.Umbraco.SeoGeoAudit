@@ -19,7 +19,7 @@ This Umbraco 17 plugin checks technical SEO, structured data and content visibil
 
 ## Compatibility and installation
 
-Target Umbraco 17 on .NET 10 with SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. The plugin uses SQL Server migrations. The SQLite load harness does not establish support for SQLite sites. Ensure the web application can reach public page URLs, resolve all public hosts, persist Data Protection keys and apply database migrations. Localhost and private addresses are blocked by the standard audit HTTP client.
+Target Umbraco 17 on .NET 10 with SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. The plugin uses SQL Server migrations. With SQLite, an unsupported provider or no connection string, the plugin logs a warning and disables its jobs, API and menu. Restart after configuring SQL Server. The SQLite load harness does not establish support for SQLite sites. Ensure the web application can reach public page URLs, resolve all public hosts, persist Data Protection keys and apply database migrations. Localhost and private addresses are blocked by the standard audit HTTP client.
 
 ### Install from a local NuGet feed
 
@@ -38,7 +38,7 @@ Register the feed only once. Use a single plugin reference. Remove an existing p
 
 ## Install from source
 
-Use the .NET 10 SDK, Umbraco 17.8.1 or a later 17 release, SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. Building against Umbraco 17.9.0 backoffice types requires Node.js 24.13+ and npm 11+. Run the Bash commands from the repository root.
+Use the .NET 10 SDK, Umbraco 17.8.1 or a later 17 release, SQL Server and a configured `ConnectionStrings:umbracoDbDSN`. Use Node.js 26.9.0 and npm 11.6.2 as pinned in package.json. Run `dotnet restore --locked-mode` before building. Update the NuGet lock files explicitly with `dotnet restore --force-evaluate` when changing dependencies. Run the Bash commands from the repository root.
 
 Set the site path and reference the plugin. This example assumes a sibling web project.
 

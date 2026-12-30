@@ -48,6 +48,18 @@ public sealed class SeoGeoAuditOptions
 
         /// <summary>Maximum number of pages per run.</summary>
         public int MaxPagesPerRun { get; set; } = 10000;
+
+        /// <summary>Distinct internal links per page.</summary>
+        public int MaxLinksPerPage { get; set; } = 500;
+
+        /// <summary>Distinct internal image addresses per page.</summary>
+        public int MaxImagesPerPage { get; set; } = 200;
+
+        /// <summary>Unique link and image probe targets per run, including redirect destinations.</summary>
+        public int MaxLinkTargetsPerRun { get; set; } = 50000;
+
+        /// <summary>Redirects followed per link or image probe.</summary>
+        public int MaxLinkRedirects { get; set; } = 10;
     }
 
     /// <summary>Rules for selecting content.</summary>

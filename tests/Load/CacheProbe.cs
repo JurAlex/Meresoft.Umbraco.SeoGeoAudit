@@ -26,6 +26,22 @@ internal sealed class CacheProbe : HttpMessageHandler
         if (bodies.Any(body => body != "ok") || probe.loads != 1) Environment.ExitCode = 1;
     }
 
+    // A follower that arrives after the shared task has finished must use the stored response.
+    internal static async Task SequentialAsync(CancellationToken ct)
+    {
+        using var probe = new CacheProbe();
+        using var cache = new AuditRunCache(new HttpClient(probe));
+        using var client = cache.Client("en-US");
+        using var seed = await client.GetAsync("http://127.0.0.1/seed", ct);
+        seed.EnsureSuccessStatusCode();
+        probe.release.TrySetResult();
+        for (var i = 0; i < 2; i++)
+            if (await client.GetStringAsync("http://127.0.0.1/page", ct) != "ok")
+                throw new InvalidOperationException("Unexpected cached body");
+        Console.WriteLine($"Primed=True, sequential callers=2, transport requests={probe.loads}");
+        if (probe.loads != 1) Environment.ExitCode = 1;
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         // Fill exactly the 32 MiB response budget including the 4 KiB entry overhead.

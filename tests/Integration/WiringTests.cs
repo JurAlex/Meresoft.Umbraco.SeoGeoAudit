@@ -373,7 +373,9 @@ public sealed class WiringTests
         var calls = server.LogEntries.Count();
         var controller = new Backoffice.Controllers.AnalyticsController(db,
             services.GetRequiredService<IDataProtectionProvider>());
-        var httpContext = new DefaultHttpContext();
+        await using var host = new TestHost();
+        await using var request = host.Services.CreateAsyncScope();
+        var httpContext = new DefaultHttpContext { RequestServices = request.ServiceProvider };
         controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
         var identity = new ClaimsIdentity([new Claim("SeoGeoAudit.Site","1")],"tests");
         httpContext.User = new ClaimsPrincipal(identity);

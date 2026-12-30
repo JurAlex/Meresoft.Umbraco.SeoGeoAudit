@@ -13,8 +13,9 @@ using Umbraco.Cms.Core.Security;
 
 namespace Meresoft.Umbraco.SeoGeoAudit.Integrations.GoogleSearchConsole;
 
-/// <summary>Connects an authenticated Umbraco backoffice user to Search Console.</summary>
+/// <summary>Connects an Umbraco administrator to Search Console.</summary>
 [ApiController]
+[Authorize(Roles = "admin")]
 [Authorize(Policy = Backoffice.SeoGeoAuditPermissions.Integrations)]
 [Authorize(Policy = "BackOfficeAccess")]
 [Route("umbraco/backoffice/seogeoaudit/gsc")]

@@ -5,9 +5,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Meresoft.Umbraco.SeoGeoAudit.Data.Repositories;
 
 /// <summary>Persists audit runs and retrieves site history.</summary>
-public sealed class AuditRunRepository(AuditDbContext db, RunActivity? activity = null, TimeProvider? clock = null)
+public sealed class AuditRunRepository(AuditExecutionState state, AuditDbContext db, RunActivity? activity = null, TimeProvider? clock = null)
     : IAuditRunRepository, IDisposable
 {
+    /// <summary>Creates a standalone repository with private execution state.</summary>
+    public AuditRunRepository(AuditDbContext db, RunActivity? activity = null, TimeProvider? clock = null)
+        : this(new AuditExecutionState(), db, activity, clock) { }
+
     private readonly HashSet<Guid> owned = [];
 
     public async Task<AuditRun> CreateAsync(AuditRun run, CancellationToken ct)
@@ -38,8 +42,8 @@ public sealed class AuditRunRepository(AuditDbContext db, RunActivity? activity 
         if (run.Status == AuditRunStatus.Completed &&
             !await db.AuditSnapshots.AnyAsync(s => EF.Property<Guid?>(s, "RunId") == run.Id, ct))
         {
-            if (db.SiteScores.Count > 0)
-                foreach (var (key, score) in db.SiteScores)
+            if (state.SiteScores.Count > 0)
+                foreach (var (key, score) in state.SiteScores)
                     AddSnapshot(run, key.Site, key.Culture, score.Finish());
             else if (run.SiteId is int site &&
                      db.Entry(run).Property<string?>(RunMetrics.Column).CurrentValue is { } json)
@@ -57,7 +61,7 @@ public sealed class AuditRunRepository(AuditDbContext db, RunActivity? activity 
         }
         if (run.Status != AuditRunStatus.Running)
         {
-            db.SiteScores.Clear();
+            state.SiteScores.Clear();
             if (owned.Remove(run.Id)) activity?.Active.TryRemove(run.Id, out _);
         }
     }

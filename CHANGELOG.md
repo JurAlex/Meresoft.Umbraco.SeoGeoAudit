@@ -4,6 +4,21 @@
 
 ### Features
 
+- Extended editor field mappings, document variant links and permission-aware report routing.
+
+- Time-limited page, type and site exceptions preserve diagnostic evidence and decision history.
+
+- Group findings by URL, document type or template. GEO Readiness separates zero-weight Geo recommendations.
+
+- Custom page profiles support rule exclusions, severity overrides, thresholds and revision checks.
+
+- Quick and Complete document audits with separate histories.
+
+- Configurable link, image, run and redirect budgets with explicit incomplete coverage.
+
+- History warns when audit configurations differ or cannot be verified. Exports include comparison guidance.
+- Concurrent audits keep progress and site scores in separate service scopes.
+
 - 99 checks across Technical, OnPage, Content, Schema, Performance, Geo and Umbraco. See the [catalog](docs/checks.md) for rules and recommendations.
 - Manual and scheduled runs, published page audits, history, comparisons and CSV, JSON and Markdown exports.
 - Findings grouped by problem with the likely cause: a template, the shared layout or individual pages.
@@ -16,7 +31,7 @@
 - Umbraco 17 dashboard, history, settings, diagnostics, integration analytics and document widget.
 - Search Console, PageSpeed Insights and Google Business Profile clients and an `llms.txt` generator.
 - Multi-root site discovery, language-aware result scopes and configurable domain mappings.
-- Weighted health v3, assessment coverage, category scores and separate SEO and GEO views.
+- Weighted health v4, assessment coverage, category scores and separate SEO and GEO views.
 - Audit profiles by document type, in the configuration file or in Settings. Checks without a meaning for the page are Not applicable and do not lower coverage.
 - The score is limited to 30% while a site is closed to search engines, with the reason next to it.
 - Nine debatable checks are recommendations without influence on the score. Unused media is a CMS diagnostic, also without influence.
@@ -25,6 +40,11 @@
 - Read-only diagnostics and protected provider credentials.
 
 ### Fixes
+
+- Duplicate canonical tags produce one critical finding. Relative and absolute Open Graph URLs are compared after resolution.
+
+- Incomplete evidence of a site-wide block now shows a warning without lowering the score. Older reports retain their original caps.
+- History counts only a verified pass as a resolution. It distinguishes regressions from findings without a baseline.
 
 - The package installs on Umbraco 17.8.1 and later 17 releases with AngleSharp 1.10.0 or later. It used to require the newest releases available when it was packed.
 - A page audit downloads each sitemap page once even when the site does not fit in the response cache. With 2,073 URLs it took 108 seconds instead of 163 in the [load test](docs/performance.md), with the same results.

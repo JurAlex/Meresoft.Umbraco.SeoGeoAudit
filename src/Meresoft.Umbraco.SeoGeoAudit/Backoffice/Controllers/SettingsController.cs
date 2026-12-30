@@ -33,6 +33,7 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
         var settings = Sanitized();
         return Ok(new
         {
+            CanManageSearchConsole = User.IsInRole("admin"),
             settings.Enabled, settings.Schedule, settings.Engine, settings.Scope,
             Storage = new { settings.Storage.RetentionMonths }, Integrations = new { settings.Integrations.GoogleSearchConsole, settings.Integrations.PageSpeedInsights, settings.Integrations.GoogleBusinessProfile }, settings.Thresholds
         });
@@ -62,6 +63,9 @@ public sealed class SettingsController(IOptionsMonitor<SeoGeoAuditOptions> optio
         var current = options.CurrentValue.Integrations;
         var next = input.Integrations;
         next.AiVisibility = new();
+        if (!User.IsInRole("admin") && (overrides.Unreadable ||
+            JsonSerializer.Serialize(Sanitized().Integrations.GoogleSearchConsole) != JsonSerializer.Serialize(next.GoogleSearchConsole)))
+            return Forbid();
         // Unreadable settings cannot be compared, and saving replaces any provider credentials they hold.
         if ((overrides.Unreadable || JsonSerializer.Serialize(Sanitized().Integrations) != JsonSerializer.Serialize(next))
             && !(await authorization.AuthorizeAsync(User, HttpContext, SeoGeoAuditPermissions.Integrations)).Succeeded)

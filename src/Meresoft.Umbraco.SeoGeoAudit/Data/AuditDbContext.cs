@@ -6,9 +6,6 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Data;
 /// <summary>Maps audit records to the SQL Server schema created by the Umbraco migration.</summary>
 public sealed class AuditDbContext(DbContextOptions<AuditDbContext> options) : DbContext(options)
 {
-    internal Engine.AuditProgress? Progress { get; set; }
-    internal Dictionary<(int Site, string Culture), Engine.AuditScoring> SiteScores { get; } = [];
-
     /// <summary>Audit execution history.</summary>
     public DbSet<AuditRun> AuditRuns => Set<AuditRun>();
 

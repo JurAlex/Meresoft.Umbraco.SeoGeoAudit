@@ -119,3 +119,56 @@ A report ten times larger takes about ten times longer to export while memory st
 Comparison of two runs of one million rows takes about 12 seconds because the database has to match every result of both runs. No index was added for it: the existing index on run, check and ID already limits the read to the two runs, all their rows take part in the totals, and a wider index would slow down every audit write. An audit of 10,000 pages stores about 750,000 rows, so a comparison of such runs should stay within the default 30-second command timeout on similar hardware. A slower or busy server may need longer.
 
 These figures describe the reports only. The generated rows have uniform text lengths and no concurrent users.
+
+## Release candidate protocol for Health v4
+
+Run the five-check baseline as described above, then repeat each size with
+`dotnet run --project tests/Load -c Release -- --scenario full --pages N`.
+Use a fresh process for each size. Keep the two passes in the same process, with a new run cache on each pass. The full scenario uses a temporary SQLite database to keep the reports off the managed heap. It allows 20 minutes per check for sitemap-wide requests and 90 minutes for the test process. No production site or provider account is used.
+
+The full fixture selects the entire registry, including Performance and GEO. It has one root and one domain. Each of the 75 page checks must appear alongside 24 wider checks, giving 75N + 24 rows including inapplicable results. Each published page has a title, an H1, a self canonical, two references to a single missing URL and a redirect to page 2. The home menu repeats the redirect 500 times with distinct fragments. Expect N successful page statuses, titles and H1 checks, N broken-link findings, and N inapplicable thin-content checks under the contact profile. A skipped or inapplicable result must give a reason. Require zero execution errors, all 99 IDs, at most four concurrent requests, one redirect probe, two missing-target requests (HEAD then GET) and at most 5N + 30 requests in total. The five-check HTTP invariant does not apply here. The page limit, cancellation, stale run recovery and cleanup probes run after timing. Report export is measured separately.
+
+### December 29, 2026 · local Health v4 measurements
+
+| Scenario | Pages | Pass | Seconds | p95 ms | Peak RSS MiB | HTTP | SQL | Rows |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| Baseline | 100 | cold | 2.78 | 0.3349 | 194.4 | 102 | 608 | 302 |
+| Baseline | 100 | warm | 2.61 | 0.2817 | 210.1 | 102 | 608 | 302 |
+| Baseline | 1000 | cold | 25.46 | 0.1875 | 237.5 | 1002 | 6015 | 3002 |
+| Baseline | 1000 | warm | 25.15 | 0.1557 | 268.8 | 1002 | 6015 | 3002 |
+| Baseline | 10000 | cold | 251.26 | 0.1567 | 563.8 | 10002 | 60082 | 30002 |
+| Baseline | 10000 | warm | 254.93 | 0.1584 | 665.5 | 10002 | 60082 | 30002 |
+| Full | 100 | cold | 8.52 | 0.0445 | 242.6 | 308 | 15061 | 7524 |
+| Full | 100 | warm | 7.83 | 0.0335 | 266.6 | 308 | 15061 | 7524 |
+
+Each completed pass had zero execution errors. The full run returned 1,505 findings, 3,340 passes, 1,300 inapplicable results and 1,379 skips. Health was 77.45% on both passes. The shared missing target took two requests and the redirect one. Cache sharing, cancellation, limits, recovery and retention passed. A short debug pilot overlapped the beginning of the largest baseline. Testing stopped during the full 1,000-page case. The full 10,000-page case, separate page audit and million-row benchmark were not repeated for this revision.
+
+### December 30, 2026 · resumed Health v4 measurements
+
+The same Release configuration completed both 1,000-page passes. The 10,000-page cold pass produced all rows but failed its HTTP budget. This is a failed acceptance check. The harness stops at that assertion before starting the warm pass or the lifecycle probes at this size.
+
+| Scenario | Pages | Pass | Seconds | p95 ms | Peak RSS MiB | HTTP | SQL | Rows |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| Full | 1000 | cold | 78.10 | 0.0385 | 473.3 | 3008 | 150211 | 75024 |
+| Full | 1000 | warm | 78.61 | 0.0392 | 581.6 | 3008 | 150211 | 75024 |
+| Full | 10000 | cold | 1362.38 | 0.0380 | 2518.6 | 50035 | 1501711 | 750024 |
+
+The 1,000-page runs produced 15,005 findings, 33,040 passes, 13,000 inapplicable results and 13,979 skips each. Health was 77.25%. Limits, cancellation, recovery and retention passed. The larger run had 150,005 findings, 330,040 passes, 130,000 inapplicable results and 139,979 skips. Health was 77.23%. All three runs had zero execution errors, no missing skip reasons and the expected two requests to the missing target and one to the redirect.
+
+The 10,000-page result exceeded the 50,030-request ceiling by five. Each successful cache entry charges at least 4 KiB. Even one entry per page exceeds the 32 MiB response budget at this size. Eviction and separate keys for HTTP method and redirect mode can therefore cause additional reads. The aggregate counts cannot attribute each excess request to a specific cause.
+
+Reproduce the capacity edge case with `dotnet run --project tests/Load -c Release -- --probe-cache-sequential`. A successful seed fills the cache exactly. Two consecutive reads of a small page caused two transport requests (expected one, exit 1). The separate concurrent probe still passed with one request both before and after filling the cache.
+
+With `--page-audit 2073 40 100`, 78 of 92 results were available after 0.5 s and eight requests. Completion took 108.1 s and 4,154 requests with no execution errors. The test router does not resolve sitemap entries, so the consistency finding is expected. A short build of the sequential probe overlapped this test.
+
+The SQL Server probe used two generated reports of one million rows each. All export formats stayed within the 50 MiB managed heap growth budget. The figures below are individual runs using the sampling method in [Large reports](#large-reports).
+
+| Operation | Seconds | Heap growth MiB |
+|---|---:|---:|
+| export csv | 18.99 | 22.4 |
+| export json | 19.7 | 16.8 |
+| export md | 12.23 | 43.1 |
+| diff | 3.91 | 2.3 |
+| diff last page | 5.12 | 0.6 |
+| problems | 0.61 | 2.9 |
+| problem pages | 0.13 | 0.7 |

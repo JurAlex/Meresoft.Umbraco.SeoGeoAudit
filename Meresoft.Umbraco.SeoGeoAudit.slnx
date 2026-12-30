@@ -3,10 +3,18 @@
     <Project Path="src/Meresoft.Umbraco.SeoGeoAudit/Meresoft.Umbraco.SeoGeoAudit.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Load/Load.csproj" />
     <Project Path="tests/RealHost/RealHost.csproj" />
     <Project Path="tests/UmbracoHost/UmbracoHost.csproj" />
   </Folder>
+  <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/Meresoft.Umbraco.SeoGeoAudit.Integration.csproj" />
+  </Folder>
   <Folder Name="/tests/Unit/">
     <Project Path="tests/Unit/Meresoft.Umbraco.SeoGeoAudit.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/" />
+  <Folder Name="/tools/GenerateChecksDoc/">
+    <Project Path="tools/GenerateChecksDoc/Meresoft.Umbraco.SeoGeoAudit.DocGen.csproj" />
   </Folder>
 </Solution>

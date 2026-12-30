@@ -17,7 +17,7 @@ public sealed class ArticleCheck : AuditCheckBase
 
     protected override async Task<CheckResult> ExecuteCoreAsync(AuditContext ctx, CancellationToken ct)
     {
-        if (!SchemaExtractor.MatchesAlias(ctx, "article", "blog", "post") &&
+        if (ctx.ProfileName != "article" && !SchemaExtractor.MatchesAlias(ctx, "article", "blog", "post") &&
             !SchemaExtractor.PropertyNames(ctx).Contains("author", StringComparer.OrdinalIgnoreCase))
             return CheckResult.Skip("Not an article page");
 

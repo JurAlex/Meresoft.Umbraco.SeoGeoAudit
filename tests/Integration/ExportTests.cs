@@ -67,10 +67,10 @@ public sealed class ExportTests
 
         var report = await client.GetFromJsonAsync<JsonElement>($"{TestHost.Api}/runs/{id}/export?format=json");
 
-        Assert.Equal(["run", "results", "contexts", "scoreVersion", "metrics"], report.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["run", "results", "contexts", "configurationNote", "scoreVersion", "metrics"], report.EnumerateObject().Select(p => p.Name));
         Assert.Equal(id, report.GetProperty("run").GetProperty("Id").GetGuid());
         var rows = report.GetProperty("results").EnumerateArray().ToArray();
-        Assert.Equal(["Id", "AuditRunId", "CheckId", "Category", "Severity", "Status", "Message", "PageUrl", "DocumentId",
+        Assert.Equal(["Id", "AuditRunId", "CheckId", "Category", "Severity", "Status", "OriginalStatus", "Message", "PageUrl", "DocumentId",
             "DetailsJson", "DurationMs", "priority", "resolutionTarget"], rows[0].EnumerateObject().Select(p => p.Name));
         var keys = rows.Select(r => (r.GetProperty("Severity").GetInt32(), r.GetProperty("CheckId").GetString())).ToArray();
         Assert.Equal(keys.OrderBy(k => k.Item1).ThenBy(k => k.Item2, StringComparer.Ordinal), keys);

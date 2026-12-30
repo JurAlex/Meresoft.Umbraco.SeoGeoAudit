@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using Meresoft.Umbraco.SeoGeoAudit.Abstractions;
 using System.Globalization;
 using System.Text.Json;
 using Meresoft.Umbraco.SeoGeoAudit.Configuration;
@@ -12,6 +13,10 @@ namespace Meresoft.Umbraco.SeoGeoAudit.Engine;
 /// <summary>Checks that have no meaning for a kind of page, and its own thresholds.</summary>
 internal sealed record DocumentProfile(string Name, FrozenSet<string> Exclude, IReadOnlyDictionary<string, int> Thresholds)
 {
+    internal IReadOnlyDictionary<string, string> Severities { get; init; } = FrozenDictionary<string, string>.Empty;
+    internal AuditSeverity Severity(IAuditCheck check) => Severities.TryGetValue(check.Id, out var value)
+        ? Enum.Parse<AuditSeverity>(value, true) : check.Severity;
+
     internal string Reason => $"Not applicable to the {Name} profile";
 
     internal IReadOnlyDictionary<string, string> Limits(IReadOnlyDictionary<string, string> defaults)
@@ -37,7 +42,8 @@ internal sealed class ProfileSet
 
     private static readonly Dictionary<string, string[]> Supplied = new()
     {
-        [Default] = [], ["article"] = [], ["product"] = Editorial, ["home"] = Editorial,
+        [Default] = [], ["article"] = ["schema.product"], ["product"] = [.. Editorial, "schema.article"],
+        ["home"] = [.. Editorial, "schema.article", "schema.product"],
         ["listing"] = [.. Editorial, "content.thin"], ["contact"] = [.. Editorial, "content.thin"]
     };
 
@@ -51,12 +57,16 @@ internal sealed class ProfileSet
             var custom = options.Definitions.FirstOrDefault(d => d.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
             profiles[name] = new DocumentProfile(name,
                 (custom?.Exclude ?? Supplied.GetValueOrDefault(name) ?? []).ToFrozenSet(StringComparer.OrdinalIgnoreCase),
-                custom?.Thresholds ?? []);
+                (custom?.Thresholds ?? []).ToFrozenDictionary(StringComparer.OrdinalIgnoreCase))
+            {
+                Severities = (custom?.Severities ?? []).ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
+            };
         }
         foreach (var (type, profile) in options.DocumentTypes.Concat(saved ?? new Dictionary<string, string>()))
             if (Contains(profile)) types[type] = profile;
     }
 
+    internal IEnumerable<string> MappedTypes => types.Where(t => !t.Value.Equals(Default, StringComparison.OrdinalIgnoreCase)).Select(t => t.Key);
     internal IEnumerable<DocumentProfile> All => profiles.Values;
     internal bool Contains(string name) => profiles.ContainsKey(name);
     internal DocumentProfile Named(string name) => profiles[name];
@@ -67,6 +77,15 @@ internal sealed class ProfileSet
 public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<DocumentProfiles> logger)
 {
     internal const string Key = "Profiles";
+    internal const string Prefix = "ProfileDefinition.";
+    internal SemaphoreSlim Writer { get; } = new(1, 1);
+    internal IReadOnlyDictionary<string, Guid> Revisions { get; private set; } = new Dictionary<string, Guid>();
+    private readonly IValidateOptions<ProfileOptions>? validator;
+
+    /// <summary>Validates stored definitions against the active page checks.</summary>
+    public DocumentProfiles(IOptions<ProfileOptions> file, ILogger<DocumentProfiles> logger,
+        IValidateOptions<ProfileOptions> validator) : this(file, logger) => this.validator = validator;
+
     private volatile ProfileSet? current;
 
     internal ProfileSet Current => current ??= new ProfileSet(file.Value);
@@ -77,7 +96,30 @@ public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<Docu
     internal async Task LoadAsync(AuditDbContext db, CancellationToken ct)
     {
         var saved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var known = new ProfileSet(file.Value);
+        var effective = new ProfileOptions { DocumentTypes = file.Value.DocumentTypes };
+        foreach (var pair in file.Value.Definitions) effective.Definitions.Add(pair.Key, pair.Value);
+        var supplied = new ProfileSet(file.Value);
+        var revisions = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        var definitions = await db.AuditSettings.AsNoTracking().Where(s => s.Key.StartsWith(Prefix) &&
+            s.SiteId == null && s.Culture == null).ToListAsync(ct);
+        foreach (var row in definitions)
+        {
+            var name = row.Key[Prefix.Length..];
+            try
+            {
+                if (!supplied.Contains(name) && JsonSerializer.Deserialize<ProfileDefinition>(row.ValueJson) is { } definition &&
+                    definition.Thresholds != null && definition.Severities != null && definition.Exclude?.Any(string.IsNullOrWhiteSpace) != true &&
+                    validator?.Validate(null, new ProfileOptions { Definitions = { [name] = definition } }).Succeeded == true)
+                {
+                    effective.Definitions[name] = definition;
+                    revisions[name] = row.Id;
+                    continue;
+                }
+            }
+            catch (JsonException) { }
+            logger.LogWarning("Ignored invalid stored audit profile {Name}", name);
+        }
+        var known = new ProfileSet(effective);
         foreach (var row in await db.AuditSettings.AsNoTracking().Where(s => s.Key.StartsWith(Key + ".") && s.SiteId == null).ToListAsync(ct))
         {
             var type = row.Key[(Key.Length + 1)..];
@@ -89,6 +131,7 @@ public sealed class DocumentProfiles(IOptions<ProfileOptions> file, ILogger<Docu
             else logger.LogWarning("Ignored the saved audit profile of document type {DocumentType}", type);
         }
         Saved = saved;
-        current = new ProfileSet(file.Value, saved);
+        Revisions = revisions;
+        current = new ProfileSet(effective, saved);
     }
 }

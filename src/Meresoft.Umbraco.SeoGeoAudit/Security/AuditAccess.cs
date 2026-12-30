@@ -18,6 +18,16 @@ internal static class AuditAccess
     internal static bool CanAudit(this ClaimsPrincipal user, IPublishedContent page) =>
         user.IsInRole("admin") || user.HasSite(Root(page)) && user.HasClaim("SeoGeoAudit.Document", page.Id.ToString());
 
+    internal static int[]? EditableDocuments(this ClaimsPrincipal user)
+    {
+        if (user.IsInRole("admin")) return null;
+        return user.FindAll("SeoGeoAudit.Edit").Where(c => user.HasClaim("SeoGeoAudit.Document", c.Value))
+            .Select(c => int.TryParse(c.Value, out var id) ? id : 0).Where(id => id > 0).Distinct().ToArray();
+    }
+
+    internal static bool CanEdit(this ClaimsPrincipal user, int id) =>
+        user.IsInRole("admin") || user.HasClaim("SeoGeoAudit.Edit", id.ToString()) && user.HasClaim("SeoGeoAudit.Document", id.ToString());
+
     internal static IQueryable<AuditRun> VisibleRuns(this AuditDbContext db, ClaimsPrincipal user)
     {
         var query = db.AuditRuns.AsNoTracking();

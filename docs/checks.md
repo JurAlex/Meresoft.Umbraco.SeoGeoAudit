@@ -38,49 +38,49 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`onpage.description.exists`](#onpagedescriptionexists) | Meta description | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.description.length`](#onpagedescriptionlength) | Description length | OnPage | Recommendation | Both | R | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.description.unique`](#onpagedescriptionunique) | Unique description | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
-| [`onpage.h1.exists`](#onpageh1exists) | Main heading | OnPage | Critical | Both | P1 | Developer |
-| [`onpage.h1.unique`](#onpageh1unique) | Single H1 | OnPage | Warning | Both | P2 | Developer |
-| [`onpage.headings.empty`](#onpageheadingsempty) | Empty headings | OnPage | Info | Both | P3 | Developer |
-| [`onpage.headings.hierarchy`](#onpageheadingshierarchy) | Heading hierarchy | OnPage | Warning | Both | P2 | Developer |
-| [`onpage.images.alt-empty`](#onpageimagesalt-empty) | Empty alternative text | OnPage | Warning | Both | P2 | Developer |
-| [`onpage.images.alt-missing`](#onpageimagesalt-missing) | Missing alternative text | OnPage | Critical | Both | P1 | Developer |
+| [`onpage.h1.exists`](#onpageh1exists) | Main heading | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.h1.unique`](#onpageh1unique) | Single H1 | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.headings.empty`](#onpageheadingsempty) | Empty headings | OnPage | Info | Both | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.headings.hierarchy`](#onpageheadingshierarchy) | Heading hierarchy | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.images.alt-empty`](#onpageimagesalt-empty) | Empty alternative text | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.images.alt-missing`](#onpageimagesalt-missing) | Missing alternative text | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.lang.attribute`](#onpagelangattribute) | Page language | OnPage | Critical | Both | P1 | Developer |
-| [`onpage.links.anchors`](#onpagelinksanchors) | Descriptive internal links | OnPage | Info | Both | P3 | Developer |
-| [`onpage.links.broken-internal`](#onpagelinksbroken-internal) | Broken internal links | OnPage | Warning | Both | P2 | Developer |
-| [`onpage.links.internal-count`](#onpagelinksinternal-count) | Internal link count | OnPage | Warning | Both | P2 | Developer |
-| [`onpage.links.nofollow-internal`](#onpagelinksnofollow-internal) | Internal nofollow links | OnPage | Warning | Seo | P2 | Developer |
-| [`onpage.og.tags`](#onpageogtags) | Open Graph metadata | OnPage | Warning | Seo | P2 | Developer |
+| [`onpage.links.anchors`](#onpagelinksanchors) | Descriptive internal links | OnPage | Info | Both | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.links.broken-internal`](#onpagelinksbroken-internal) | Broken internal links | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.links.internal-count`](#onpagelinksinternal-count) | Internal link count | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.links.nofollow-internal`](#onpagelinksnofollow-internal) | Internal nofollow links | OnPage | Warning | Seo | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.og.tags`](#onpageogtags) | Open Graph metadata | OnPage | Warning | Seo | P2 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.title.exists`](#onpagetitleexists) | Page title | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.title.keyword-position`](#onpagetitlekeyword-position) | Title keyword placement | OnPage | Info | Seo | P3 | Developer |
 | [`onpage.title.length`](#onpagetitlelength) | Title length | OnPage | Recommendation | Both | R | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.title.unique`](#onpagetitleunique) | Unique title | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.twitter.tags`](#onpagetwittertags) | Twitter Card metadata | OnPage | Info | Seo | P3 | Developer |
 | [`onpage.viewport`](#onpageviewport) | Responsive viewport | OnPage | Critical | Seo | P1 | Developer |
-| [`content.author.present`](#contentauthorpresent) | Author attribution | Content | Warning | Both | P2 | Developer |
-| [`content.author.schema`](#contentauthorschema) | Structured author attribution | Content | Info | Both | P3 | Developer |
-| [`content.chunkability`](#contentchunkability) | Paragraph structure | Content | Info | Geo | P3 | Developer |
-| [`content.citations`](#contentcitations) | External citations | Content | Info | Geo | P3 | Developer |
-| [`content.duplicate`](#contentduplicate) | Duplicate content | Content | Warning | Both | P2 | Developer |
-| [`content.faq.block`](#contentfaqblock) | Frequently asked questions | Content | Recommendation | Geo | R | Developer |
-| [`content.freshness`](#contentfreshness) | Content freshness | Content | Info | Both | P3 | Developer |
-| [`content.front-loading`](#contentfront-loading) | Opening paragraph | Content | Info | Geo | P3 | Developer |
-| [`content.nap-consistency`](#contentnap-consistency) | Contact information consistency | Content | Warning | Both | P2 | Developer |
-| [`content.published-date`](#contentpublished-date) | Publication date | Content | Info | Both | P3 | Developer |
-| [`content.question-headings`](#contentquestion-headings) | Question headings | Content | Recommendation | Geo | R | Developer |
-| [`content.thin`](#contentthin) | Content length | Content | Warning | Both | P2 | Developer |
-| [`content.updated-date`](#contentupdated-date) | Update date | Content | Info | Both | P3 | Developer |
-| [`schema.article`](#schemaarticle) | Article markup | Schema | Warning | Both | P2 | Developer |
+| [`content.author.present`](#contentauthorpresent) | Author attribution | Content | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.author.schema`](#contentauthorschema) | Structured author attribution | Content | Info | Both | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.chunkability`](#contentchunkability) | Paragraph structure | Content | Info | Geo | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.citations`](#contentcitations) | External citations | Content | Info | Geo | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.duplicate`](#contentduplicate) | Duplicate content | Content | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.faq.block`](#contentfaqblock) | Frequently asked questions | Content | Recommendation | Geo | R | Umbraco UI if confirmed, otherwise Developer |
+| [`content.freshness`](#contentfreshness) | Content freshness | Content | Info | Both | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.front-loading`](#contentfront-loading) | Opening paragraph | Content | Info | Geo | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.nap-consistency`](#contentnap-consistency) | Contact information consistency | Content | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.published-date`](#contentpublished-date) | Publication date | Content | Info | Both | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.question-headings`](#contentquestion-headings) | Question headings | Content | Recommendation | Geo | R | Umbraco UI if confirmed, otherwise Developer |
+| [`content.thin`](#contentthin) | Content length | Content | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`content.updated-date`](#contentupdated-date) | Update date | Content | Info | Both | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`schema.article`](#schemaarticle) | Article markup | Schema | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
 | [`schema.breadcrumblist`](#schemabreadcrumblist) | BreadcrumbList markup | Schema | Warning | Both | P2 | Developer |
-| [`schema.faqpage`](#schemafaqpage) | FAQ markup | Schema | Warning | Both | P2 | Developer |
-| [`schema.generation.from-properties`](#schemagenerationfrom-properties) | Schema property values | Schema | Warning | Both | P2 | Developer |
+| [`schema.faqpage`](#schemafaqpage) | FAQ markup | Schema | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`schema.generation.from-properties`](#schemagenerationfrom-properties) | Schema property values | Schema | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
 | [`schema.jsonld.format`](#schemajsonldformat) | JSON-LD format | Schema | Info | Both | P3 | Developer |
-| [`schema.localbusiness`](#schemalocalbusiness) | Local business markup | Schema | Critical | Both | P1 | Developer |
+| [`schema.localbusiness`](#schemalocalbusiness) | Local business markup | Schema | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`schema.organization`](#schemaorganization) | Organization markup | Schema | Warning | Both | P2 | Developer |
-| [`schema.product`](#schemaproduct) | Product markup | Schema | Critical | Both | P1 | Developer |
-| [`schema.review`](#schemareview) | Review and rating fields | Schema | Warning | Seo | P2 | Developer |
-| [`schema.sameas`](#schemasameas) | Identity links | Schema | Info | Both | P3 | Developer |
-| [`schema.validation.empty-fields`](#schemavalidationempty-fields) | Empty schema fields | Schema | Warning | Both | P2 | Developer |
-| [`schema.validation.required-fields`](#schemavalidationrequired-fields) | Required schema fields | Schema | Critical | Both | P1 | Developer |
+| [`schema.product`](#schemaproduct) | Product markup | Schema | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
+| [`schema.review`](#schemareview) | Review and rating fields | Schema | Warning | Seo | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`schema.sameas`](#schemasameas) | Identity links | Schema | Info | Both | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`schema.validation.empty-fields`](#schemavalidationempty-fields) | Empty schema fields | Schema | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`schema.validation.required-fields`](#schemavalidationrequired-fields) | Required schema fields | Schema | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`schema.website`](#schemawebsite) | WebSite markup | Schema | Warning | Both | P2 | Developer |
 | [`perf.cls`](#perfcls) | Cumulative Layout Shift | Performance | Critical | Seo | P1 | Developer |
 | [`perf.css.blocking`](#perfcssblocking) | Blocking stylesheets | Performance | Info | Seo | P3 | Developer |
@@ -99,7 +99,7 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`geo.entity.linking`](#geoentitylinking) | Organization identity links | Geo | Info | Geo | P3 | Developer |
 | [`geo.llms-txt.exists`](#geollms-txtexists) | llms.txt availability | Geo | Recommendation | Geo | R | Developer |
 | [`geo.llms-txt.valid`](#geollms-txtvalid) | llms.txt structure | Geo | Recommendation | Geo | R | Developer |
-| [`geo.nap.gbp`](#geonapgbp) | Business profile consistency | Geo | Warning | Both | P2 | Developer |
+| [`geo.nap.gbp`](#geonapgbp) | Business profile consistency | Geo | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
 | [`geo.quotes.data-backed`](#geoquotesdata-backed) | Supporting facts and quotations | Geo | Recommendation | Geo | R | Developer |
 | [`geo.structured-summary`](#geostructured-summary) | Structured summary | Geo | Recommendation | Geo | R | Developer |
 | [`geo.topic-depth`](#geotopic-depth) | Topic depth | Geo | Recommendation | Geo | R | Developer |
@@ -118,7 +118,7 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 
 **Canonical URL consistency** · Page · Technical · Critical · Both · P1 · Developer
 
-Fail on multiple canonical links or when a single canonical href differs literally from any og:url content. The separate self check catches an absent canonical.
+Fail on multiple canonical links or when a valid canonical and any og:url resolve to different URLs relative to the page. The separate self check catches an absent canonical.
 
 **Recommendation** — Keep one canonical link and use the same URL for og:url
 
@@ -126,7 +126,7 @@ Fail on multiple canonical links or when a single canonical href differs literal
 
 **Self-referencing canonical URL** · Page · Technical · Critical · Both · P1 · Developer
 
-Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate. Not applicable when tech.canonical.target reports the same URL.
+Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate. Not applicable when tech.canonical.target reports the same URL or tech.canonical.conflict reports repeated tags.
 
 **Recommendation** — Set one canonical link to the public page URL
 
@@ -326,7 +326,7 @@ Fail if another same-host sitemap page has the same trimmed description, ignorin
 
 ### onpage.h1.exists
 
-**Main heading** · Page · OnPage · Critical · Both · P1 · Developer
+**Main heading** · Page · OnPage · Critical · Both · P1 · Umbraco UI if confirmed, otherwise Developer
 
 Require at least one H1 element. Empty text is tested separately.
 
@@ -334,7 +334,7 @@ Require at least one H1 element. Empty text is tested separately.
 
 ### onpage.h1.unique
 
-**Single H1** · Page · OnPage · Warning · Both · P2 · Developer
+**Single H1** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Fail on more than one H1 element. Not applicable without an H1, which onpage.h1.exists reports.
 
@@ -342,7 +342,7 @@ Fail on more than one H1 element. Not applicable without an H1, which onpage.h1.
 
 ### onpage.headings.empty
 
-**Empty headings** · Page · OnPage · Info · Both · P3 · Developer
+**Empty headings** · Page · OnPage · Info · Both · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Fail if any H1 through H6 has blank or whitespace-only text.
 
@@ -350,7 +350,7 @@ Fail if any H1 through H6 has blank or whitespace-only text.
 
 ### onpage.headings.hierarchy
 
-**Heading hierarchy** · Page · OnPage · Warning · Both · P2 · Developer
+**Heading hierarchy** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 In document order, fail when the next heading is more than one level deeper, for example H2 followed by H4. Returning to a shallower level is allowed.
 
@@ -358,7 +358,7 @@ In document order, fail when the next heading is more than one level deeper, for
 
 ### onpage.images.alt-empty
 
-**Empty alternative text** · Page · OnPage · Warning · Both · P2 · Developer
+**Empty alternative text** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Fail on an empty alt string unless role="presentation" or the image is in a header or footer. A missing attribute is evaluated separately.
 
@@ -366,7 +366,7 @@ Fail on an empty alt string unless role="presentation" or the image is in a head
 
 ### onpage.images.alt-missing
 
-**Missing alternative text** · Page · OnPage · Critical · Both · P1 · Developer
+**Missing alternative text** · Page · OnPage · Critical · Both · P1 · Umbraco UI if confirmed, otherwise Developer
 
 Fail on an absent alt attribute unless role="presentation". The header and footer exception applies only to explicitly empty alt text.
 
@@ -382,7 +382,7 @@ Compare the part before the first hyphen of HTML lang and the page culture, igno
 
 ### onpage.links.anchors
 
-**Descriptive internal links** · Page · OnPage · Info · Both · P3 · Developer
+**Descriptive internal links** · Page · OnPage · Info · Both · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Require trimmed internal anchor text of at least three characters. Reject click here, read more, here, this, link and more, ignoring case.
 
@@ -390,15 +390,15 @@ Require trimmed internal anchor text of at least three characters. Reject click 
 
 ### onpage.links.broken-internal
 
-**Broken internal links** · Page · OnPage · Warning · Both · P2 · Developer
+**Broken internal links** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
-Request every link and image on the same host and port, except excluded paths, with HEAD. Confirm HTTP 400 or above with GET. Each address is requested once per run, and pages already read are not requested. HTTP 401 and 403 count as existing. Skip when some addresses did not answer, answered HTTP 429 or were left out for lack of time and no broken one was found. Links to audited pages that report their own failure are left out. Other hosts are never requested.
+Probe same-host links and images with HEAD, excluding configured paths. Engine.MaxLinksPerPage (500) and MaxImagesPerPage (200) count distinct addresses after fragment removal. MaxLinkTargetsPerRun (50000) includes redirect destinations. MaxLinkRedirects (10) limits each chain. A confirmed loop is broken. Exhausting a budget leaves the address unverified. Confirm HTTP 400 or above with GET. Each address is requested once per run, and pages already read are not requested. HTTP 401 and 403 count as existing. Skip when some addresses did not answer, answered HTTP 429 or were left out due to time or target limits and no broken one was found. Links to audited pages that report their own failure are left out. Other hosts are never requested.
 
 **Recommendation** — Correct or remove the listed addresses
 
 ### onpage.links.internal-count
 
-**Internal link count** · Page · OnPage · Warning · Both · P2 · Developer
+**Internal link count** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Require at least `MinInternalLinks` anchors (default 3) whose href resolves to the same host. Repeated destinations count separately.
 
@@ -406,7 +406,7 @@ Require at least `MinInternalLinks` anchors (default 3) whose href resolves to t
 
 ### onpage.links.nofollow-internal
 
-**Internal nofollow links** · Page · OnPage · Warning · Seo · P2 · Developer
+**Internal nofollow links** · Page · OnPage · Warning · Seo · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Fail on a same-host link with a nofollow rel token, ignoring case.
 
@@ -414,7 +414,7 @@ Fail on a same-host link with a nofollow rel token, ignoring case.
 
 ### onpage.og.tags
 
-**Open Graph metadata** · Page · OnPage · Warning · Seo · P2 · Developer
+**Open Graph metadata** · Page · OnPage · Warning · Seo · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Require nonblank content for all three Open Graph properties og:title, og:description and og:image.
 
@@ -472,7 +472,7 @@ Require viewport meta content containing width=device-width, ignoring case.
 
 ### content.author.present
 
-**Author attribution** · Page · Content · Warning · Both · P2 · Developer
+**Author attribution** · Page · Content · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Look for a nonblank author meta value, then JSON-LD author text or name, then visible text on an author link.
 
@@ -480,7 +480,7 @@ Look for a nonblank author meta value, then JSON-LD author text or name, then vi
 
 ### content.author.schema
 
-**Structured author attribution** · Page · Content · Info · Both · P3 · Developer
+**Structured author attribution** · Page · Content · Info · Both · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Require an Article, NewsArticle or BlogPosting author typed as Person or Organization, including a reference resolved by @id in the document.
 
@@ -488,7 +488,7 @@ Require an Article, NewsArticle or BlogPosting author typed as Person or Organiz
 
 ### content.chunkability
 
-**Paragraph structure** · Page · Content · Info · Geo · P3 · Developer
+**Paragraph structure** · Page · Content · Info · Geo · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Pass when the average trimmed paragraph length in the main region is at most 600 characters or a ul or ol exists there. No paragraphs gives an average of zero.
 
@@ -496,7 +496,7 @@ Pass when the average trimmed paragraph length in the main region is at most 600
 
 ### content.citations
 
-**External citations** · Page · Content · Info · Geo · P3 · Developer
+**External citations** · Page · Content · Info · Geo · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Skip below 500 words. Otherwise require at least one absolute HTTP(S) anchor to a different host.
 
@@ -504,7 +504,7 @@ Skip below 500 words. Otherwise require at least one absolute HTTP(S) anchor to 
 
 ### content.duplicate
 
-**Duplicate content** · Page · Content · Warning · Both · P2 · Developer
+**Duplicate content** · Page · Content · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Skip below five tokens. Compare sets of consecutive five-word windows of lowercased main text against other same-host sitemap pages. Fail if intersection size divided by union size exceeds 70%.
 
@@ -512,7 +512,7 @@ Skip below five tokens. Compare sets of consecutive five-word windows of lowerca
 
 ### content.faq.block
 
-**Frequently asked questions** · Page · Content · Recommendation · Geo · R · Developer
+**Frequently asked questions** · Page · Content · Recommendation · Geo · R · Umbraco UI if confirmed, otherwise Developer
 
 Require FAQPage markup, a question in a details summary or a section heading containing FAQ or Frequently asked questions. The question test uses the same English prefixes and question mark rule as question headings.
 
@@ -520,7 +520,7 @@ Require FAQPage markup, a question in a details summary or a section heading con
 
 ### content.freshness
 
-**Content freshness** · Page · Content · Info · Both · P3 · Developer
+**Content freshness** · Page · Content · Info · Both · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Compare the later available publication or modification date with UTC now minus 12 calendar months. Older content fails. Skip if neither date can be parsed.
 
@@ -528,7 +528,7 @@ Compare the later available publication or modification date with UTC now minus 
 
 ### content.front-loading
 
-**Opening paragraph** · Page · Content · Info · Geo · P3 · Developer
+**Opening paragraph** · Page · Content · Info · Geo · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Require at least 20 trimmed characters in the first main paragraph and at least one digit, link with href or word shared with the title, ignoring case.
 
@@ -536,7 +536,7 @@ Require at least 20 trimmed characters in the first main paragraph and at least 
 
 ### content.nap-consistency
 
-**Contact information consistency** · Page · Content · Warning · Both · P2 · Developer
+**Contact information consistency** · Page · Content · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Fail on more than one distinct phone or address in body text including contact regions. Compare 10–15 digits after stripping punctuation, mapping an initial 8 to 7 for 11 digits. Recognize numbered English street addresses or text after Address:. Names do not affect this result.
 
@@ -544,7 +544,7 @@ Fail on more than one distinct phone or address in body text including contact r
 
 ### content.published-date
 
-**Publication date** · Page · Content · Info · Both · P3 · Developer
+**Publication date** · Page · Content · Info · Both · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Require a parseable publication date. Prefer article:published_time, then JSON-LD datePublished, then time[datetime] marked published or pubdate, then the first unlabelled time. Dates are interpreted in UTC.
 
@@ -552,7 +552,7 @@ Require a parseable publication date. Prefer article:published_time, then JSON-L
 
 ### content.question-headings
 
-**Question headings** · Page · Content · Recommendation · Geo · R · Developer
+**Question headings** · Page · Content · Recommendation · Geo · R · Umbraco UI if confirmed, otherwise Developer
 
 Skip below three headings across H1–H6. Otherwise require an H2, H3 or H4 ending in ? or starting with How, What, Why, When, Where or Who as a word, ignoring case.
 
@@ -560,7 +560,7 @@ Skip below three headings across H1–H6. Otherwise require an H2, H3 or H4 endi
 
 ### content.thin
 
-**Content length** · Page · Content · Warning · Both · P2 · Developer
+**Content length** · Page · Content · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Require at least `MinContentWords` (default 300). Count runs of letters or numbers at least two characters long in main, falling back to article then body. Omit nav, footer, aside, script and style. Other word-count gates use the same method.
 
@@ -568,7 +568,7 @@ Require at least `MinContentWords` (default 300). Count runs of letters or numbe
 
 ### content.updated-date
 
-**Update date** · Page · Content · Info · Both · P3 · Developer
+**Update date** · Page · Content · Info · Both · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Require a parseable modification date. Prefer article:modified_time, then JSON-LD dateModified, then time[datetime] with modified or updated in itemprop or class, then the second unlabelled time.
 
@@ -578,9 +578,9 @@ Require a parseable modification date. Prefer article:modified_time, then JSON-L
 
 ### schema.article
 
-**Article markup** · Page · Schema · Warning · Both · P2 · Developer
+**Article markup** · Page · Schema · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
-Require Article or BlogPosting when the document type alias contains article, blog or post, or a property is named author. Skip other pages.
+Require Article or BlogPosting for the article profile or when the document type alias contains article, blog or post, or a property is named author. Skip other pages.
 
 **Recommendation** — Add an Article or BlogPosting node
 
@@ -594,7 +594,7 @@ Require a BreadcrumbList node. Visible HTML breadcrumbs alone satisfy only the s
 
 ### schema.faqpage
 
-**FAQ markup** · Page · Schema · Warning · Both · P2 · Developer
+**FAQ markup** · Page · Schema · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Require FAQPage for a question in a details summary, a section heading containing FAQ or Frequently asked questions, a .faq or #faq element, an itemtype ending in FAQPage, or existing FAQ schema. Skip when no signal is present.
 
@@ -602,7 +602,7 @@ Require FAQPage for a question in a details summary, a section heading containin
 
 ### schema.generation.from-properties
 
-**Schema property values** · Page · Schema · Warning · Both · P2 · Developer
+**Schema property values** · Page · Schema · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Fail on a literal `{{` in a JSON-LD block or a string value exactly equal to a CMS property alias. This detects possible unexpanded placeholders but cannot prove how the view was written.
 
@@ -618,7 +618,7 @@ Require at least one script with the application/ld+json media type. Presence al
 
 ### schema.localbusiness
 
-**Local business markup** · Page · Schema · Critical · Both · P1 · Developer
+**Local business markup** · Page · Schema · Critical · Both · P1 · Umbraco UI if confirmed, otherwise Developer
 
 Require LocalBusiness if the type alias includes contact, location or branch, a phone or address is detected, a property is named phone, telephone or address, or markup contains an address element, tel link or telephone/address itemprop. Otherwise skip.
 
@@ -634,15 +634,15 @@ Require an Organization node in the JSON-LD of one page per site and origin: the
 
 ### schema.product
 
-**Product markup** · Page · Schema · Critical · Both · P1 · Developer
+**Product markup** · Page · Schema · Critical · Both · P1 · Umbraco UI if confirmed, otherwise Developer
 
-Require Product for a type alias containing product, a price property, or HTML with price itemprop, data-price, .price or product:price:amount metadata. Otherwise skip.
+Require Product for the product profile, a type alias containing product, a price property, or HTML with price itemprop, data-price, .price or product:price:amount metadata. Otherwise skip.
 
 **Recommendation** — Add Product markup with name and offers
 
 ### schema.review
 
-**Review and rating fields** · Page · Schema · Warning · Seo · P2 · Developer
+**Review and rating fields** · Page · Schema · Warning · Seo · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Each Review needs author and reviewRating. Each AggregateRating needs ratingValue and reviewCount. Missing or empty values fail. Absence of both types passes.
 
@@ -650,7 +650,7 @@ Each Review needs author and reviewRating. Each AggregateRating needs ratingValu
 
 ### schema.sameas
 
-**Identity links** · Page · Schema · Info · Both · P3 · Developer
+**Identity links** · Page · Schema · Info · Both · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Require a sameAs array on at least one typed node with an absolute HTTP or HTTPS URL. A single scalar URL does not satisfy this rule.
 
@@ -658,7 +658,7 @@ Require a sameAs array on at least one typed node with an absolute HTTP or HTTPS
 
 ### schema.validation.empty-fields
 
-**Empty schema fields** · Page · Schema · Warning · Both · P2 · Developer
+**Empty schema fields** · Page · Schema · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Fail if a property on any typed node is null, a blank string, an empty array or an empty object. Zero and false are valid here.
 
@@ -666,7 +666,7 @@ Fail if a property on any typed node is null, a blank string, an empty array or 
 
 ### schema.validation.required-fields
 
-**Required schema fields** · Page · Schema · Critical · Both · P1 · Developer
+**Required schema fields** · Page · Schema · Critical · Both · P1 · Umbraco UI if confirmed, otherwise Developer
 
 Check property presence by exact name. Organization and WebSite need name and url. BreadcrumbList needs itemListElement. Article and BlogPosting need headline, author and datePublished. Product needs name and offers. FAQPage needs mainEntity. LocalBusiness needs name, address and telephone. Review needs author and reviewRating. AggregateRating needs ratingValue and reviewCount. Other types have no required list.
 
@@ -822,7 +822,7 @@ Skip unless /llms.txt returns 200. Require at least one Markdown link under a le
 
 ### geo.nap.gbp
 
-**Business profile consistency** · Page · Geo · Warning · Both · P2 · Developer
+**Business profile consistency** · Page · Geo · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Compare the first LocalBusiness with the mapped Business Profile. Compare name and address as uppercase letters and digits, phone as digits only. Join streetAddress, addressLocality, addressRegion, postalCode and addressCountry in that order. Skip when disabled, unmapped, assigned to another site or missing schema or profile.
 

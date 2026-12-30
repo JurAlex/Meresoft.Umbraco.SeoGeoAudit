@@ -75,14 +75,14 @@ Console.Write(doc.ToString().ReplaceLineEndings("\n"));
 
 // Each line describes the observable behavior, including fixed thresholds and skip conditions.
 static string Rules() => """
-schema.article Require Article or BlogPosting when the document type alias contains article, blog or post, or a property is named author. Skip other pages.
+schema.article Require Article or BlogPosting for the article profile or when the document type alias contains article, blog or post, or a property is named author. Skip other pages.
 schema.breadcrumblist Require a BreadcrumbList node. Visible HTML breadcrumbs alone satisfy only the separate on-page alternative.
 schema.faqpage Require FAQPage for a question in a details summary, a section heading containing FAQ or Frequently asked questions, a .faq or #faq element, an itemtype ending in FAQPage, or existing FAQ schema. Skip when no signal is present.
 schema.generation.from-properties Fail on a literal `{{` in a JSON-LD block or a string value exactly equal to a CMS property alias. This detects possible unexpanded placeholders but cannot prove how the view was written.
 schema.jsonld.format Require at least one script with the application/ld+json media type. Presence alone passes this test. Only parsed blocks contribute typed nodes to the other schema tests. Arrays, nested objects, @graph and multiple @type values are supported.
 schema.localbusiness Require LocalBusiness if the type alias includes contact, location or branch, a phone or address is detected, a property is named phone, telephone or address, or markup contains an address element, tel link or telephone/address itemprop. Otherwise skip.
 schema.organization Require an Organization node in the JSON-LD of one page per site and origin: the first page of the crawl, normally the home page.
-schema.product Require Product for a type alias containing product, a price property, or HTML with price itemprop, data-price, .price or product:price:amount metadata. Otherwise skip.
+schema.product Require Product for the product profile, a type alias containing product, a price property, or HTML with price itemprop, data-price, .price or product:price:amount metadata. Otherwise skip.
 schema.review Each Review needs author and reviewRating. Each AggregateRating needs ratingValue and reviewCount. Missing or empty values fail. Absence of both types passes.
 schema.sameas Require a sameAs array on at least one typed node with an absolute HTTP or HTTPS URL. A single scalar URL does not satisfy this rule.
 schema.validation.empty-fields Fail if a property on any typed node is null, a blank string, an empty array or an empty object. Zero and false are valid here.
@@ -109,8 +109,8 @@ geo.nap.gbp Compare the first LocalBusiness with the mapped Business Profile. Co
 geo.quotes.data-backed Skip below 500 words. Require at least three numeric occurrences in main text or a blockquote or cite element. The test does not verify the accuracy of claims.
 geo.structured-summary Skip at 1,000 words or fewer. Longer pages need an aside, or a section or div with class summary, tldr or key-points.
 geo.topic-depth Require three other sitemap paths each sharing at least two distinct title words of two or more characters with this title. Comparison ignores case. A title with fewer than two keywords fails. Not applicable without a title.
-tech.canonical.conflict Fail on multiple canonical links or when a single canonical href differs literally from any og:url content. The separate self check catches an absent canonical.
-tech.canonical.self Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate. Not applicable when tech.canonical.target reports the same URL.
+tech.canonical.conflict Fail on multiple canonical links or when a valid canonical and any og:url resolve to different URLs relative to the page. The separate self check catches an absent canonical.
+tech.canonical.self Require exactly one nonblank canonical href. Resolve it against the page and compare scheme, host and path after trimming trailing slashes. Port, query and fragment do not participate. Not applicable when tech.canonical.target reports the same URL or tech.canonical.conflict reports repeated tags.
 tech.canonical.target Take the single canonical URL on the same host. One equal to the final page URL passes without a request. Otherwise read it once per run without following redirects and fail on HTTP 400 or above, a redirect or noindex. Not applicable to a missing, repeated or external canonical and to an audited page whose failure tech.http.page-status reports. Skip on HTTP 429 or no answer.
 tech.domains.multisite With two or more cultures, require an assigned non-wildcard domain for each culture. Use root cultures when available, otherwise configured languages. Skip a single culture.
 tech.hreflang.present With two or more cultures require at least one alternate link with a hreflang attribute. Skip a single culture.
@@ -143,7 +143,7 @@ onpage.images.alt-empty Fail on an empty alt string unless role="presentation" o
 onpage.images.alt-missing Fail on an absent alt attribute unless role="presentation". The header and footer exception applies only to explicitly empty alt text.
 onpage.lang.attribute Compare the part before the first hyphen of HTML lang and the page culture, ignoring case. Use the site default when culture is blank. Skip if neither culture is available.
 onpage.links.anchors Require trimmed internal anchor text of at least three characters. Reject click here, read more, here, this, link and more, ignoring case.
-onpage.links.broken-internal Request every link and image on the same host and port, except excluded paths, with HEAD. Confirm HTTP 400 or above with GET. Each address is requested once per run, and pages already read are not requested. HTTP 401 and 403 count as existing. Skip when some addresses did not answer, answered HTTP 429 or were left out for lack of time and no broken one was found. Links to audited pages that report their own failure are left out. Other hosts are never requested.
+onpage.links.broken-internal Probe same-host links and images with HEAD, excluding configured paths. Engine.MaxLinksPerPage (500) and MaxImagesPerPage (200) count distinct addresses after fragment removal. MaxLinkTargetsPerRun (50000) includes redirect destinations. MaxLinkRedirects (10) limits each chain. A confirmed loop is broken. Exhausting a budget leaves the address unverified. Confirm HTTP 400 or above with GET. Each address is requested once per run, and pages already read are not requested. HTTP 401 and 403 count as existing. Skip when some addresses did not answer, answered HTTP 429 or were left out due to time or target limits and no broken one was found. Links to audited pages that report their own failure are left out. Other hosts are never requested.
 onpage.links.internal-count Require at least `MinInternalLinks` anchors (default 3) whose href resolves to the same host. Repeated destinations count separately.
 onpage.links.nofollow-internal Fail on a same-host link with a nofollow rel token, ignoring case.
 onpage.og.tags Require nonblank content for all three Open Graph properties og:title, og:description and og:image.

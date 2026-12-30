@@ -17,6 +17,7 @@ internal sealed class Violations
 
     private readonly HashSet<Item> seen = [];
     private readonly List<Item> items = [];
+    internal string? IncompleteReason { get; set; }
     private string? message;
 
     internal bool Full => seen.Count >= Limit;
@@ -42,7 +43,9 @@ internal sealed class Violations
         {
             return found.Result(false, " (the rest could not be checked)", ex is OperationCanceledException ? null : ex);
         }
-        return found.Result(!stopsAtLimit || !found.Full);
+        return found.IncompleteReason is { } reason
+            ? found.Result(false, $" ({reason})")
+            : found.Result(!stopsAtLimit || !found.Full);
     }
 
     private CheckResult Result(bool complete, string? suffix = null, Exception? error = null)

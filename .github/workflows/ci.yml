@@ -1,0 +1,61 @@
+name: Audit plugin
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.403'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Restore locked dependencies
+        run: |
+          npm install --global npm@11.6.2
+          npm ci
+          dotnet restore --locked-mode
+      - name: Check dependencies
+        run: |
+          npm audit
+          dotnet list package --vulnerable --include-transitive --no-restore --format json > "$RUNNER_TEMP/audit.json"
+          jq -e '(.projects | length > 0) and ([.. | objects | select(has("vulnerabilities") or has("severity"))] | length == 0)' "$RUNNER_TEMP/audit.json" || { cat "$RUNNER_TEMP/audit.json"; exit 1; }
+      - name: Build and unit tests
+        run: |
+          npm run build:backoffice
+          dotnet build --no-restore
+          dotnet test tests/Unit --no-build
+      - name: Integration tests with disposable SQL Server
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MSSQL_SA_PASSWORD="Test1!$(openssl rand -hex 18)"
+          echo "::add-mask::$MSSQL_SA_PASSWORD"
+          docker run -d --name audit-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD -p 127.0.0.1:14339:1433 mcr.microsoft.com/mssql/server:2022-latest
+          trap 'docker rm -f audit-sql' EXIT
+          for i in {1..60}; do
+            if docker exec audit-sql sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -Q "SELECT 1"' >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          export SEOGEO_SQLSERVER="Server=127.0.0.1,14339;User ID=sa;Password=$MSSQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
+          dotnet test tests/Integration --no-build --logger "trx;LogFileName=integration.trx" --results-directory "$RUNNER_TEMP"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          counts = ET.parse(os.environ['RUNNER_TEMP']+'/integration.trx').find('.//{*}Counters')
+          assert int(counts.get('total')) > 0 and counts.get('passed') == counts.get('total')
+          PY
+      - name: Browser tests
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          npx --no-install playwright test

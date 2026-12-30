@@ -30,6 +30,8 @@ internal static class CheckScopes
         "tech.http.status-4xx" or "tech.http.status-5xx" or "tech.sitemap.consistency" or "tech.sitemap.index-bloat" or
         "perf.cls" or "perf.fcp" or "perf.inp" or "perf.lcp" or "perf.ttfb";
 
+    internal static bool Quick(string id) => IsPage(id) && !Deferred(id) && id != "geo.nap.gbp";
+
     internal static bool IsPage(string id)
     {
         try { return For(id) == CheckScope.Page; }

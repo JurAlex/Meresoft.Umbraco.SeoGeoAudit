@@ -10,6 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Web;
 
+using Umbraco.Extensions;
+
 namespace Meresoft.Umbraco.SeoGeoAudit.Backoffice.Controllers;
 
 /// <summary>Retrieves a document variant's recent audits without loading other pages.</summary>
@@ -28,9 +30,21 @@ public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFa
         if (!User.CanAudit(page)) return Forbid();
         culture = string.IsNullOrWhiteSpace(culture) ? page.Cultures.Keys.FirstOrDefault() ?? "en-US" : culture;
         var root = AuditAccess.Root(page);
+        var mode = Request.Query["mode"].ToString().ToLowerInvariant();
+        if (mode is not ("" or "quick" or "complete")) return BadRequest("Invalid page audit mode.");
+        var runs = db.VisibleRuns(User);
+        // Metrics are written as compact JSON by RunMetrics.Apply. Filter before taking the latest 20 runs.
+        const string quick = "\"PageMode\":\"Quick\"";
+        if (mode == "quick")
+            runs = runs.Where(r => EF.Property<string?>(r, RunMetrics.Column) != null &&
+                EF.Property<string>(r, RunMetrics.Column).Contains(quick));
+        else if (mode == "complete" || runId == null)
+            runs = runs.Where(r => EF.Property<string?>(r, RunMetrics.Column) == null ||
+                !EF.Property<string>(r, RunMetrics.Column).Contains(quick));
+        if (mode != "") runs = runs.Where(r => EF.Property<bool?>(r, "IsSiteAudit") == false);
         var query = from row in db.AuditRunCheckResults.AsNoTracking()
                     join scope in db.Set<ResultScope>() on row.Id equals scope.ResultId
-                    join run in db.VisibleRuns(User) on row.AuditRunId equals run.Id
+                    join run in runs on row.AuditRunId equals run.Id
                     where row.DocumentId == page.Id && scope.Culture == culture && (scope.SourceRootId ?? scope.SiteId) == root
                     select new { run.Status, IsSiteAudit = EF.Property<bool?>(run, "IsSiteAudit"), row, scope.SiteId, scope.EditorField, scope.Profile, run.Id, run.StartedAtUtc };
         var history = await query.Where(x => x.Status == AuditRunStatus.Completed).Select(x => new { x.Id, x.StartedAtUtc }).Distinct()
@@ -47,15 +61,16 @@ public sealed class DocumentAuditController(AuditDbContext db, IUmbracoContextFa
         if (status == AuditRunStatus.Running && selected is { } current)
             HttpContext.RequestServices.GetService<ActiveAudits>()?.TryGetValue(current, out active);
         var user = HttpContext.RequestServices.GetService<IBackOfficeSecurityAccessor>()?.BackOfficeSecurity?.CurrentUser;
-        var version = selected is { } id2 ? (await RunMetrics.GetAsync(db, id2, ct))?.Version ?? 2 : AuditScoring.CurrentVersion;
+        var metrics = selected is { } id2 ? await RunMetrics.GetAsync(db, id2, ct) : null;
+        var version = selected == null ? AuditScoring.CurrentVersion : metrics?.Version ?? 2;
         var score = new AuditScoring(checks, version);
         if (status == AuditRunStatus.Completed) score.Add(rows.Select(x => x.row));
         var overall = score.Finish().Overall;
-        return Ok(new { page.Id, culture, history, overall.HealthScore, overall.HasScore, overall.Coverage, scoreVersion = version,
+        return Ok(new { page.Id, culture, history, mode = metrics?.PageMode ?? (mode == "quick" ? "Quick" : "Complete"), overall.HealthScore, overall.HasScore, overall.Coverage, scoreVersion = version,
             status = status?.ToString(), runningRunId = running,
             progress = active == null ? null : new { processed = active.ProcessedChecks, planned = active.PlannedChecks,
                 canCancel = active.Owner == user?.Id && !active.Stop.IsCancellationRequested },
             profile = rows.Select(x => x.Profile).FirstOrDefault(name => name != null),
-            results = rows.Select(row => RunResultDto.From(row.row, row.EditorField, true) with { DocumentKey = page.Key, Culture = culture, SiteId = row.SiteId, Profile = row.Profile }) });
+            results = rows.Select(row => RunResultDto.From(row.row, User.CanEdit(page.Id) ? row.EditorField : null, true) with { DocumentKey = page.Key, EditorVariant = page.ContentType.VariesByCulture() ? culture : "invariant", Culture = culture, SiteId = row.SiteId, Profile = row.Profile }) });
     }
 }

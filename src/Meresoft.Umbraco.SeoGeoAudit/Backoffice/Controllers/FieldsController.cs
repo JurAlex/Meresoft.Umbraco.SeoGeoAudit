@@ -39,24 +39,37 @@ public sealed class FieldOverrides(IOptionsMonitor<PropertyMappingOptions> defau
 public sealed class FieldsController(AuditDbContext db, FieldOverrides fields, IContentTypeService documents,
     IBackOfficeSecurityAccessor security) : ControllerBase
 {
-    private Task<Dictionary<string, string[]>> TypesAsync(CancellationToken ct) => Task.Run(() =>
-        documents.GetAll()
-            .GroupBy(t => t.Alias).Where(g => g.Count() == 1)
-            .ToDictionary(g => g.Key, g => g.Single().CompositionPropertyTypes
-                .Where(f => f.PropertyEditorAlias is "Umbraco.TextBox" or "Umbraco.TextArea")
-                .Select(f => f.Alias).Distinct().Order().ToArray()), ct);
+    private static readonly System.Reflection.PropertyInfo[] Fields = typeof(PropertyAliases).GetProperties();
+
+    private Dictionary<string, Dictionary<string, string[]>> Choices() => documents.GetAll()
+        .GroupBy(t => t.Alias).Where(g => g.Count() == 1)
+        .ToDictionary(g => g.Key, g => Fields.ToDictionary(field => JsonNamingPolicy.CamelCase.ConvertName(field.Name),
+            field => g.Single().CompositionPropertyTypes
+                .Where(f => PropertyAliases.Compatible(field.Name, f.PropertyEditorAlias))
+                .Select(f => f.Alias).Distinct().Order().ToArray()));
 
     [HttpGet]
-    public async Task<IActionResult> Get(CancellationToken ct) => Ok(new { types = await TypesAsync(ct), mappings = fields.Value.Types });
+    public Task<IActionResult> Get(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var choices = Choices();
+        var types = choices.ToDictionary(t => t.Key, t => t.Value.Values.SelectMany(a => a).Distinct().Order().ToArray());
+        return Task.FromResult<IActionResult>(Ok(new { types, choices, mappings = fields.Value.Types }));
+    }
 
     [HttpPut]
     public async Task<IActionResult> Put(string type, string culture, PropertyAliases mapping, CancellationToken ct)
     {
         if (security.BackOfficeSecurity?.CurrentUser is not { } user) return Forbid();
         if (culture.Length > 20 || culture != "*" && !System.Text.RegularExpressions.Regex.IsMatch(culture, "^[a-zA-Z0-9-]+$") ||
-            !(await TypesAsync(ct)).TryGetValue(type, out var allowed)) return BadRequest();
-        string[]?[] lists = [mapping.Title, mapping.Description];
-        if (lists.Any(list => list != null && list.Any(alias => !allowed.Contains(alias)))) return BadRequest();
+            !Choices().TryGetValue(type, out var choices)) return BadRequest();
+        foreach (var field in Fields)
+        {
+            var allowed = choices[JsonNamingPolicy.CamelCase.ConvertName(field.Name)];
+            if (field.GetValue(mapping) is string[] aliases &&
+                aliases.Any(alias => string.IsNullOrWhiteSpace(alias) || alias.Length > 255 || !allowed.Contains(alias)))
+                return BadRequest("Unknown or incompatible property.");
+        }
         var key = FieldOverrides.Key + "." + type;
         var row = await db.AuditSettings.SingleOrDefaultAsync(s => s.Key == key && s.SiteId == null && s.Culture == culture, ct);
         if (row == null)

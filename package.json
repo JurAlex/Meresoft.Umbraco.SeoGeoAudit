@@ -18,5 +18,10 @@
     "monaco-editor": {
       "dompurify": "3.5.2"
     }
-  }
+  },
+  "engines": {
+    "node": "26.9.0",
+    "npm": "11.6.2"
+  },
+  "packageManager": "npm@11.6.2"
 }

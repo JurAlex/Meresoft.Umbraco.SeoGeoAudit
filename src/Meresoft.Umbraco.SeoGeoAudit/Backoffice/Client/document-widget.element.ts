@@ -27,6 +27,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
     private busy = false;
     private pending = false;
     private cancelling = false;
+    private mode: 'Quick' | 'Complete' = 'Complete';
     private running = '';
     private progress?: { processed: number; planned: number; canCancel: boolean } | null;
     private error = '';
@@ -90,7 +91,7 @@ export default class DocumentWidgetElement extends UmbLitElement {
         this.requestUpdate();
         if (!this.identity) return;
         try {
-            const query = new URLSearchParams({ culture: this.language });
+            const query = new URLSearchParams({ culture: this.language, mode: this.mode });
             const path = '/seogeoaudit/page/' + encodeURIComponent(this.identity);
             if (action === 'audit') {
                 const started = await this.send(path + '?' + query + '&background=true', 'POST', signal);
@@ -171,6 +172,14 @@ export default class DocumentWidgetElement extends UmbLitElement {
                         stroke-dasharray="${score ?? 0} 100"/>
                     <text x="40" y="46" text-anchor="middle">${score == null ? '—' : num(score)}</text>
                 </svg>`}
+                <label>${t('Audit mode')} <select .value=${this.mode} ?disabled=${this.busy || this.pending}
+                    @change=${(event: Event) => {
+                        this.mode = (event.target as HTMLSelectElement).value === 'Quick' ? 'Quick' : 'Complete';
+                        void this.load();
+                    }}>
+                    <option value="Complete">${t('Complete')}</option>
+                    <option value="Quick">${t('Quick')}</option>
+                </select></label>
                 <h2>${t('Page health')}</h2>
                 ${this.score && complete ? html`<span>${t('Coverage')} ${num(this.score.coverage)}%${this.score.profile ? ' · ' + t('Profile') + ' ' + this.score.profile : ''}</span>` : nothing}
                 <button ?disabled=${this.busy || this.pending || !this.identity} @click=${() => this.load('audit')}>${t('Audit this page')}</button>
@@ -183,9 +192,11 @@ export default class DocumentWidgetElement extends UmbLitElement {
             </select></label>` : nothing}
             ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
             ${this.pending ? this.renderProgress() : nothing}
-            ${this.busy ? html`<p role="status">${t('Working…')}</p>` : this.pending
+            ${this.busy ? html`<p role="status">${t('Working…')}</p>` : this.pending && this.mode === 'Quick' ? html`<p role="status">${t('Working…')}</p>` : this.pending
                 ? html`<p role="status">${t('Page results are ready. Checks of links, the whole sitemap and PageSpeed Insights are still running. The score appears when they finish.')}</p>` : !issues.length
                 ? html`<p>${this.rows.length ? t('No issues found.') : t('No results for this page in the latest completed audit.')}</p>` : nothing}
+            ${this.rows.some(r => r.status === 'Ignored') ? html`<details><summary>${t('Ignored failures')}</summary>
+                ${this.rows.filter(r => r.status === 'Ignored').map(r => html`<p>${r.checkId} · ${r.message}</p>`)}</details>` : nothing}
             ${this.rows.length ? priorityBar(issueCounts(issues),this.priority,key => { this.priority = key; this.requestUpdate(); }) : nothing}
             ${this.rows.length ? ['Umbraco','Developer','Recommendation','Error'].map(group => {
                 const rows = issues.filter(r => (r.priority === 'R' ? 'Recommendation' : r.resolutionTarget || r.status) === group &&

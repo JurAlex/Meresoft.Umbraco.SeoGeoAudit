@@ -2,11 +2,12 @@ import { checkTitle, t } from './localization.js';
 import { AuditApi, localDate } from './audit-api.js';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth';
-import { css, customElement, html, nothing } from '@umbraco-cms/backoffice/external/lit';
+import { css, customElement, html, keyed, nothing } from '@umbraco-cms/backoffice/external/lit';
 
 type Field = string | number | boolean | string[];
 type Group = Record<string, Field>;
 interface Settings {
+    canManageSearchConsole?: boolean;
     enabled: boolean;
     thresholds: Record<string, number>;
     scope: Group;
@@ -39,7 +40,7 @@ function validCron(expression: string) {
 
 function validate(options: Settings) {
     const errors: string[] = [];
-    if (!validCron(options.schedule.cron)) errors.push(t('Enter a valid five-field cron expression.'));
+    if (options.schedule.cron.length > 256 || !validCron(options.schedule.cron)) errors.push(t('Enter a valid five-field cron expression.'));
     function range(label: string, value: number, min: number, max: number) {
         if (!Number.isInteger(value) || value < min || value > max)
             errors.push(t('{0} must be between {1} and {2}.', label, min, max));
@@ -48,9 +49,13 @@ function validate(options: Settings) {
     range(t('Audit timeout'), options.engine.auditTimeoutMinutes, 5, 720);
     range(t('Check timeout'), options.engine.checkTimeoutMinutes, 1, 60);
     range(t('Retention months'), options.storage.retentionMonths, 1, 60);
-    range(t('Page limit'), options.engine.maxPagesPerRun, 1, 2147483647);
-    range(t('PSI page limit'), Number(options.integrations.pageSpeedInsights.maxPagesPerRun), 1, 2147483647);
+    range(t('Page limit'), options.engine.maxPagesPerRun, 1, 1000000);
+    range(t('PSI page limit'), Number(options.integrations.pageSpeedInsights.maxPagesPerRun), 1, 1000000);
+    range(t('Cache hours'), Number(options.integrations.pageSpeedInsights.cacheHours), 0, 8760);
     const limits = options.thresholds;
+    range(t('Max image size KB'), limits.maxImageSizeKb, 1, 2097151);
+    range(t('Max DOM size'), limits.maxDomSize, 1, 2147483647);
+    range(t('Min internal links'), limits.minInternalLinks, 0, 2147483647);
     if (limits.titleLengthMin >= limits.titleLengthMax) errors.push(t('Minimum title length must be less than the maximum.'));
     if (limits.descriptionLengthMin >= limits.descriptionLengthMax) errors.push(t('Minimum description length must be less than the maximum.'));
     if (limits.minContentWords < 50) errors.push(t('Minimum content words must be at least 50.'));
@@ -89,12 +94,12 @@ export default class SettingsElement extends UmbLitElement {
     private busy = false;
     private errors: string[] = [];
     private saved = false;
-    private aliases?: { types: Record<string,string[]>; mappings: Record<string,Record<string,Record<string,string[] | null>>> };
+    private aliases?: { choices?: Record<string, Record<string,string[]>>; types: Record<string,string[]>; mappings: Record<string,Record<string,Record<string,string[] | null>>> };
     private type = '';
     private language = '*';
     private aliasStatus = '';
     private readonly fieldUrl = '/umbraco/management/api/v1/seogeoaudit/settings/fields';
-    private readonly fieldNames = ['title', 'description'];
+    private readonly fieldNames = ['title', 'description', 'alt', 'links', 'headings', 'text', 'author', 'publishedDate', 'updatedDate', 'openGraph', 'contacts', 'schema'];
 
     private async saveAliases(event: SubmitEvent) {
         event.preventDefault();
@@ -135,19 +140,21 @@ export default class SettingsElement extends UmbLitElement {
             }}>${Object.keys(this.aliases.types).map(t => html`<option>${t}</option>`)}</select></label>
             <label>${t('Language (* for all)')}<input required maxlength="20" .value=${this.language}
                 @input=${(e: Event) => { this.language = (e.target as HTMLInputElement).value; this.aliasStatus = ''; this.requestUpdate(); }}></label>
+            <p>${t('Map only fields that directly control the rendered output. These bindings never modify content.')}</p>
             ${fields.length ? html`${this.fieldNames.map(name => {
                 const value = values?.[name];
                 return html`<label>${label(name)}<select name=${name}>
                     <option value="" .selected=${value == null}>${t('Default')}</option>
                     <option value="-" .selected=${value?.length === 0}>${t('Disabled')}</option>
-                    ${fields.map(f => html`<option .selected=${value?.[0] === f}>${f}</option>`)}
+                    ${(this.aliases?.choices?.[this.type]?.[name] ?? fields).map(f => html`<option .selected=${value?.[0] === f}>${f}</option>`)}
                 </select></label>`;
-            })}<button>${t('Save fields')}</button>` : html`<p>${t('No compatible text fields on this type.')}</p>`}
+            })}<button>${t('Save fields')}</button>` : html`<p>${t('No compatible fields on this type.')}</p>`}
             <output aria-live="polite">${this.aliasStatus}</output>
         </fieldset></form>`;
     }
 
-    private profiles?: { types: string[]; profiles: { name: string; exclude: string[] }[]; file: Record<string,string>; saved: Record<string,string> };
+    private profiles?: { types: string[]; rules: { id: string; severity: string }[]; limits: Record<string,string>;
+        profiles: { name: string; exclude: string[]; thresholds: Record<string,number>; severities: Record<string,string>; revision?: string }[]; file: Record<string,string>; saved: Record<string,string> };
     private profileType = '';
     private profileStatus = '';
     private readonly profileUrl = '/umbraco/management/api/v1/seogeoaudit/settings/profiles';
@@ -174,6 +181,95 @@ export default class SettingsElement extends UmbLitElement {
         } finally {
             if (!signal.aborted) { this.busy = false; this.requestUpdate(); }
         }
+    }
+
+    private reset = 0;
+    private editing = 'default';
+    private definitionStatus = '';
+
+    private async writeDefinition(event: SubmitEvent) {
+        event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
+        const data = new FormData(form);
+        const source = this.profiles!.profiles.find(p => p.name === this.editing)!;
+        const remove = (event.submitter as HTMLButtonElement)?.value === 'delete';
+        const name = remove ? source.name : String(data.get('name')).trim().toLowerCase();
+        if (remove && !confirm(t('Delete this profile?'))) return;
+        const revision = name === source.name ? source.revision : null;
+        const exclude: string[] = [];
+        const severities: Record<string,string> = {};
+        const thresholds: Record<string,number> = {};
+        data.forEach((value, key) => {
+            if (key.startsWith('limit:') && value !== '') thresholds[key.slice(6)] = Number(value);
+            if (!key.startsWith('rule:') || !value) return;
+            if (value === 'Disabled') exclude.push(key.slice(5));
+            else severities[key.slice(5)] = String(value);
+        });
+        const { signal } = this.request = new AbortController();
+        this.busy = true;
+        this.definitionStatus = '';
+        this.requestUpdate();
+        try {
+            const token = await (await this.getContext(UMB_AUTH_CONTEXT))?.getLatestToken();
+            const url = this.profileUrl + '/definitions/' + encodeURIComponent(name) + (revision ? '?revision=' + revision : '');
+            const response = await fetch(url, {
+                method: remove ? 'DELETE' : 'PUT', signal,
+                headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+                body: remove ? undefined : JSON.stringify({ thresholds, exclude, severities })
+            });
+            if (!response.ok) throw new Error(response.status === 409
+                ? t('Profile conflict. Check the name and assignments or reload Settings.')
+                : t('Profile update failed (HTTP {0}).', response.status));
+            const refreshed = await response.json();
+            if (signal.aborted) return;
+            this.profiles = refreshed;
+            this.editing = remove ? 'default' : name;
+            this.definitionStatus = remove ? t('Profile deleted.') : t('Profile saved. It applies to the next audit.');
+        } catch (error) {
+            if (!signal.aborted) this.definitionStatus = (error as Error).message;
+        } finally {
+            if (!signal.aborted) { this.busy = false; this.requestUpdate(); }
+        }
+    }
+
+    private profileEditor() {
+        const data = this.profiles;
+        if (!data?.rules) return nothing;
+        const source = data.profiles.find(p => p.name === this.editing) ?? data.profiles[0];
+        if (!source) return nothing;
+        const get = <T,>(values: Record<string,T> | undefined, key: string) =>
+            Object.entries(values ?? {}).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1];
+        return html`<details><summary>${t('Edit page rules')}</summary>
+            ${keyed(source.name + source.revision + this.reset, html`<form @submit=${this.writeDefinition}><fieldset ?disabled=${this.busy}>
+                <label>${t('Source profile')}<select @change=${(e: Event) => {
+                    this.editing = (e.target as HTMLSelectElement).value;
+                    this.definitionStatus = '';
+                    this.requestUpdate();
+                }}>${data.profiles.map(p => html`<option .selected=${p === source}>${p.name}</option>`)}</select></label>
+                <p>${t('Enter a new name to copy. Leave thresholds blank to inherit site settings. Recommendation has zero weight.')}</p>
+                <label>${t('Custom profile name')}<input name="name" required pattern="[A-Za-z0-9_\\-]{1,50}"
+                    .value=${source.revision ? source.name : ''}></label>
+                <h4>${t('Thresholds')}</h4>
+                ${Object.entries(data.limits).map(([key, value]) => html`<label>${label(key)}
+                    <input type="number" min="0" step="1" name=${'limit:' + key} placeholder=${value}
+                        .value=${String(get(source.thresholds, key) ?? '')}></label>`)}
+                <h4>${t('Page checks')}</h4>
+                ${data.rules.map(rule => {
+                    const value = source.exclude.some(id => id.toLowerCase() === rule.id.toLowerCase())
+                        ? 'Disabled' : get(source.severities, rule.id) ?? '';
+                    return html`<label>${checkTitle(rule.id)} <code>${rule.id}</code>
+                        <select name=${'rule:' + rule.id}>
+                            <option value="" .selected=${!value}>${t('Default')} · ${t(rule.severity)}</option>
+                            ${['Critical', 'Warning', 'Info', 'Recommendation', 'Disabled'].map(level =>
+                                html`<option value=${level} .selected=${level === value}>${t(level)}</option>`)}
+                        </select></label>`;
+                })}
+                <button type="submit">${t('Save page rules')}</button>
+                <button type="button" @click=${() => { this.reset++; this.editing = 'default'; this.definitionStatus = ''; this.requestUpdate(); }}>${t('Reset to default')}</button>
+                ${source.revision ? html`<button type="submit" value="delete" formnovalidate>${t('Delete profile')}</button>` : nothing}
+                <output aria-live="polite">${this.definitionStatus}</output>
+            </fieldset></form>`)}
+        </details>`;
     }
 
     private profileForm() {
@@ -401,14 +497,15 @@ export default class SettingsElement extends UmbLitElement {
                         <h3>${t('Engine')}</h3>${this.fields('engine', o.engine)}
                         <h3>${t('Storage')}</h3>${this.fields('storage', o.storage)}
                     </fieldset>
-                    <fieldset ?disabled=${this.busy}><legend>${t('Integrations')}</legend>
-                        ${Object.entries(o.integrations).map(([key, group]) => html`
+                    <fieldset ?disabled=${this.busy || !this.sites}><legend>${t('Integrations')}</legend>
+                        ${Object.entries(o.integrations).filter(([key]) => key !== 'googleSearchConsole' || o.canManageSearchConsole).map(([key, group]) => html`
                             <h3>${label(key)}</h3>${this.fields('integrations.' + key, group)}`)}
                     </fieldset>
                 ` : nothing}
             </form>
             ${this.fieldForm()}
             ${this.profileForm()}
+            ${this.profileEditor()}
             ${this.sites ? html`<form @submit=${this.testConnection}>
                 <fieldset ?disabled=${this.busy || this.dirty}><legend>${t('Test connection')}</legend>
                 ${this.sites.length ? html`

@@ -63,7 +63,7 @@ A page also requires `SeoGeoAudit.Document` for the document ID. Verify CMS perm
 | `GET /settings` | Settings | Current settings with blank secrets. |
 | `PUT /settings` | Settings | Submit the editable settings object returned by GET. Success returns `204`, validation errors return `400` and a list of messages. |
 
-OAuth starts at `GET /umbraco/backoffice/seogeoaudit/gsc/authorize`. Google returns to `GET /umbraco/backoffice/seogeoaudit/gsc/callback?code=…&state=…`. See [Search Console setup](integrations.md#google-search-console).
+Only administrators may change the shared Search Console credentials, start OAuth or complete its callback. The Integrations permission alone allows access to authorized site data. OAuth starts at `GET /umbraco/backoffice/seogeoaudit/gsc/authorize`. Google returns to `GET /umbraco/backoffice/seogeoaudit/gsc/callback?code=…&state=…`. See [Search Console setup](integrations.md#google-search-console).
 
 ## Start a run and read results
 
@@ -94,7 +94,7 @@ Use `GET /dashboard?categories=Technical&categories=OnPage` with an optional `si
 
 For `GET /runs/{runId}/results`, pass the same repeated `categories` and optional `siteId`. Additional filters are `category`, `severity`, `status`, `checkId`, `url` (substring unless `exactUrl=true`), and `issues=true` (Failed and Error). Filters intersect before pagination. Use `sort=priority` (default), `check`, `url` or `duration` with optional `descending=true`. The export action always downloads the complete run. Use `target=Umbraco` or `target=Developer` for the two sets of failures, `target=Recommendation` for unmet recommendations and `status=Error` for execution errors.
 
-Only failed checks have a priority (P1 High for Critical, P2 Medium for Warning, P3 Low for Info, R for Recommendation). CSV, JSON and Markdown include the priority. Check errors have a separate count. These labels do not change scoring. A matching published metadata field and rendered value can identify an editor action. For templates with fallbacks or empty fields, confirm the template binding before setting `Meresoft:SeoGeoAudit:RenderedFields:<documentTypeAlias>:<propertyAlias>` to true. Use only aliases resolved by the property mapping. Unconfirmed findings go to Developer for diagnosis. A permitted document link and field alias are returned when available. No field value is stored as routing evidence. Only title and description existence, length and uniqueness checks can use a confirmed binding. Other failures and unknown historical IDs require developer diagnosis. CSV and JSON include `resolutionTarget` (Umbraco or Developer). Markdown separates the two groups and execution errors. Copy task uses the static check catalog and priority only. Share any necessary URL separately with an authorized recipient.
+Only failed checks have a priority (P1 High for Critical, P2 Medium for Warning, P3 Low for Info, R for Recommendation). CSV, JSON and Markdown include the priority. Check errors have a separate count. These labels do not change scoring. A matching published metadata field and rendered value can identify an editor action. For templates with fallbacks or empty fields, confirm the template binding before setting `Meresoft:SeoGeoAudit:RenderedFields:<documentTypeAlias>:<propertyAlias>` to true. Use only aliases resolved by the property mapping. Unconfirmed findings go to Developer for diagnosis. A permitted document link and field alias are returned when available. No field value is stored as routing evidence. GET `/settings/fields` includes compatible choices by document type and binding name. PUT accepts ordered alias arrays as described under [field mappings](configuration.md#editor-field-mappings). Explicit page bindings cover text, alt, links, headings, authors, dates, Open Graph, contacts and schema. In addition to site access, a non-administrator needs both SeoGeoAudit.Document and SeoGeoAudit.Edit grants for the document. The results API returns editorVariant for the document route. Restricted exports omit unauthorized field aliases and classify these findings as Developer. Other failures and unknown historical IDs require developer diagnosis. CSV and JSON include `resolutionTarget` (Umbraco or Developer). Markdown separates the two groups and execution errors. Copy task uses the static check catalog and priority only. Share any necessary URL separately with an authorized recipient.
 
 ## Problems
 
@@ -113,7 +113,7 @@ Only failed checks have a priority (P1 High for Critical, P2 Medium for Warning,
 
 ## Affected elements
 
-Checks that look for single elements list all of them in one result. `detailsJson` then holds `{"violations":{"total":7,"complete":true,"items":[{"target":"/a.png","note":"312 KB"}]}}`. At most 50 items are stored and `total` counts the rest. Checks that send a request per element stop at 50. In that case, and when a later request fails, `complete` is `false`. CSV ends with `ViolationCount` and `Violations`, and Markdown tables with `Violations`.
+Checks that look for single elements list all of them in one result. `detailsJson` then holds `{"violations":{"total":7,"complete":true,"items":[{"target":"/a.png","note":"312 KB"}]}}`. At most 50 items are stored and `total` counts the rest. Checks that send a request per element normally stop at 50. Broken internal links use the separate Engine probe budgets and still store at most 50 examples. In that case, and when a later request fails, `complete` is `false`. CSV ends with `ViolationCount` and `Violations`, and Markdown tables with `Violations`.
 
 ## Comparison
 
@@ -149,3 +149,33 @@ Use the returned run ID for polling. Do not equate an accepted request with a co
 | 503 | Inspect application startup and storage logs before retrying. |
 
 Use [the integration guide](integrations.md#connection-test-results) to interpret provider status codes. Keep tokens out of logs, query strings and copied reports.
+
+### Comparing audit configurations
+
+New run summaries expose `metrics.configurationFingerprint`. The versioned digest covers selected checks, their severity and weight, effective profile assignments, exclusions and thresholds. Page audits use the page's document type. Site audits include the configured mappings, excluded paths and types, draft setting and page limit. Credentials are excluded.
+
+The diff response returns `configurationWarning` with `Different` for changed settings or `Unknown` for missing or unrecognized versions. A missing or null warning means matching settings. Also check the scope, completion state and score versions. History displays the warning without changing historical scores or suppressing findings.
+
+Single-run exports have no baseline. Compare the fingerprint and score version in both files before drawing conclusions. CSV includes ConfigurationFingerprint and ConfigurationNote, JSON includes metrics.ConfigurationFingerprint and configurationNote, and Markdown prints the comparison guidance under Health score.
+
+### Document audit modes
+
+Use `mode=Quick` or `mode=Complete` on both POST and GET for a document. Mode names are case insensitive. Unknown values return 400. Explicit modes restrict the latest result, active run and history to that document audit mode. A mismatched run ID returns 404. Omitting the mode preserves the complete POST and legacy GET behavior for site and complete results. New page runs store `metrics.pageMode`. A Quick run uses only non-deferred page checks and excludes the Business Profile integration.
+
+With `background=true`, poll the returned run ID using the same mode and culture. Only completed runs have a final score. Progress and cancellation use the same permissions for either mode.
+
+### Editing page profiles
+
+Settings permission is required. GET `/settings/profiles` returns the page rule catalog, default limits, mappings and profiles. PUT `/settings/profiles/definitions/{name}` with JSON such as `{"exclude":["content.author.present"],"thresholds":{"MinContentWords":150},"severities":{"content.thin":"Recommendation"}}` creates a profile. Supply the returned `?revision={guid}` when replacing it or using DELETE on the same route. A stale revision, a reserved name or deletion of an assigned profile returns 409. Invalid rules return 400. Use PUT `/settings/profiles?type=landing&profile=` to restore the file mapping.
+
+### Grouped findings
+
+GET `/runs/{runId}/problems/groups?by=template&page=1&pageSize=20` requires Read. Use `page`, `documentType` or `template` for `by`. The response contains up to 100 groups per page ordered by descending occurrences, then group key. Filters include siteId, categories, category, checkId, severity, priority, status (Failed or Error) and URL substring. The group count is `total`. Each item counts distinct document URLs in `pages` and matching result rows in `occurrences`. Null keys retain unassigned findings. On the results route use `missingGroup` with the same grouping name to open them.
+
+The existing `metrics.geo` and CSV GEO field carry GEO Readiness. New metrics and exports also count zero-weight Geo findings in GeoRecommendations. Missing historical counts are unknown.
+
+### Finding exceptions
+
+Read, Settings and access to the site are required. POST `/ignores` accepts a completed failure's `resultId`, `scope` (page, documentType or site), `reason` (1–500 characters) and optional `untilUtc` (ISO 8601 with UTC offset). The server derives the check, site and actor. GET `/ignores?siteId=1` includes expired and restored decisions. POST `/ignores/{id}/restore?siteId=1` restores one active decision. Duplicate active rules and repeated restores return 409.
+
+The run takes an exception snapshot at startup. Results with status Ignored (5) always represent original failures (1). JSON exposes OriginalStatus, CSV retains the message and details list, and Markdown separates ignored failures. Use the results filter `status=Ignored`. Score counters include an independent ignored count. The current write lock coordinates changes on a single application node.
