@@ -16,14 +16,19 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`tech.canonical.self`](#techcanonicalself) | Self-referencing canonical URL | Technical | Critical | Both | P1 | Developer |
 | [`tech.canonical.target`](#techcanonicaltarget) | Canonical target | Technical | Critical | Both | P1 | Developer |
 | [`tech.domains.multisite`](#techdomainsmultisite) | Culture domain assignments | Technical | Warning | Both | P2 | Developer |
+| [`tech.host.www`](#techhostwww) | Address with and without www | Technical | Recommendation | Seo | R | Developer |
 | [`tech.hreflang.present`](#techhreflangpresent) | Language alternates | Technical | Warning | Both | P2 | Developer |
 | [`tech.hreflang.reciprocal`](#techhreflangreciprocal) | Reciprocal language alternates | Technical | Warning | Both | P2 | Developer |
 | [`tech.http.page-status`](#techhttppage-status) | Page response | Technical | Critical | Both | P1 | Developer |
 | [`tech.http.redirect-chain`](#techhttpredirect-chain) | Redirect chain length | Technical | Warning | Both | P2 | Developer |
+| [`tech.http.soft-404`](#techhttpsoft-404) | Missing page status | Technical | Recommendation | Both | R | Developer |
 | [`tech.http.status-4xx`](#techhttpstatus-4xx) | HTTP 4xx responses | Technical | Critical | Both | P1 | Developer |
 | [`tech.http.status-5xx`](#techhttpstatus-5xx) | HTTP 5xx responses | Technical | Critical | Both | P1 | Developer |
 | [`tech.https.final`](#techhttpsfinal) | Page served over HTTPS | Technical | Critical | Both | P1 | Developer |
 | [`tech.https.mixed-content`](#techhttpsmixed-content) | HTTPS mixed content | Technical | Critical | Both | P1 | Developer |
+| [`tech.links.depth`](#techlinksdepth) | Click depth | Technical | Recommendation | Both | R | Developer |
+| [`tech.links.inbound`](#techlinksinbound) | Pages with a single internal link | Technical | Recommendation | Both | R | Developer |
+| [`tech.links.orphans`](#techlinksorphans) | Pages without internal links | Technical | Recommendation | Both | R | Developer |
 | [`tech.meta-robots.follow`](#techmeta-robotsfollow) | Page follow directive | Technical | Warning | Seo | P2 | Developer |
 | [`tech.meta-robots.noindex`](#techmeta-robotsnoindex) | Public page indexability | Technical | Critical | Both | P1 | Developer |
 | [`tech.robots.exists`](#techrobotsexists) | robots.txt accessibility | Technical | Critical | Both | P1 | Developer |
@@ -33,22 +38,25 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`tech.sitemap.exists`](#techsitemapexists) | sitemap.xml accessibility | Technical | Critical | Both | P1 | Developer |
 | [`tech.sitemap.index-bloat`](#techsitemapindex-bloat) | Sitemap indexability | Technical | Warning | Seo | P2 | Developer |
 | [`tech.sitemap.valid`](#techsitemapvalid) | Sitemap XML syntax | Technical | Warning | Both | P2 | Developer |
+| [`tech.url.trailing-slash`](#techurltrailing-slash) | Trailing slash | Technical | Recommendation | Seo | R | Developer |
 | [`onpage.breadcrumbs`](#onpagebreadcrumbs) | Breadcrumb navigation | OnPage | Warning | Both | P2 | Developer |
 | [`onpage.charset`](#onpagecharset) | Early charset declaration | OnPage | Warning | Seo | P2 | Developer |
 | [`onpage.description.exists`](#onpagedescriptionexists) | Meta description | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.description.length`](#onpagedescriptionlength) | Description length | OnPage | Recommendation | Both | R | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.description.unique`](#onpagedescriptionunique) | Unique description | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
-| [`onpage.h1.exists`](#onpageh1exists) | Main heading | OnPage | Critical | Both | P1 | Developer |
+| [`onpage.h1.exists`](#onpageh1exists) | Main heading | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.h1.unique`](#onpageh1unique) | Single H1 | OnPage | Warning | Both | P2 | Developer |
 | [`onpage.headings.empty`](#onpageheadingsempty) | Empty headings | OnPage | Info | Both | P3 | Developer |
 | [`onpage.headings.hierarchy`](#onpageheadingshierarchy) | Heading hierarchy | OnPage | Warning | Both | P2 | Developer |
-| [`onpage.images.alt-empty`](#onpageimagesalt-empty) | Empty alternative text | OnPage | Warning | Both | P2 | Developer |
-| [`onpage.images.alt-missing`](#onpageimagesalt-missing) | Missing alternative text | OnPage | Critical | Both | P1 | Developer |
+| [`onpage.images.alt-empty`](#onpageimagesalt-empty) | Empty alternative text | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.images.alt-missing`](#onpageimagesalt-missing) | Missing alternative text | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.lang.attribute`](#onpagelangattribute) | Page language | OnPage | Critical | Both | P1 | Developer |
-| [`onpage.links.anchors`](#onpagelinksanchors) | Descriptive internal links | OnPage | Info | Both | P3 | Developer |
-| [`onpage.links.broken-internal`](#onpagelinksbroken-internal) | Broken internal links | OnPage | Warning | Both | P2 | Developer |
+| [`onpage.links.anchors`](#onpagelinksanchors) | Descriptive internal links | OnPage | Info | Both | P3 | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.links.broken-external`](#onpagelinksbroken-external) | Broken external links | OnPage | Recommendation | Both | R | Umbraco UI if confirmed, otherwise Developer |
+| [`onpage.links.broken-internal`](#onpagelinksbroken-internal) | Broken internal links | OnPage | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.links.internal-count`](#onpagelinksinternal-count) | Internal link count | OnPage | Warning | Both | P2 | Developer |
 | [`onpage.links.nofollow-internal`](#onpagelinksnofollow-internal) | Internal nofollow links | OnPage | Warning | Seo | P2 | Developer |
+| [`onpage.og.image`](#onpageogimage) | Open Graph image | OnPage | Recommendation | Seo | R | Developer |
 | [`onpage.og.tags`](#onpageogtags) | Open Graph metadata | OnPage | Warning | Seo | P2 | Developer |
 | [`onpage.title.exists`](#onpagetitleexists) | Page title | OnPage | Critical | Both | P1 | Umbraco UI if confirmed, otherwise Developer |
 | [`onpage.title.keyword-position`](#onpagetitlekeyword-position) | Title keyword placement | OnPage | Info | Seo | P3 | Developer |
@@ -67,7 +75,7 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`content.nap-consistency`](#contentnap-consistency) | Contact information consistency | Content | Warning | Both | P2 | Developer |
 | [`content.published-date`](#contentpublished-date) | Publication date | Content | Info | Both | P3 | Developer |
 | [`content.question-headings`](#contentquestion-headings) | Question headings | Content | Recommendation | Geo | R | Developer |
-| [`content.thin`](#contentthin) | Content length | Content | Warning | Both | P2 | Developer |
+| [`content.thin`](#contentthin) | Content length | Content | Warning | Both | P2 | Umbraco UI if confirmed, otherwise Developer |
 | [`content.updated-date`](#contentupdated-date) | Update date | Content | Info | Both | P3 | Developer |
 | [`schema.article`](#schemaarticle) | Article markup | Schema | Warning | Both | P2 | Developer |
 | [`schema.breadcrumblist`](#schemabreadcrumblist) | BreadcrumbList markup | Schema | Warning | Both | P2 | Developer |
@@ -112,7 +120,7 @@ Limits are fixed unless a setting is named. HTML checks inspect the server respo
 | [`umbraco.published-state.consistency`](#umbracopublished-stateconsistency) | Publication across cultures | Umbraco | Warning | Both | P2 | Developer |
 | [`umbraco.templates.master-seo-blocks`](#umbracotemplatesmaster-seo-blocks) | Master template SEO blocks | Umbraco | Critical | Both | P1 | Developer |
 
-## Technical (21)
+## Technical (27)
 
 ### tech.canonical.conflict
 
@@ -146,6 +154,14 @@ With two or more cultures, require an assigned non-wildcard domain for each cult
 
 **Recommendation** — Assign a domain to each site culture in Umbraco
 
+### tech.host.www
+
+**Address with and without www** · Domain · Technical · Recommendation · Seo · R · Developer
+
+Request the home page at the same host with www added or removed. Pass when it redirects to the main host or names another address in its canonical link. Not applicable to IP addresses, custom ports and hosts without a dot, and when the variant does not answer or shows no page.
+
+**Recommendation** — Redirect the second host to the main one with HTTP 301
+
 ### tech.hreflang.present
 
 **Language alternates** · Page · Technical · Warning · Both · P2 · Developer
@@ -178,6 +194,14 @@ Follow HEAD redirects with Location (301, 302, 303, 307 and 308). Fail above one
 
 **Recommendation** — Redirect directly to the final URL
 
+### tech.http.soft-404
+
+**Missing page status** · Domain · Technical · Recommendation · Both · R · Developer
+
+Request a random address that does not exist. Pass on HTTP 404 or 410. Fail on a successful answer, also after a redirect, and on HTTP 500 or above. Skip other answers.
+
+**Recommendation** — Return HTTP 404 for missing pages instead of a normal page or a redirect
+
 ### tech.http.status-4xx
 
 **HTTP 4xx responses** · Domain · Technical · Critical · Both · P1 · Developer
@@ -209,6 +233,30 @@ Require a final HTTPS request URI after following HEAD redirects. This checks th
 On HTTPS pages fail on an explicit http:// source in img, script or iframe, or href in link. Skip HTTP pages.
 
 **Recommendation** — Load all resources over HTTPS
+
+### tech.links.depth
+
+**Click depth** · Root · Technical · Recommendation · Both · R · Developer
+
+List pages more than three clicks from the home page and linked pages that no path from it reaches. Links are collected as described in tech.links.orphans.
+
+**Recommendation** — Link to the listed pages from a page closer to the home page
+
+### tech.links.inbound
+
+**Pages with a single internal link** · Root · Technical · Recommendation · Both · R · Developer
+
+List pages that exactly one other page links to. Links are collected as described in tech.links.orphans.
+
+**Recommendation** — Add links to important pages of the list from related pages
+
+### tech.links.orphans
+
+**Pages without internal links** · Root · Technical · Recommendation · Both · R · Developer
+
+List pages that no other page links to. Collected from the HTML of all audited pages at the end of a site audit. Scheme, letter case, trailing slash and fragment do not matter, and a link with parameters also counts for the page without them. Up to 500 other internal addresses without rel="nofollow", such as later pages of a list, are opened to read their links. Home pages, noindex pages and pages that do not open are not reported. Skip when the audit stopped at the page limit, the home page has no links in its HTML, or links remain unread and there would be a finding.
+
+**Recommendation** — Link to the listed pages from a related page or a menu
 
 ### tech.meta-robots.follow
 
@@ -282,7 +330,15 @@ Require parseable XML with a sitemapindex root or a urlset root whose namespace 
 
 **Recommendation** — Use a sitemapindex or a urlset with the standard sitemap namespace
 
-## OnPage (23)
+### tech.url.trailing-slash
+
+**Trailing slash** · Domain · Technical · Recommendation · Seo · R · Developer
+
+Take the first three sitemap pages of this host without a file extension or a query. Request each with the trailing slash added or removed. Pass when the variant does not open, redirects or names the main address in its canonical link. Not applicable without a readable sitemap or suitable pages.
+
+**Recommendation** — Redirect one form to the other or name the main address in the canonical link
+
+## OnPage (25)
 
 ### onpage.breadcrumbs
 
@@ -326,7 +382,7 @@ Fail if another same-host sitemap page has the same trimmed description, ignorin
 
 ### onpage.h1.exists
 
-**Main heading** · Page · OnPage · Critical · Both · P1 · Developer
+**Main heading** · Page · OnPage · Critical · Both · P1 · Umbraco UI if confirmed, otherwise Developer
 
 Require at least one H1 element. Empty text is tested separately.
 
@@ -358,7 +414,7 @@ In document order, fail when the next heading is more than one level deeper, for
 
 ### onpage.images.alt-empty
 
-**Empty alternative text** · Page · OnPage · Warning · Both · P2 · Developer
+**Empty alternative text** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Fail on an empty alt string unless role="presentation" or the image is in a header or footer. A missing attribute is evaluated separately.
 
@@ -366,7 +422,7 @@ Fail on an empty alt string unless role="presentation" or the image is in a head
 
 ### onpage.images.alt-missing
 
-**Missing alternative text** · Page · OnPage · Critical · Both · P1 · Developer
+**Missing alternative text** · Page · OnPage · Critical · Both · P1 · Umbraco UI if confirmed, otherwise Developer
 
 Fail on an absent alt attribute unless role="presentation". The header and footer exception applies only to explicitly empty alt text.
 
@@ -382,15 +438,23 @@ Compare the part before the first hyphen of HTML lang and the page culture, igno
 
 ### onpage.links.anchors
 
-**Descriptive internal links** · Page · OnPage · Info · Both · P3 · Developer
+**Descriptive internal links** · Page · OnPage · Info · Both · P3 · Umbraco UI if confirmed, otherwise Developer
 
 Require trimmed internal anchor text of at least three characters. Reject click here, read more, here, this, link and more, ignoring case.
 
 **Recommendation** — Use specific anchor text describing the destination
 
+### onpage.links.broken-external
+
+**Broken external links** · Page · OnPage · Recommendation · Both · R · Umbraco UI if confirmed, otherwise Developer
+
+Not applicable unless `Scope.CheckExternalLinks` is on. Request links to other hosts with HEAD and confirm with GET, following redirects. Fail only on HTTP 404 or 410, or when the domain does not exist while another site answered. Sites often refuse automated requests, so HTTP 401, 403, 429, 5xx and no answer within 15 seconds are not findings. Skip when no site gave a clear answer. Private addresses are never requested.
+
+**Recommendation** — Correct or remove the listed addresses
+
 ### onpage.links.broken-internal
 
-**Broken internal links** · Page · OnPage · Warning · Both · P2 · Developer
+**Broken internal links** · Page · OnPage · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Request every link and image on the same host and port, except excluded paths, with HEAD. Confirm HTTP 400 or above with GET. Each address is requested once per run, and pages already read are not requested. HTTP 401 and 403 count as existing. Skip when some addresses did not answer, answered HTTP 429 or were left out for lack of time and no broken one was found. Links to audited pages that report their own failure are left out. Other hosts are never requested.
 
@@ -411,6 +475,14 @@ Require at least `MinInternalLinks` anchors (default 3) whose href resolves to t
 Fail on a same-host link with a nofollow rel token, ignoring case.
 
 **Recommendation** — Remove nofollow from internal links
+
+### onpage.og.image
+
+**Open Graph image** · Page · OnPage · Recommendation · Seo · R · Developer
+
+Require a full http(s) address in og:image or og:image:url that opens with an image media type other than SVG. Only the headers are read. An image on another host is requested when `Scope.CheckExternalLinks` is on, otherwise the check is not applicable, as without the tag. Skip when there is no clear answer.
+
+**Recommendation** — Use the full address of an existing JPEG, PNG or WebP image
 
 ### onpage.og.tags
 
@@ -560,7 +632,7 @@ Skip below three headings across H1–H6. Otherwise require an H2, H3 or H4 endi
 
 ### content.thin
 
-**Content length** · Page · Content · Warning · Both · P2 · Developer
+**Content length** · Page · Content · Warning · Both · P2 · Umbraco UI if confirmed, otherwise Developer
 
 Require at least `MinContentWords` (default 300). Count runs of letters or numbers at least two characters long in main, falling back to article then body. Omit nav, footer, aside, script and style. Other word-count gates use the same method.
 

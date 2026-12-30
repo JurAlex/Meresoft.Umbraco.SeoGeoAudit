@@ -87,7 +87,9 @@ public sealed class ScoringV3ChecksTests
         string[] advice =
         [
             "content.faq.block", "content.question-headings", "geo.llms-txt.exists", "geo.llms-txt.valid", "geo.quotes.data-backed",
-            "geo.structured-summary", "geo.topic-depth", "onpage.description.length", "onpage.title.length", "umbraco.media.unused"
+            "geo.structured-summary", "geo.topic-depth", "onpage.description.length", "onpage.links.broken-external", "onpage.og.image",
+            "onpage.title.length", "tech.host.www", "tech.http.soft-404", "tech.links.depth", "tech.links.inbound", "tech.links.orphans",
+            "tech.url.trailing-slash", "umbraco.media.unused"
         ];
         Assert.Equal(advice, Checks.Where(c => c.Severity == AuditSeverity.Recommendation).Select(c => c.Id).Order(StringComparer.Ordinal));
         Assert.Equal(CheckScope.Root, CheckScopes.For("schema.organization"));

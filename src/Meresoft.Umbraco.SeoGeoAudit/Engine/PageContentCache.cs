@@ -53,7 +53,7 @@ internal sealed class PageContentCache(HttpClient transport) : IDisposable
             using var response = await transport.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             var status = (int)response.StatusCode;
             return new LinkProbes.Answer(status, status is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is { } location
-                ? new Uri(uri, location) : null);
+                ? new Uri(uri, location) : null, response.Content.Headers.ContentType?.MediaType);
         }, ct);
 
     private HttpRequestLimiter Limiter(Uri uri) => limits[StringComparer.OrdinalIgnoreCase.GetHashCode(uri.IdnHost) & 63];

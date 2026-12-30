@@ -19,7 +19,7 @@ public sealed class AutoFixTests
         await using var scope = host.Services.CreateAsyncScope();
         var sp = scope.ServiceProvider;
         var checks = sp.GetRequiredService<IAuditCheckRegistry>().GetAll();
-        Assert.Equal(99, checks.Count);
+        Assert.Equal(107, checks.Count);
         Assert.Null(await sp.GetRequiredService<IAuthorizationPolicyProvider>().GetPolicyAsync("SeoGeoAudit.ApplyFix"));
         var api = TestHost.Api + "/fix/";
         var id = Guid.NewGuid();

@@ -62,7 +62,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var sp = scope.ServiceProvider;
     if (sp.GetRequiredService<IRuntimeState>().Level != RuntimeLevel.Run ||
-        sp.GetRequiredService<IAuditCheckRegistry>().GetAll().Count != 99)
+        sp.GetRequiredService<IAuditCheckRegistry>().GetAll().Count != 107)
         throw new InvalidOperationException("Umbraco or the audit Composer did not initialize.");
     await Seed.InstallAsync(sp, origin, ct);
 }

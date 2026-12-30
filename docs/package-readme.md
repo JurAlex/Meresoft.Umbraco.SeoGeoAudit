@@ -1,6 +1,6 @@
 # Meresoft SEO GEO Audit for Umbraco 17
 
-Checks a published Umbraco site for technical SEO, structured data and visibility in generative search (GEO). The package adds a backoffice section with 99 read-only checks, a site dashboard, history, exports and an audit tab on every document.
+Checks a published Umbraco site for technical SEO, structured data and visibility in generative search (GEO). The package adds a backoffice section with 107 read-only checks, a site dashboard, history, exports and an audit tab on every document.
 
 An audit never changes content, media or files. Findings explain what is wrong, which pages are affected and whether an editor or a developer can fix it.
 

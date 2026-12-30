@@ -1,6 +1,6 @@
 # Meresoft.Umbraco.SeoGeoAudit
 
-A free, MIT licensed plugin for Umbraco 17 by [Meresoft](https://meresoft.com/). It checks technical SEO, structured data and content visibility in generative search (GEO). It includes 99 read-only checks and recommendations.
+A free, MIT licensed plugin for Umbraco 17 by [Meresoft](https://meresoft.com/). It checks technical SEO, structured data and content visibility in generative search (GEO). It includes 107 read-only checks and recommendations.
 
 [User guide](docs/user-guide.md) · [Scoring](docs/user-guide.md#scoring-and-coverage) · [Configuration](docs/configuration.md) · [Checks](docs/checks.md) · [API](docs/api.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Load measurements](docs/performance.md) · [Changelog](CHANGELOG.md)
 
@@ -12,7 +12,7 @@ A free, MIT licensed plugin for Umbraco 17 by [Meresoft](https://meresoft.com/).
 |---|---|
 | Find and fix a problem on a published page | [Document audits](docs/user-guide.md#checking-one-document) and [finding details](docs/user-guide.md#working-through-findings) |
 | Track site-wide changes | [Dashboard](docs/user-guide.md#reading-charts-and-rankings) and [History](docs/user-guide.md#history-and-comparisons) |
-| Understand a score | [Worked calculation](docs/user-guide.md#scoring-and-coverage), [adjustable thresholds](docs/configuration.md#evaluation-thresholds) and [all 99 rules](docs/checks.md) |
+| Understand a score | [Worked calculation](docs/user-guide.md#scoring-and-coverage), [adjustable thresholds](docs/configuration.md#evaluation-thresholds) and [all 107 rules](docs/checks.md) |
 | Configure access and scheduling | [Administrator guide](docs/configuration.md) and [diagnostics](docs/configuration.md#diagnostics-and-troubleshooting) |
 | Connect a Google service | [Provider guide](docs/integrations.md) |
 | Integrate with your application | [REST and .NET API](docs/api.md) and [architecture](docs/architecture.md) |
@@ -123,7 +123,7 @@ Playwright uses the integration host in `tests/Integration/bin/Debug/net10.0` an
 ## Acceptance checklist
 
 1. [ ] Seven audit tables exist and the logs show no migration errors.
-2. [ ] The registry contains 99 unique IDs in seven categories matching the [catalog](docs/checks.md).
+2. [ ] The registry contains 107 unique IDs in seven categories matching the [catalog](docs/checks.md).
 3. [ ] Dashboard, History, Integrations Analytics, Settings and the document widget load without JavaScript errors.
 4. [ ] A manual run finishes and its summary agrees with History.
 5. [ ] A page audit returns the correct document ID, URL and culture. A comparison identifies a resolved issue after editing.

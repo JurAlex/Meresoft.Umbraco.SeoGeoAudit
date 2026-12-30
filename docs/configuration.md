@@ -50,6 +50,7 @@ For a Monday 02:15 UTC run use `15 2 * * 1`. Scheduled runs crawl all eligible s
 | Scope.ExcludePaths | `["/umbraco", "/api", "/health"]` | Exclude the path and its descendants. Each path starts with a slash and has no hostname, query or spaces. An empty path or a single slash is rejected, because it would exclude the whole site. For example, /api matches /api/orders but leaves /apiary eligible. |
 | Scope.ExcludeDocumentTypes | `[]` | Exclude matching document type aliases, case-insensitive. Use aliases rather than display names. |
 | Scope.IncludeDrafts | false | If true, relax the draft-state exclusion on published variants. Unpublished-only nodes still fail the publication requirement. Public HTML is fetched without a preview session. |
+| Scope.CheckExternalLinks | false | Request links and Open Graph images on other hosts. The server then sends HEAD and GET requests to the sites that your pages link to. Private addresses stay blocked. See [onpage.links.broken-external](checks.md#onpagelinksbroken-external). |
 | SiteDiscovery.RoutedDocumentTypes | `[]` | Aliases rendered by a controller without a template. The page still needs a resolvable public URL. |
 | SiteDiscovery.RootMappings | `{}` | Map a top-level tree ID to its primary site ID. A self-mapping isolates that tree. |
 

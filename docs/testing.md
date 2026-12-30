@@ -41,7 +41,7 @@ set -euo pipefail
 dotnet build tools/GenerateChecksDoc
 out="$(mktemp -d)"
 dotnet run --project tools/GenerateChecksDoc --no-build > "$out/checks.md"
-test "$(grep -cE '^### [a-z]' "$out/checks.md")" -eq 99
+test "$(grep -cE '^### [a-z]' "$out/checks.md")" -eq 107
 diff -u docs/checks.md "$out/checks.md"
 test "$(grep -cE '^[0-9]+\. \[ \]' README.md)" -ge 12
 ```
@@ -77,7 +77,7 @@ Wait for SQL Server. Both temporary accounts use the test password. Never use pr
 dotnet test tests/RealHost -l "console;verbosity=detailed"
 ```
 
-Use the existing running fixture. Set `SEOGEO_REAL_RUNNING=1`, `SEOGEO_TEST_KEEP=1`, the saved `SEOGEO_TEST_HOME`, `SEOGEO_TEST_URL`, `SEOGEO_TEST_CATALOG` and `SEOGEO_TEST_LAUNCH_AGENT` alongside SQL and login variables. RealHost verifies the previous schema's control report, migrations, 99 checks, three documents, two roots, English and French variants, templates and media. Playwright signs in, checks title results, CSV, role restrictions and all five modules. A restart must preserve the report and six rows.
+Use the existing running fixture. Set `SEOGEO_REAL_RUNNING=1`, `SEOGEO_TEST_KEEP=1`, the saved `SEOGEO_TEST_HOME`, `SEOGEO_TEST_URL`, `SEOGEO_TEST_CATALOG` and `SEOGEO_TEST_LAUNCH_AGENT` alongside SQL and login variables. RealHost verifies the previous schema's control report, migrations, 107 checks, three documents, two roots, English and French variants, templates and media. Playwright signs in, checks title results, CSV, role restrictions and all five modules. A restart must preserve the report and six rows.
 
 Missing SQL configuration, an empty crawl or an unavailable browser fails verification. For a separate browser run, use the same running fixture URL.
 
@@ -154,6 +154,12 @@ Reports are measured separately on SQL Server. The command generates two runs wi
 
 ```bash
 SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet run --project tests/Load -c Release -- --report-rows 1000000
+```
+
+`--full-audit` runs every check that needs no external provider and writes the results to a temporary database on the same server.
+
+```bash
+SEOGEO_SQLSERVER="$SEOGEO_TEST_SQLSERVER" dotnet run --project tests/Load -c Release -- --full-audit 1000
 ```
 
 Each size of the first command produces two JSON lines and a final confirmation after a deliberate cancellation. A nonzero exit, missing confirmation or incomplete pair of measurements is a failure. See [measurements and limitations](performance.md).

@@ -218,3 +218,24 @@ test('Ignored findings and custom profiles work on a real database', async ({ pa
     await expect(list.locator('li')).toHaveCount(0);
     expect((await page.request.delete(profile, { headers })).status()).toBe(204);
 });
+
+test('A complete audit reads the links between real pages', async ({ page }) => {
+    const headers = await login(page, 'SEOGEO_TEST_ADMIN');
+    const started = await page.request.post(runs, { headers, data: { full: true, includePerformance: true, includeGeo: true } });
+    expect(started.status()).toBe(202);
+    const path = runs + '/' + (await started.json()).runId;
+    await expect.poll(async () => (await (await page.request.get(path, { headers })).json()).status, { timeout: 120000 }).toBe('Completed');
+    const rows: { checkId: string; status: string; message: string; pageUrl: string }[] = [];
+    for (let number = 1; rows.length === (number - 1) * 200; number++)
+        rows.push(...(await (await page.request.get(`${path}/results?pageSize=200&page=${number}`, { headers })).json()).items);
+    expect(rows.filter(r => r.status === 'Error').map(r => `${r.checkId} ${r.message}`)).toEqual([]);
+    const only = (id: string) => rows.filter(r => r.checkId === id && r.status === 'Failed');
+    expect(rows.find(r => r.checkId === 'tech.http.soft-404')!.status).toBe('Passed');
+    // Only the French home page of the first site links to its child.
+    expect(only('tech.links.orphans')).toHaveLength(1);
+    expect(only('tech.links.orphans')[0].message).toContain('/alpha-en/about');
+    expect(only('tech.links.inbound')[0].message).toContain('/alpha-fr/about-francais');
+    expect(only('tech.links.depth')).toHaveLength(0);
+    // Umbraco opens both forms, and the template has no canonical link.
+    expect(only('tech.url.trailing-slash')).toHaveLength(1);
+});

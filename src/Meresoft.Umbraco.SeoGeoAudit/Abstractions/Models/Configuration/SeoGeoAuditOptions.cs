@@ -61,6 +61,9 @@ public sealed class SeoGeoAuditOptions
 
         /// <summary>Whether to include unpublished drafts.</summary>
         public bool IncludeDrafts { get; set; } = false;
+
+        /// <summary>Whether links and Open Graph images on other hosts are requested.</summary>
+        public bool CheckExternalLinks { get; set; }
     }
 
     /// <summary>Audit data retention periods.</summary>

@@ -24,7 +24,7 @@ The Dashboard crawls published language variants together. To audit one language
 
 ## Scoring and coverage
 
-Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 99 registered checks can therefore produce thousands of results. A check that finds several bad images, links or headings on a page reports them in one result with a list of up to 50 elements.
+Each executed check produces a result for a particular scope. Repeated failures on different pages count separately. A list of 107 registered checks can therefore produce thousands of results. A check that finds several bad images, links or headings on a page reports them in one result with a list of up to 50 elements.
 
 | Result | Meaning | Health calculation | Next action |
 |---|---|---|---|

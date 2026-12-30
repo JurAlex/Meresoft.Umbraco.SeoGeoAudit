@@ -46,7 +46,7 @@ public sealed class PageAuditTests
 
         // The report keeps the catalog order whatever order the checks ran in.
         var expected = scope.ServiceProvider.GetRequiredService<IAuditCheckRegistry>().GetAll()
-            .Where(c => CheckScopes.For(c.Id) != CheckScope.Installation).Select(c => c.Id);
+            .Where(c => CheckScopes.For(c.Id) != CheckScope.Installation && !CheckScopes.AfterCrawl(c.Id)).Select(c => c.Id);
         Assert.Equal(expected, page.Results.Select(r => r.CheckId));
         Assert.Equal(page.Results.Count, await scope.ServiceProvider.GetRequiredService<AuditDbContext>().AuditRunCheckResults.CountAsync());
     }
@@ -190,9 +190,10 @@ public sealed class PageAuditTests
     [Fact]
     public void EveryCheckThatReadsManyAddressesIsDeferred()
     {
-        string[] expected = ["content.duplicate", "geo.topic-depth", "onpage.description.unique", "onpage.links.broken-internal", "onpage.title.unique",
+        string[] expected = ["content.duplicate", "geo.topic-depth", "onpage.description.unique", "onpage.links.broken-external", "onpage.links.broken-internal",
+            "onpage.og.image", "onpage.title.unique",
             "perf.cls", "perf.fcp", "perf.inp", "perf.lcp", "perf.ttfb",
-            "tech.http.status-4xx", "tech.http.status-5xx", "tech.sitemap.consistency", "tech.sitemap.index-bloat"];
+            "tech.http.status-4xx", "tech.http.status-5xx", "tech.sitemap.consistency", "tech.sitemap.index-bloat", "tech.url.trailing-slash"];
         using var host = new TestHost();
         using var client = host.CreateClient();
         using var scope = host.Services.CreateScope();

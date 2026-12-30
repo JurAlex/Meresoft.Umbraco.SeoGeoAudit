@@ -23,10 +23,8 @@ public sealed class LinksBrokenInternalCheck : AuditCheckBase
         using var document = TechnicalHelpers.ParseHtml(await response.Content.ReadAsStringAsync(ct));
         var addresses = Addresses(ctx, document, response.RequestMessage?.RequestUri ?? new Uri(ctx.Url));
 
-        // Outside an audit run there is nothing to share.
-        using var pages = ctx.Http is AuditClient ? null : new PageContentCache(ctx.Http);
-        using var own = pages == null ? null : new LinkProbes(pages);
-        var probes = own ?? ((AuditClient)ctx.Http).Cache.Links;
+        using var shared = new LinkProbes.Shared(ctx);
+        var probes = shared.Links;
         var late = probes.Start();
         var links = new LinkProbes.Link?[addresses.Length];
         var reported = false;
@@ -50,13 +48,14 @@ public sealed class LinksBrokenInternalCheck : AuditCheckBase
         return reported ? CheckResult.NotApplicable("The broken links lead to audited pages that report their own status") : result;
     }
 
-    private static Uri[] Addresses(AuditContext ctx, IHtmlDocument document, Uri page)
+    internal static Uri[] Addresses(AuditContext ctx, IHtmlDocument document, Uri page, bool external = false)
     {
         var origin = Uri.TryCreate(page, document.QuerySelector("base[href]")?.GetAttribute("href"), out var root) ? root : page;
         var found = new List<string>();
-        foreach (var element in document.QuerySelectorAll("a[href],img[src]"))
+        foreach (var element in document.QuerySelectorAll(external ? "a[href]" : "a[href],img[src]"))
             if (Uri.TryCreate(origin, element.GetAttribute(element.LocalName == "a" ? "href" : "src"), out var address) &&
-                address.Scheme is "http" or "https" && address.Authority == page.Authority && !TechnicalHelpers.IsExcluded(ctx, address))
+                address.Scheme is "http" or "https" && (external ? address.Host != page.Host
+                    : address.Authority == page.Authority && !TechnicalHelpers.IsExcluded(ctx, address)))
                 found.Add(RunScope.WithoutFragment(address));
         return [.. found.Distinct(StringComparer.Ordinal).Where(url => url != RunScope.WithoutFragment(page)).Select(url => new Uri(url))];
     }

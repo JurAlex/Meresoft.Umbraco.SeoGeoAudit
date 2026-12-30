@@ -10,13 +10,13 @@
     <PackageId>Meresoft.Umbraco.SeoGeoAudit</PackageId>
     <Version>1.0.0</Version>
     <Title>Meresoft SEO GEO Audit for Umbraco</Title>
-    <Description>Read-only audit of technical SEO, structured data and visibility in generative search for Umbraco 17. Adds a backoffice section with 99 checks, a dashboard, history, exports and an audit tab on every document. Requires SQL Server.</Description>
+    <Description>Read-only audit of technical SEO, structured data and visibility in generative search for Umbraco 17. Adds a backoffice section with 107 checks, a dashboard, history, exports and an audit tab on every document. Requires SQL Server.</Description>
     <Authors>Meresoft</Authors>
     <Company>Meresoft</Company>
     <Copyright>Copyright (c) 2026 Meresoft</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageReleaseNotes>First release: 99 read-only SEO and GEO checks, site and page audits, findings grouped by cause, dashboard, history, comparisons and CSV, JSON and Markdown export. Requires SQL Server. See CHANGELOG.md.</PackageReleaseNotes>
+    <PackageReleaseNotes>First release: 107 read-only SEO and GEO checks, site and page audits, findings grouped by cause, dashboard, history, comparisons and CSV, JSON and Markdown export. Requires SQL Server. See CHANGELOG.md.</PackageReleaseNotes>
     <PackageTags>umbraco umbraco-marketplace seo geo audit structured-data</PackageTags>
     <PackageProjectUrl>https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Alex-Shturman/Meresoft.Umbraco.SeoGeoAudit.git</RepositoryUrl>

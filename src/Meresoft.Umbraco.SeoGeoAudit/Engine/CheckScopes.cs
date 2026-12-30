@@ -26,9 +26,12 @@ internal static class CheckScopes
     /// A page audit runs them after it has saved the results of all other checks.
     /// </summary>
     internal static bool Deferred(string id) => id is
-        "onpage.links.broken-internal" or "onpage.title.unique" or "onpage.description.unique" or "content.duplicate" or "geo.topic-depth" or
-        "tech.http.status-4xx" or "tech.http.status-5xx" or "tech.sitemap.consistency" or "tech.sitemap.index-bloat" or
+        "onpage.links.broken-external" or "onpage.links.broken-internal" or "onpage.og.image" or "onpage.title.unique" or "onpage.description.unique" or "content.duplicate" or "geo.topic-depth" or
+        "tech.http.status-4xx" or "tech.http.status-5xx" or "tech.sitemap.consistency" or "tech.sitemap.index-bloat" or "tech.url.trailing-slash" or
         "perf.cls" or "perf.fcp" or "perf.inp" or "perf.lcp" or "perf.ttfb";
+
+    /// <summary>Site checks that need the links of every page. They run at the end of a full audit only.</summary>
+    internal static bool AfterCrawl(string id) => id is "tech.links.depth" or "tech.links.inbound" or "tech.links.orphans";
 
     internal static bool IsPage(string id)
     {
@@ -57,6 +60,8 @@ internal static class CheckScopes
         "geo.ai-visibility.gsc" or
         "geo.llms-txt.exists" or
         "geo.llms-txt.valid" or
+        "tech.host.www" or
+        "tech.http.soft-404" or
         "tech.http.status-4xx" or
         "tech.http.status-5xx" or
         "tech.robots.exists" or
@@ -65,9 +70,13 @@ internal static class CheckScopes
         "tech.sitemap.consistency" or
         "tech.sitemap.exists" or
         "tech.sitemap.index-bloat" or
-        "tech.sitemap.valid" => CheckScope.Domain,
+        "tech.sitemap.valid" or
+        "tech.url.trailing-slash" => CheckScope.Domain,
 
         "tech.domains.multisite" or
+        "tech.links.depth" or
+        "tech.links.inbound" or
+        "tech.links.orphans" or
         "schema.organization" or
         "schema.website" or
         "umbraco.cultures.domains-map" => CheckScope.Root,
@@ -103,9 +112,11 @@ internal static class CheckScopes
         "onpage.images.alt-missing" or
         "onpage.lang.attribute" or
         "onpage.links.anchors" or
+        "onpage.links.broken-external" or
         "onpage.links.broken-internal" or
         "onpage.links.internal-count" or
         "onpage.links.nofollow-internal" or
+        "onpage.og.image" or
         "onpage.og.tags" or
         "onpage.title.exists" or
         "onpage.title.keyword-position" or

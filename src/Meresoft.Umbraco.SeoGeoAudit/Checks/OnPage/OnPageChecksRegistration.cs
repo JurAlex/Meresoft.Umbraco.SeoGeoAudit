@@ -22,11 +22,13 @@ public static class OnPageChecksRegistration
         s.AddTransient<IAuditCheck, HeadingsEmptyCheck>();
         s.AddTransient<IAuditCheck, LinksInternalCountCheck>();
         s.AddTransient<IAuditCheck, LinksBrokenInternalCheck>();
+        s.AddTransient<IAuditCheck, LinksBrokenExternalCheck>();
         s.AddTransient<IAuditCheck, LinksAnchorsCheck>();
         s.AddTransient<IAuditCheck, LinksNofollowInternalCheck>();
         s.AddTransient<IAuditCheck, ImagesAltMissingCheck>();
         s.AddTransient<IAuditCheck, ImagesAltEmptyCheck>();
         s.AddTransient<IAuditCheck, OgTagsCheck>();
+        s.AddTransient<IAuditCheck, OgImageCheck>();
         s.AddTransient<IAuditCheck, TwitterTagsCheck>();
         s.AddTransient<IAuditCheck, BreadcrumbsCheck>();
         s.AddTransient<IAuditCheck, LangAttributeCheck>();

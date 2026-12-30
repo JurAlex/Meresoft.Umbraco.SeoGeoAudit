@@ -205,4 +205,20 @@ public sealed class RunCacheTests
         }
         Assert.All(calls.Where(c => c.Key != "/10"), c => Assert.Equal(1, c.Value));
     }
+
+    [Fact]
+    public async Task LongTextsDoNotStopTheComparisonOfTitles()
+    {
+        var (cache, _) = LargeSite(6, i => $"<title>{(i > 4 ? "Same" : "Page " + i)}</title><main>{string.Join(' ', Enumerable.Range(0, 400).Select(w => $"w{i}x{w}"))}</main>");
+        using var owned = cache;
+        using var http = cache.Client("en");
+        var ctx = new AuditContext
+        {
+            Url = "https://example.test/6", SiteDomain = "https://example.test", Culture = "en", Http = http,
+            Services = new ServiceCollection().BuildServiceProvider(), Thresholds = new Dictionary<string, string>()
+        };
+        var index = await DuplicateContentIndex.GetAsync(ctx, default, 200_000);
+        Assert.Equal("https://example.test/5", index.Duplicate(new Uri(ctx.Url), "Same", true));
+        Assert.Throws<InvalidDataException>(() => index.Similar(new Uri(ctx.Url), [], default));
+    }
 }
