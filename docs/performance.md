@@ -24,7 +24,7 @@ After the fix, both probe cases recorded one transport request each (exit code 0
 
 ## Regression scope
 
-The plugin build completed with zero warnings and errors. The December 27 pre-load checks passed 350 unit tests, 82 integration tests, six component browser scenarios, three SQL Server tests and one live Chrome scenario. The existing PO_site ran 589 results with 145 findings and no check execution errors. The synthetic timing workload exercises five checks. It does not estimate full 97-check runtime on production content. The warm process includes the previous SQLite report and mock call history. Its RSS cannot be attributed solely to the plugin or interpreted as evidence of a memory leak.
+The plugin build completed with zero warnings and errors. The December 27 pre-load checks passed 350 unit tests, 82 integration tests, six component browser scenarios, three SQL Server tests and one live Chrome scenario. An existing local site ran 589 results with 145 findings and no check execution errors. The synthetic timing workload exercises five checks. It does not estimate full 97-check runtime on production content. The warm process includes the previous SQLite report and mock call history. Its RSS cannot be attributed solely to the plugin or interpreted as evidence of a memory leak.
 
 ## Measurements on December 27, 2026
 
@@ -40,7 +40,7 @@ Both smaller sizes passed all checks, including cancellation, cleanup and recove
 
 ## Measurements after the cache fix on December 28, 2026
 
-The same load protocol was used. The plugin and backoffice built successfully. All 353 unit tests, 82 integration tests, six component browser scenarios, three SQL Server tests and one live browser scenario passed. PO_site returned 589 results, 145 findings and zero execution errors. The test profile verifies the loopback port published by the existing Docker SQL Server container and the preview catalog. npm ci reported an engine warning for the backoffice package (Node 22.23.2 and npm 10.9.8 installed, Node 24.13+ and npm 11+ requested).
+The same load protocol was used. The plugin and backoffice built successfully. All 353 unit tests, 82 integration tests, six component browser scenarios, three SQL Server tests and one live browser scenario passed. The local site returned 589 results, 145 findings and zero execution errors. The test profile verifies the loopback port published by the existing Docker SQL Server container and the preview catalog. npm ci reported an engine warning for the backoffice package (Node 22.23.2 and npm 10.9.8 installed, Node 24.13+ and npm 11+ requested).
 
 | Pages | Pass | Seconds | p95 ms | Peak RSS MiB | HTTP | Sitemap | Peak HTTP concurrency | SQL | JSON bytes | Results | Check errors |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|

@@ -142,7 +142,7 @@ Playwright uses the integration host in `tests/Integration/bin/Debug/net10.0` an
 
 ## Reporting issues
 
-Use the [issue tracker](https://github.com/JurAlex/Meresoft.Umbraco.SeoGeoAudit/issues). Include the Umbraco and package versions and the plugin health from **Settings**. Leave out keys, tokens and private URLs.
+Use the [issue tracker](https://github.com/meresoft-dev/Meresoft.Umbraco.SeoGeoAudit/issues). Include the Umbraco and package versions and the plugin health from **Settings**. Leave out keys, tokens and private URLs.
 
 ## License
 
