@@ -56,7 +56,7 @@ dotnet publish "$SITE/MySite.csproj" -c Release
 
 ASP.NET Core serves the modules as static web assets. Check for `wwwroot/App_Plugins/SeoGeoAudit/*.element.js` in the published site. Umbraco resolves `@umbraco-cms/backoffice/*` imports. The published server runs without Node.js. The plugin embeds its manifest and leaves the site's own manifest intact. Remove duplicate registrations from earlier manual installations.
 
-At `RuntimeLevel.Run`, migrations create seven `SeoGeoAudit*` tables. Back up the database and verify schema permissions before the first start.
+At `RuntimeLevel.Run`, migrations create eight `SeoGeoAudit*` tables. Back up the database and verify schema permissions before the first start.
 
 ## Upgrade an existing installation
 
@@ -64,7 +64,7 @@ At `RuntimeLevel.Run`, migrations create seven `SeoGeoAudit*` tables. Back up th
 2. Pause scheduled starts, finish active audits and back up the SQL database, application, configuration and Data Protection keys. Record a known report ID and its totals.
 3. Update the existing package reference or source reference. Remove obsolete manually deployed plugin files and duplicate manifests. Deploy matching backend and browser assets together.
 4. Start one application instance with schema permissions. Allow Umbraco to apply the remaining migrations from its recorded state. Keep the existing audit tables and migration state intact. See [migration order](docs/architecture.md#storage-and-recovery).
-5. Verify the previous report in History, the seven tables, saved configuration, site grouping, permissions and diagnostics. Restart and confirm that the previous report still opens. Run a fresh audit before comparing scores.
+5. Verify the previous report in History, the eight tables, saved configuration, site grouping, permissions and diagnostics. Restart and confirm that the previous report still opens. Run a fresh audit before comparing scores.
 6. Resume scheduling when all instances use the same build. If the upgrade fails, stop new starts, inspect migration logs and restore the matching pre-upgrade application and database backup together.
 
 Legacy reports may lack scores by category, explicit site scope or field bindings. Historical IDs remain available in History. Direct AI provider checks are retired. Remove obsolete provider credentials from deployment configuration.
@@ -122,7 +122,7 @@ Playwright uses the integration host in `tests/Integration/bin/Debug/net10.0` an
 
 ## Acceptance checklist
 
-1. [ ] Seven audit tables exist and the logs show no migration errors.
+1. [ ] Eight audit tables exist and the logs show no migration errors.
 2. [ ] The registry contains 107 unique IDs in seven categories matching the [catalog](docs/checks.md).
 3. [ ] Dashboard, History, Integrations Analytics, Settings and the document widget load without JavaScript errors.
 4. [ ] A manual run finishes and its summary agrees with History.

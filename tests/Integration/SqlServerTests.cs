@@ -24,6 +24,29 @@ public sealed class SqlServerTests
     }
 
     [SqlServerFact]
+    public async Task HealthNoticesAnyMissingTable()
+    {
+        await using var database = await SqlServerDatabase.CreateAsync();
+        await using var host = new TestHost
+        {
+            ConfigureDatabase = o => o.UseSqlServer(database.Connection), OptionsSetup = o => o.Schedule.Enabled = false
+        };
+        using var client = host.CreateClient();
+        async Task<string?> DatabaseAsync() => (await client.GetFromJsonAsync<JsonElement>(TestHost.Api + "/health"))
+            .GetProperty("checks").GetProperty("database").GetString();
+        await using var db = database.Context();
+        var unnoticed = new List<string>();
+        foreach (var table in db.Model.GetEntityTypes().Select(t => t.GetTableName()!).ToArray())
+        {
+            await SqlServerDatabase.ExecuteAsync(database.Connection, $"EXEC sp_rename '{table}', '{table}_away'");
+            if (await DatabaseAsync() != "Unavailable") unnoticed.Add(table);
+            await SqlServerDatabase.ExecuteAsync(database.Connection, $"EXEC sp_rename '{table}_away', '{table}'");
+        }
+        Assert.Empty(unnoticed);
+        Assert.Equal("Ready", await DatabaseAsync());
+    }
+
+    [SqlServerFact]
     public async Task ExportReadsTheSameReportFromSqlServer()
     {
         await using var database = await SqlServerDatabase.CreateAsync();
