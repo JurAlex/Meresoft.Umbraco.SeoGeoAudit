@@ -24,6 +24,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.8" />
     <InternalsVisibleTo Include="Meresoft.Umbraco.SeoGeoAudit.Tests" />
     <InternalsVisibleTo Include="Meresoft.Umbraco.SeoGeoAudit.Integration" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
@@ -34,7 +35,7 @@
     <PackageReference Include="Umbraco.Cms.Core" Version="[17.8.1,18.0.0)" />
     <PackageReference Include="Umbraco.Cms.Infrastructure" Version="[17.8.1,18.0.0)" />
     <PackageReference Include="NCrontab" Version="3.4.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="AngleSharp" Version="1.10.0" />
   </ItemGroup>
   <ItemGroup>
